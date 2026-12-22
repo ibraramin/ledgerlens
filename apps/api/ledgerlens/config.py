@@ -50,6 +50,34 @@ class Settings(BaseSettings):
     ocr_min_width_px: int = 1000
     ocr_engine: str = "rapidocr"
 
+    # --- extraction tiers / local LLM (Plan 3) --------------------------------
+    extraction_mode: str = "auto"  # auto | always | never
+    llm_base_url: str = "http://127.0.0.1:8081/v1"
+    llm_model: str = "qwen3-4b-instruct-2507"
+    llm_api_key: str | None = None
+    llm_timeout_s: float = 60.0
+    llm_total_budget_s: float = 90.0
+    llm_max_retries: int = 1
+    llm_max_tokens: int = 1536
+    llm_context_tokens: int = 4096
+    llm_max_chunks: int = 4
+    llm_prompt_version: str = "extract-invoice-v1"
+    llm_prompt_overhead_tokens: int = 700
+    llm_ocr_share_threshold: float = 0.5
+    llm_min_core_coverage: int = 4  # core fields: number, date, supplier, currency, total
+
+    # --- validation engine thresholds (Plan 3) --------------------------------
+    validation_abs_tol: float = 0.02
+    validation_rel_tol: float = 0.001
+    low_confidence_threshold: float = 0.70
+    low_ocr_quality_threshold: float = 0.60
+    low_ocr_mean_conf_threshold: float = 0.60
+    unreadable_page_min_chars: int = 10
+    date_max_future_days: int = 30
+    date_min_year: int = 2000
+    duplicate_supplier_similarity: float = 0.85
+    max_line_items: int = 500
+
 
 @lru_cache
 def get_settings() -> Settings:
