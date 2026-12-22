@@ -65,7 +65,7 @@ processing = server-side `documents.processing_ms`, LLM runtime = `extraction_ve
 | Scanned PNG | 17,552 ms | **17,493 ms** | hybrid (OCR + Qwen3-4B GPU) | **13,939 ms** |
 
 (Earlier smoke runs on the same code path: digital processing 188–210 ms; scanned processing
-16,091–16,220 ms, LLM runtime 13,969–14,129 ms — stable GPU latency, OCR portion ≈ 2 s.)
+16,091–16,220 ms, LLM runtime 13,963–14,129 ms — stable GPU latency, OCR portion ≈ 2 s.)
 
 ## What shipped
 
