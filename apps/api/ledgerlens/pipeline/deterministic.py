@@ -143,7 +143,10 @@ def _parse_int_words(tokens: list[str]) -> int | None:
     current = 0
     seen = False
     for token in tokens:
-        if token in _WORD_UNITS:
+        if token.isdigit():
+            current += int(token)
+            seen = True
+        elif token in _WORD_UNITS:
             current += _WORD_UNITS[token]
             seen = True
         elif token in _WORD_TENS:
@@ -172,7 +175,7 @@ def _strip_cents_clause(lowered: str) -> tuple[str, int]:
     numeric: list[str] = []
     while start >= 0:
         tok = tokens[start].strip(".,;:")
-        if tok in _WORD_UNITS or tok in _WORD_TENS or tok in _WORD_SCALES:
+        if tok.isdigit() or tok in _WORD_UNITS or tok in _WORD_TENS or tok in _WORD_SCALES:
             numeric.insert(0, tok)
             start -= 1
         else:

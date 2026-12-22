@@ -271,6 +271,9 @@ def test_sub_total_spacing_never_hijacks_total() -> None:
 
 def test_words_with_cents_tens() -> None:
     assert words_to_number("One hundred dollars and fifty cents") == Decimal("100.50")
+    assert words_to_number("one hundred dollars and 50 cents") == Decimal("100.50")
+    assert words_to_number("One hundred dollars and 50/100") == Decimal("100.50")
+    assert words_to_number("twelve dollars and 75 cents") == Decimal("12.75")
     assert words_to_number("one hundred dollars and twenty five cents") == Decimal("100.25")
     assert words_to_number("Ninety nine dollars and ninety nine cents") == Decimal("99.99")
     assert words_to_number("Five dollars and zero cents") == Decimal("5.00")
