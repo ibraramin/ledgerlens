@@ -99,6 +99,25 @@ export default function UploadPage() {
     void queryClient.invalidateQueries({ queryKey: ["jobs"] });
   }, [queryClient]);
 
+  // Demo reset restores the snapshot; drop every local, snapshot-derived item
+  // (selection, tracked queue, duplicates) and ignore any in-flight upload.
+  const resetGenerationRef = useRef(0);
+  useEffect(() => {
+    const handleDemoReset = () => {
+      resetGenerationRef.current += 1;
+      setReady([]);
+      setRejected([]);
+      setBatchName("");
+      setUploadError(null);
+      setTracked([]);
+      setDuplicates([]);
+      setReprocessingIds(new Set<string>());
+      setAnnouncement("");
+    };
+    window.addEventListener("ledgerlens:demo-reset", handleDemoReset);
+    return () => window.removeEventListener("ledgerlens:demo-reset", handleDemoReset);
+  }, []);
+
   // -------------------------------------------------------------------------
   // Selection
   // -------------------------------------------------------------------------
@@ -138,11 +157,13 @@ export default function UploadPage() {
     const trimmedBatch = batchValue.trim();
     const uploadingIds = new Set(ready.map((item) => item.id));
     const files = ready.map((item) => item.file);
+    const generation = resetGenerationRef.current;
 
     setUploading(true);
     setUploadError(null);
     try {
       const response = await api.uploadDocuments(files, trimmedBatch || undefined);
+      if (generation !== resetGenerationRef.current) return;
       const uploaded: TrackedDocument[] = response.documents.map(trackedFromSummary);
       if (uploaded.length > 0) {
         setTracked((previous) => upsertTracked(previous, uploaded));

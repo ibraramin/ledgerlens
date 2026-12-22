@@ -1463,8 +1463,16 @@ export function createDemoApiFromSnapshot(
 
   // ---- export helpers ----------------------------------------------------
 
+  // Mirrors backend `_spreadsheet_safe` (exports.py): probe the first
+  // non-whitespace character for formula prefixes; a leading tab or CR is
+  // always neutralized.
   function neutralizeFormula(value: string): string {
-    return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    if (!value) return value;
+    const probe = value.replace(/^[ \t\r\n]+/, "");
+    if (value[0] === "\t" || value[0] === "\r" || (probe && "=+-@".includes(probe[0]))) {
+      return `'${value}`;
+    }
+    return value;
   }
 
   function csvCell(value: unknown, numeric = false): string {

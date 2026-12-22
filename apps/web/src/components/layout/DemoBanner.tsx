@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { FlaskConical, RotateCcw } from "lucide-react";
 import { IS_DEMO } from "../../data/mode";
 import { useApi } from "../../data/DataContext";
@@ -13,6 +14,7 @@ import { useToast } from "../ui/Toast";
  */
 export function DemoBanner() {
   const api = useApi();
+  const qc = useQueryClient();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -36,6 +38,11 @@ export function DemoBanner() {
     setError(null);
     try {
       await api.resetDemo();
+      // Refetch every mounted query from the pristine snapshot; inactive
+      // queries are marked stale and refresh when next mounted.
+      await qc.invalidateQueries();
+      // Let pages drop local state derived from the previous snapshot.
+      window.dispatchEvent(new Event("ledgerlens:demo-reset"));
       setOpen(false);
       toast({
         title: "Demo data reset",

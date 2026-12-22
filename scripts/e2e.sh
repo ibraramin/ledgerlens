@@ -18,8 +18,18 @@ SHOT_DIR="${PW_SHOTS_DIR:-/var/tmp/opencode/shots/p5}"
 OVERRIDE="$TMP_DIR/compose.override.yml"
 
 mkdir -p "$TMP_DIR" "$SHOT_DIR" "$(dirname "$LIVE_LOG")" "$(dirname "$DEMO_LOG")"
-# Start from a clean screenshot set so the final count reflects this run.
-find "$SHOT_DIR" -maxdepth 1 -type f -name '*.png' -delete
+# Start from a clean set of our screenshot names so the final count reflects this run.
+# Other files in SHOT_DIR (e.g. orchestrator debug captures) are left untouched.
+SHOT_NAMES=(
+  01-login 02-dashboard 03-upload 04-documents 05-detail-extraction 06-detail-history
+  07-detail-raw-text 08-detail-findings 08b-finding-dialog 09-review-queue 10-search
+  11-reconcile 12-jobs 13-settings-dark 14-dashboard-dark 15-mobile 16-not-found
+  demo-01-dashboard demo-02-detail demo-03-review demo-04-search demo-05-reconcile
+  demo-06-jobs demo-07-upload
+)
+for name in "${SHOT_NAMES[@]}"; do
+  rm -f "$SHOT_DIR/$name.png"
+done
 
 [ -f deploy/.env ] || cp deploy/.env.example deploy/.env
 

@@ -441,6 +441,80 @@ describe("DocumentDetailPage", () => {
     expect(within(panel).getByTestId("delete-document")).toBeInTheDocument();
   });
 
+  it("refreshes the mounted history tab after approving an invoice", async () => {
+    const approvedHistory: DocumentHistory = {
+      ...HISTORY,
+      events: [
+        {
+          id: 3,
+          at: "2026-03-27T10:01:00Z",
+          actor: "user",
+          event_type: "document.approved",
+          detail: { review_status: "approved" },
+        },
+        ...HISTORY.events,
+      ],
+    };
+    const getDocumentHistory = vi
+      .fn()
+      .mockResolvedValueOnce(HISTORY)
+      .mockResolvedValue(approvedHistory);
+    const api = makeApi({ getDocumentHistory });
+    const { user } = renderPage(api, "/documents/doc-1?tab=history");
+
+    const panel = await screen.findByTestId("history-panel");
+    expect(panel).toHaveTextContent("finding.resolved");
+    expect(panel).not.toHaveTextContent("document.approved");
+    expect(getDocumentHistory).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByTestId("approve-document"));
+    await waitFor(() => expect(api.approveDocument).toHaveBeenCalledWith("doc-1"));
+    await waitFor(() =>
+      expect(screen.getByTestId("history-panel")).toHaveTextContent("document.approved"),
+    );
+    expect(getDocumentHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes the mounted history tab after reprocessing a document", async () => {
+    const reprocessHistory: DocumentHistory = {
+      ...HISTORY,
+      events: [
+        {
+          id: 3,
+          at: "2026-03-27T10:01:00Z",
+          actor: "user",
+          event_type: "document.reprocess_requested",
+          detail: { job_id: "job-1" },
+        },
+        ...HISTORY.events,
+      ],
+    };
+    const getDocumentHistory = vi
+      .fn()
+      .mockResolvedValueOnce(HISTORY)
+      .mockResolvedValue(reprocessHistory);
+    const reprocessDocument = vi
+      .fn()
+      .mockResolvedValue({ document_id: "doc-1", job_id: "job-1", status: "queued" });
+    const api = makeApi({ getDocumentHistory, reprocessDocument });
+    const { user } = renderPage(api, "/documents/doc-1?tab=history");
+
+    await screen.findByTestId("history-panel");
+    expect(getDocumentHistory).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByTestId("reprocess-document"));
+    const dialog = await screen.findByRole("dialog", { name: "Reprocess document?" });
+    await user.click(within(dialog).getByRole("button", { name: "Reprocess document" }));
+
+    await waitFor(() => expect(reprocessDocument).toHaveBeenCalledWith("doc-1"));
+    await waitFor(() =>
+      expect(screen.getByTestId("history-panel")).toHaveTextContent(
+        "document.reprocess_requested",
+      ),
+    );
+    expect(getDocumentHistory).toHaveBeenCalledTimes(2);
+  });
+
   it("renders a not-found state on 404 with a link back to documents", async () => {
     const api = makeApi({
       getDocument: vi.fn().mockRejectedValue(new ApiError("Document not found", { status: 404, code: "NOT_FOUND" })),

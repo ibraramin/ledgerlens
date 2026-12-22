@@ -1458,6 +1458,24 @@ describe("demoApi exports, stats & system", () => {
     expect(text).toContain('"Beta, Office"');
   });
 
+  it("CSV neutralizes formulas hidden behind leading whitespace and leading tab/CR", async () => {
+    const base = makeSnapshot();
+    const snapshot: DemoSnapshot = {
+      ...base,
+      documents: base.documents.map((doc) => {
+        if (doc.id === "sheet-1") return { ...doc, filename: "  =SUM(A1).csv" };
+        if (doc.id === "inv-1") return { ...doc, filename: "\t+1+1.pdf" };
+        if (doc.id === "fail-1") return { ...doc, filename: "\r-2+3.pdf" };
+        return doc;
+      }),
+    };
+    const api = createDemoApiFromSnapshot(snapshot, { storage: null });
+    const text = await readBlob((await api.exportDocuments({ format: "csv" })).blob);
+    expect(text).toContain("'  =SUM(A1).csv");
+    expect(text).toContain("'\t+1+1.pdf");
+    expect(text).toContain(`"'\r-2+3.pdf"`);
+  });
+
   it("computes the stats overview dynamically from state", async () => {
     let now = Date.parse("2026-05-01T00:00:00.000Z");
     const api = makeApi({ now: () => now });

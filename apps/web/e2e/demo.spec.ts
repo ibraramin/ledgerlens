@@ -211,8 +211,8 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await expectToast(page, "Demo data reset");
     await expect(dialog).toBeHidden();
 
-    // resetDemo clears localStorage; reload picks up the pristine snapshot.
-    await page.reload();
+    // Reset refreshes live queries in place: the mounted page reflects the
+    // pristine snapshot without a manual reload.
     await expect(page.getByTestId("findings-panel")).toBeVisible();
     const restored = page
       .getByTestId("findings-panel")

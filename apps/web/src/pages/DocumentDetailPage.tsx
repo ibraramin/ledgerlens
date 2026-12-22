@@ -177,6 +177,7 @@ export default function DocumentDetailPage() {
       terminalKeyRef.current = key;
       void qc.invalidateQueries({ queryKey: ["document", id] });
       void qc.invalidateQueries({ queryKey: ["document-pages", id] });
+      void qc.invalidateQueries({ queryKey: ["document-history", id] });
     },
     [id, qc],
   );
@@ -271,6 +272,7 @@ export default function DocumentDetailPage() {
           : previous,
       );
       void qc.invalidateQueries({ queryKey: ["document", id] });
+      void qc.invalidateQueries({ queryKey: ["document-history", id] });
       void qc.invalidateQueries({ queryKey: ["documents"] });
       void qc.invalidateQueries({ queryKey: ["stats"] });
       const number =
@@ -448,6 +450,7 @@ export default function DocumentDetailPage() {
       setLive(null);
       await qc.invalidateQueries({ queryKey: ["document", id] });
       void qc.invalidateQueries({ queryKey: ["document-pages", id] });
+      void qc.invalidateQueries({ queryKey: ["document-history", id] });
     } catch (error) {
       toast({
         title: "Couldn't reprocess document",
