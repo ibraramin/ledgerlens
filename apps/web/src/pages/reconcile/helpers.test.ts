@@ -79,15 +79,27 @@ describe("formatReconciliationStatus", () => {
 });
 
 describe("humanizeMethod", () => {
-  it("maps every backend method to human wording", () => {
+  it("maps every backend method to match wording", () => {
     expect(humanizeMethod("exact")).toBe("Identical");
     expect(humanizeMethod("tolerance")).toBe("Within tolerance");
     expect(humanizeMethod("normalized")).toBe("Normalized match");
     expect(humanizeMethod("fuzzy")).toBe("Fuzzy match");
     expect(humanizeMethod("both_missing")).toBe("Both empty");
     expect(humanizeMethod("missing")).toBe("Missing on one side");
+    expect(humanizeMethod("exact", "match")).toBe("Identical");
     expect(humanizeMethod("CUSTOM_RULE")).toBe("Custom rule");
     expect(humanizeMethod(null)).toBe("—");
+  });
+
+  it("describes the outcome on mismatch rows instead of match wording", () => {
+    expect(humanizeMethod("exact", "mismatch")).toBe("Values differ");
+    expect(humanizeMethod("tolerance", "mismatch")).toBe("Outside tolerance");
+    expect(humanizeMethod("normalized", "mismatch")).toBe("Different after normalization");
+    expect(humanizeMethod("fuzzy", "mismatch")).toBe("Not similar");
+    expect(humanizeMethod("missing", "mismatch")).toBe("Missing on one side");
+    expect(humanizeMethod("both_missing", "mismatch")).toBe("Both empty");
+    expect(humanizeMethod("CUSTOM_RULE", "mismatch")).toBe("Custom rule");
+    expect(humanizeMethod("exact", " MISMATCH ")).toBe("Values differ");
   });
 });
 

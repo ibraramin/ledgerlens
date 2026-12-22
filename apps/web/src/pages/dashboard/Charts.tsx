@@ -75,9 +75,9 @@ export function VolumeChart({ series }: VolumeChartProps) {
   const summary = volumeChartSummary(series);
   return (
     <div data-testid="dashboard-volume-chart">
-      <div role="img" aria-label={summary} className="h-[240px] w-full">
+      <div role="img" aria-label={summary} className="h-[220px] w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={[...series]} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barGap={2}>
+          <BarChart data={[...series]} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
             <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="label"
@@ -92,7 +92,7 @@ export function VolumeChart({ series }: VolumeChartProps) {
               tickLine={false}
               axisLine={false}
               tick={{ fill: "var(--muted)", fontSize: 12 }}
-              width={32}
+              width={40}
             />
             <Tooltip
               isAnimationActive={false}

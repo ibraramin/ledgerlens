@@ -18,14 +18,17 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BASE =
-  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium tracking-[-0.005em] transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-55 disabled:active:translate-y-0 aria-busy:cursor-progress";
+  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium tracking-[-0.005em] transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:active:translate-y-0 aria-busy:cursor-progress";
+
+const DISABLED_MUTED = "disabled:text-muted disabled:shadow-none disabled:opacity-100";
+const DISABLED_FILLED = `disabled:border disabled:border-border disabled:bg-raised ${DISABLED_MUTED}`;
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-accent-fg shadow-xs hover:bg-accent-hover",
-  secondary: "border border-control bg-surface text-text shadow-xs hover:bg-raised",
-  outline: "border border-control bg-transparent text-text hover:bg-raised",
-  ghost: "bg-transparent text-text hover:bg-raised",
-  danger: "bg-danger text-danger-fg shadow-xs hover:bg-danger-hover",
+  primary: `bg-accent text-accent-fg shadow-xs hover:bg-accent-hover ${DISABLED_FILLED}`,
+  secondary: `border border-control bg-surface text-text shadow-xs hover:bg-raised disabled:border-border disabled:bg-raised ${DISABLED_MUTED}`,
+  outline: `border border-control bg-transparent text-text hover:bg-raised disabled:border-border disabled:bg-transparent ${DISABLED_MUTED}`,
+  ghost: `bg-transparent text-text hover:bg-raised disabled:bg-transparent ${DISABLED_MUTED}`,
+  danger: `bg-danger text-danger-fg shadow-xs hover:bg-danger-hover ${DISABLED_FILLED}`,
 };
 
 const SIZES: Record<ButtonSize, string> = {

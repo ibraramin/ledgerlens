@@ -126,6 +126,17 @@ export default function ReviewQueuePage() {
     enabled: Boolean(selectedId),
   });
 
+  const pagesQuery = useQuery({
+    queryKey: ["document-pages", selectedId],
+    queryFn: () => api.getDocumentPages(selectedId as string),
+    enabled: Boolean(selectedId),
+  });
+  const [previewImageFailed, setPreviewImageFailed] = useState(false);
+
+  useEffect(() => {
+    setPreviewImageFailed(false);
+  }, [selectedId]);
+
   // Roving tabindex: move DOM focus to the newly selected row after j/k.
   useEffect(() => {
     if (!focusSelectedRef.current) return;
@@ -251,7 +262,11 @@ export default function ReviewQueuePage() {
     const confidence = detail.extraction?.confidence ?? {};
     const openFindings = sortOpenFindings(detail.findings);
     const summary = summarizeFindings(detail.findings);
-    const displayName = fields.supplier ?? detail.filename;
+    const displayName =
+      fields.supplier ?? (detail.filename?.trim() || detail.original_filename?.trim() || "Untitled document");
+    const pages = pagesQuery.data?.pages ?? [];
+    const imagePage = pages.find((page) => page.has_image) ?? null;
+    const totalPages = Math.max(1, pages.length > 0 ? pages.length : (detail.page_count ?? 1));
 
     return (
       <div className="flex min-h-0 flex-col">
@@ -280,6 +295,43 @@ export default function ReviewQueuePage() {
         </div>
 
         <div className="space-y-5 p-5">
+          <section
+            aria-label="Source preview"
+            data-testid="review-source-preview-section"
+            className="rounded-lg border border-border bg-raised/40 p-3"
+          >
+            {pagesQuery.isPending ? (
+              <div role="status" aria-live="polite">
+                <Skeleton className="h-40 w-full rounded-lg" />
+                <span className="sr-only">Loading source preview…</span>
+              </div>
+            ) : pagesQuery.isError ? (
+              <p className="text-xs text-muted">Preview unavailable.</p>
+            ) : imagePage ? (
+              previewImageFailed ? (
+                <p className="text-xs text-muted">Preview unavailable.</p>
+              ) : (
+                <>
+                  <img
+                    data-testid="review-source-preview"
+                    src={api.pageImageUrl(detail.id, imagePage.page_no, 110)}
+                    alt={`Page ${imagePage.page_no} of ${detail.filename}`}
+                    className="max-h-56 w-full rounded-lg border border-border bg-white object-contain"
+                    loading="lazy"
+                    onError={() => setPreviewImageFailed(true)}
+                  />
+                  <p className="mt-1.5 text-xs text-muted">
+                    Page {imagePage.page_no} of {totalPages} · source preview
+                  </p>
+                </>
+              )
+            ) : (
+              <p className="text-xs leading-5 text-muted">
+                No page preview for spreadsheets — check Line items in the document.
+              </p>
+            )}
+          </section>
+
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <PreviewField
               label="Supplier"
@@ -349,7 +401,10 @@ export default function ReviewQueuePage() {
           </section>
 
           {summary.blocking > 0 ? (
-            <p className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning-soft px-3 py-2 text-[0.8125rem] leading-5 text-warning-strong">
+            <p
+              id="review-blocked-hint"
+              className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning-soft px-3 py-2 text-[0.8125rem] leading-5 text-warning-strong"
+            >
               <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
               <span>Resolve or ignore the open blocking findings first.</span>
             </p>
@@ -359,6 +414,7 @@ export default function ReviewQueuePage() {
         <div className="flex flex-wrap items-center gap-2 border-t border-border p-5 pt-4">
           <Button
             data-testid="review-approve"
+            aria-describedby={summary.blocking > 0 ? "review-blocked-hint" : undefined}
             leftIcon={<Check />}
             loading={approving}
             loadingLabel="Approving…"
@@ -565,7 +621,11 @@ export default function ReviewQueuePage() {
             >
               {items.map((doc) => {
                 const active = doc.id === selectedId;
-                const supplier = doc.supplier_name?.trim() || doc.filename;
+                const supplier =
+                  doc.supplier_name?.trim() ||
+                  doc.filename?.trim() ||
+                  doc.original_filename?.trim() ||
+                  "Untitled document";
                 const invoiceNumber = doc.invoice_number?.trim() || null;
                 return (
                   <div

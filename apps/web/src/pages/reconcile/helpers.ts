@@ -28,7 +28,7 @@ export function formatReconciliationStatus(
   return { label: reconciliationStatusLabel(status), tone };
 }
 
-const METHOD_LABELS: Readonly<Record<string, string>> = {
+const MATCH_METHOD_LABELS: Readonly<Record<string, string>> = {
   exact: "Identical",
   tolerance: "Within tolerance",
   normalized: "Normalized match",
@@ -37,11 +37,28 @@ const METHOD_LABELS: Readonly<Record<string, string>> = {
   missing: "Missing on one side",
 };
 
-/** Humanize the backend comparison method without exposing snake_case codes. */
-export function humanizeMethod(method: string | null | undefined): string {
+const MISMATCH_METHOD_LABELS: Readonly<Record<string, string>> = {
+  exact: "Values differ",
+  tolerance: "Outside tolerance",
+  normalized: "Different after normalization",
+  fuzzy: "Not similar",
+  both_missing: "Both empty",
+  missing: "Missing on one side",
+};
+
+/**
+ * Humanize the backend comparison method without exposing snake_case codes.
+ * On mismatches the wording describes the outcome (e.g. "Outside tolerance")
+ * so a failed comparison never reads like a match.
+ */
+export function humanizeMethod(
+  method: string | null | undefined,
+  status?: string | null,
+): string {
   if (!method) return "—";
   const key = method.trim().toLowerCase();
-  const known = METHOD_LABELS[key];
+  const mismatch = (status ?? "").trim().toLowerCase() === "mismatch";
+  const known = (mismatch ? MISMATCH_METHOD_LABELS : MATCH_METHOD_LABELS)[key];
   if (known) return known;
   const text = key.replace(/[_-]+/g, " ").trim();
   return text.charAt(0).toUpperCase() + text.slice(1);

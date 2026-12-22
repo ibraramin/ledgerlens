@@ -17,7 +17,7 @@ export interface LinkButtonProps extends LinkProps {
 // Mirrors the Button primitive's classes so a navigation link sits flush beside
 // buttons in a PageHeader without editing the shared component.
 const BASE =
-  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium tracking-[-0.005em] transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px";
+  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium tracking-[-0.005em] no-underline transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px";
 
 const VARIANTS: Record<LinkButtonVariant, string> = {
   primary: "bg-accent text-accent-fg shadow-xs hover:bg-accent-hover",

@@ -9,6 +9,7 @@ import type {
   DocumentDetail,
   DocumentList,
   DocumentListParams,
+  DocumentPagesOut,
   DocumentSummary,
   Finding,
 } from "../../types";
@@ -124,14 +125,33 @@ interface ReviewMock {
   api: LedgerApi;
   listDocuments: ReturnType<typeof vi.fn>;
   getDocument: ReturnType<typeof vi.fn>;
+  getDocumentPages: ReturnType<typeof vi.fn>;
+  pageImageUrl: ReturnType<typeof vi.fn>;
   approveDocument: ReturnType<typeof vi.fn>;
   queue: DocumentSummary[];
+}
+
+function makePages(id: string, hasImage = true, count = 2): DocumentPagesOut {
+  return {
+    document_id: id,
+    pages: Array.from({ length: count }, (_, index) => ({
+      page_no: index + 1,
+      width: 800,
+      height: 1000,
+      source: "text_layer",
+      char_count: 100,
+      mean_conf: null,
+      quality: {},
+      blocks_count: 4,
+      has_image: hasImage,
+    })),
+  };
 }
 
 function createReviewApi(
   docs: DocumentSummary[],
   details: Record<string, DocumentDetail>,
-  options?: { approveError?: unknown },
+  options?: { approveError?: unknown; pages?: Record<string, DocumentPagesOut> },
 ): ReviewMock {
   const queue = [...docs];
   const listDocuments = vi.fn(async (params: DocumentListParams = {}): Promise<DocumentList> => {
@@ -145,14 +165,26 @@ function createReviewApi(
     if (!detail) throw new ApiError("Document not found", { status: 404, code: "NOT_FOUND" });
     return detail;
   });
+  const getDocumentPages = vi.fn(async (id: string): Promise<DocumentPagesOut> => {
+    return options?.pages?.[id] ?? makePages(id);
+  });
+  const pageImageUrl = vi.fn(
+    (id: string, pageNo: number) => `/api/v1/documents/${id}/pages/${pageNo}/image`,
+  );
   const approveDocument = vi.fn(async (id: string) => {
     if (options?.approveError) throw options.approveError;
     const index = queue.findIndex((doc) => doc.id === id);
     if (index >= 0) queue.splice(index, 1);
     return { document_id: id, review_status: "approved", needs_review: false };
   });
-  const api = { listDocuments, getDocument, approveDocument } as unknown as LedgerApi;
-  return { api, listDocuments, getDocument, approveDocument, queue };
+  const api = {
+    listDocuments,
+    getDocument,
+    getDocumentPages,
+    pageImageUrl,
+    approveDocument,
+  } as unknown as LedgerApi;
+  return { api, listDocuments, getDocument, getDocumentPages, pageImageUrl, approveDocument, queue };
 }
 
 function renderReview(api: LedgerApi) {
@@ -236,6 +268,20 @@ describe("ReviewQueuePage", () => {
     expect(within(preview).getAllByText("Actual: 1,210.00 USD").length).toBeGreaterThanOrEqual(1);
     expect(within(preview).getByText("61% · Check this")).toBeInTheDocument();
     expect(within(preview).getAllByText("92% · High confidence").length).toBeGreaterThan(0);
+    // Source preview thumbnail plus caption for image-backed documents.
+    const previewImg = await within(preview).findByTestId("review-source-preview");
+    expect(previewImg).toHaveAttribute("src", `/api/v1/documents/${doc1.id}/pages/1/image`);
+    expect(previewImg).toHaveAttribute("alt", `Page 1 of ${doc1.filename}`);
+    expect(within(preview).getByText("Page 1 of 2 · source preview")).toBeInTheDocument();
+    expect(mock.getDocumentPages).toHaveBeenCalledWith(doc1.id);
+    // Blocking findings explain why approval is blocked via aria-describedby.
+    const blockedHint = document.getElementById("review-blocked-hint");
+    expect(blockedHint).not.toBeNull();
+    expect(blockedHint).toHaveTextContent("Resolve or ignore the open blocking findings first.");
+    expect(within(preview).getByTestId("review-approve")).toHaveAttribute(
+      "aria-describedby",
+      "review-blocked-hint",
+    );
     // Hands off to the dedicated document page for edits.
     expect(within(preview).getByTestId("review-open-detail")).toHaveAttribute(
       "href",
@@ -375,6 +421,40 @@ describe("ReviewQueuePage", () => {
       ),
     );
     expect(await screen.findByTestId("review-empty")).toBeInTheDocument();
+  });
+
+  it("shows the spreadsheet/no-image note instead of a preview thumbnail", async () => {
+    const doc = makeDoc(1, {
+      doc_type: "spreadsheet_invoice",
+      filename: "sheet-1.xlsx",
+      supplier_name: "Acme Supplies",
+    });
+    const mock = createReviewApi(
+      [doc],
+      { "doc-1": makeDetail(doc, []) },
+      { pages: { "doc-1": makePages("doc-1", false, 1) } },
+    );
+    renderReview(mock.api);
+    const preview = await screen.findByTestId("review-preview");
+    expect(
+      await within(preview).findByText(
+        "No page preview for spreadsheets — check Line items in the document.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(preview).queryByTestId("review-source-preview")).not.toBeInTheDocument();
+    expect(mock.pageImageUrl).not.toHaveBeenCalled();
+  });
+
+  it("hides the preview image and shows a muted note when it fails to load", async () => {
+    const { mock } = setupTwoDocs();
+    renderReview(mock.api);
+    const preview = await screen.findByTestId("review-preview");
+    const img = await within(preview).findByTestId("review-source-preview");
+    fireEvent.error(img);
+    await waitFor(() =>
+      expect(within(preview).queryByTestId("review-source-preview")).not.toBeInTheDocument(),
+    );
+    expect(within(preview).getByText("Preview unavailable.")).toBeInTheDocument();
   });
 
   it("shows an error state with a working retry", async () => {

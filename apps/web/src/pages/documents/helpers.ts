@@ -525,6 +525,41 @@ export function pageCountText(
   return fmtNumber(count);
 }
 
+export interface DocumentRowIdentity {
+  /** Lead identity: supplier when known, otherwise filename (never an em dash). */
+  primary: string;
+  /** Invoice number and/or filename for the secondary line; null when nothing else adds context. */
+  secondary: string | null;
+  invoiceNumber: string | null;
+  filename: string;
+}
+
+const textOrEmpty = (value: string | null | undefined): string => (value ?? "").trim();
+
+/**
+ * Row identity for the documents table and narrow cards:
+ * - primary = supplier name, else filename, else "Untitled document"
+ * - secondary = invoice number, then filename only when the supplier is primary
+ *   (so a filename-primary row never repeats its filename).
+ */
+export function documentRowIdentity(
+  doc: Pick<DocumentSummary, "supplier_name" | "invoice_number" | "filename" | "original_filename">,
+): DocumentRowIdentity {
+  const supplier = textOrEmpty(doc.supplier_name);
+  const filename = textOrEmpty(doc.filename) || textOrEmpty(doc.original_filename);
+  const invoiceNumber = textOrEmpty(doc.invoice_number) || null;
+  const primary = supplier || filename || "Untitled document";
+  const parts: string[] = [];
+  if (invoiceNumber) parts.push(invoiceNumber);
+  if (supplier && filename) parts.push(filename);
+  return {
+    primary,
+    secondary: parts.length > 0 ? parts.join(" · ") : null,
+    invoiceNumber,
+    filename,
+  };
+}
+
 /** Review-state words for a list row ("Possible duplicate" wins over "Needs review"). */
 export function documentReviewReason(
   doc: Pick<DocumentSummary, "is_near_duplicate" | "needs_review" | "review_status">,

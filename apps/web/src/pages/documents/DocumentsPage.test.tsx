@@ -185,9 +185,9 @@ describe("DocumentsPage", () => {
     expect(screen.getByText("INV-1042")).toBeInTheDocument();
     expect(screen.getByText("1,235.50 USD")).toBeInTheDocument();
     expect(screen.getByText("99.00 EUR")).toBeInTheDocument();
-    // Missing supplier falls back to em dash + filename fallback for invoice number.
-    expect(within(rows[1]).getByText("—")).toBeInTheDocument();
+    // Missing supplier falls back to the filename as the primary identity (never an em dash).
     expect(within(rows[1]).getByText("scan-002.pdf")).toBeInTheDocument();
+    expect(within(rows[1]).queryByText("—")).not.toBeInTheDocument();
     // Status vocabulary (never colour alone).
     expect(within(rows[0]).getByText("Needs review")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Failed")).toBeInTheDocument();

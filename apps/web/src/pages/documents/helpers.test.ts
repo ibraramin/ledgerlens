@@ -8,6 +8,7 @@ import {
   computeVirtualWindow,
   countActiveFilters,
   defaultOrderForSort,
+  documentRowIdentity,
   describeRange,
   documentReviewReason,
   parseDocumentsSearchParams,
@@ -369,5 +370,76 @@ describe("display helpers", () => {
     expect(
       computeVirtualWindow({ count: 40, rowHeight: 56, viewportHeight: 560, scrollTop: 0 }).end,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("documentRowIdentity", () => {
+  it("leads with supplier and lists invoice number then filename", () => {
+    expect(
+      documentRowIdentity({
+        supplier_name: "  Acme Supplies ",
+        invoice_number: " INV-1042 ",
+        filename: "invoice-1042.pdf",
+        original_filename: "invoice-1042.pdf",
+      }),
+    ).toEqual({
+      primary: "Acme Supplies",
+      secondary: "INV-1042 · invoice-1042.pdf",
+      invoiceNumber: "INV-1042",
+      filename: "invoice-1042.pdf",
+    });
+  });
+
+  it("falls back to filename without repeating it when supplier is missing", () => {
+    expect(
+      documentRowIdentity({
+        supplier_name: null,
+        invoice_number: "INV-9",
+        filename: "scan.pdf",
+        original_filename: "scan.pdf",
+      }),
+    ).toEqual({
+      primary: "scan.pdf",
+      secondary: "INV-9",
+      invoiceNumber: "INV-9",
+      filename: "scan.pdf",
+    });
+    expect(
+      documentRowIdentity({
+        supplier_name: "   ",
+        invoice_number: null,
+        filename: "scan.pdf",
+        original_filename: "scan.pdf",
+      }),
+    ).toEqual({
+      primary: "scan.pdf",
+      secondary: null,
+      invoiceNumber: null,
+      filename: "scan.pdf",
+    });
+  });
+
+  it("uses original_filename and a final label rather than an em dash", () => {
+    expect(
+      documentRowIdentity({
+        supplier_name: "",
+        invoice_number: "",
+        filename: "",
+        original_filename: "original.pdf",
+      }),
+    ).toEqual({
+      primary: "original.pdf",
+      secondary: null,
+      invoiceNumber: null,
+      filename: "original.pdf",
+    });
+    expect(
+      documentRowIdentity({
+        supplier_name: null,
+        invoice_number: null,
+        filename: "",
+        original_filename: "",
+      }),
+    ).toMatchObject({ primary: "Untitled document", secondary: null });
   });
 });

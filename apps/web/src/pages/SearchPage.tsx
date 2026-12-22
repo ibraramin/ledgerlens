@@ -14,9 +14,8 @@ import { useApi } from "../data/DataContext";
 import { IS_DEMO } from "../data/mode";
 import { errorMessage } from "../lib/api-error";
 import { docTypeLabel, searchModeLabel } from "../lib/domain";
-import { fmtDate, fmtDurationMs, fmtMoney, splitHighlight } from "../lib/format";
+import { fmtDate, fmtMoney, splitHighlight } from "../lib/format";
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -47,10 +46,15 @@ import {
   parseSearchUrl,
   queryTerms,
   resultCountLabel,
+  searchDurationLabel,
   serializeSearchUrl,
   type SearchFilterState,
   type SearchUrlState,
 } from "./search/helpers";
+import {
+  DATE_FILTER_HINT,
+  DateFilterInput,
+} from "./search/DateFilterInput";
 
 const FILTERS_PANEL_ID = "search-filters-panel";
 
@@ -84,7 +88,7 @@ export default function SearchPage() {
   const batchValue = state.filters.batch_id.trim();
   const batchInvalid = batchValue.length > 0 && !isUuid(batchValue);
   const batchError = batchInvalid
-    ? "Enter a batch ID in UUID format, like 123e4567-e89b-12d3-a456-426614174000."
+    ? "Batch ID must be a UUID (e.g. 8-4-4-4-12 hex characters)."
     : undefined;
 
   useEffect(() => {
@@ -256,18 +260,29 @@ export default function SearchPage() {
               })}
             </div>
 
-            <Checkbox
-              data-testid="search-rerank"
-              label="Rerank top results"
-              description={
-                IS_DEMO
-                  ? "Reranking runs in the live stack."
-                  : "Cross-encoder rerank of the top matches; slower on first use."
-              }
-              checked={IS_DEMO ? false : state.rerank}
-              disabled={IS_DEMO}
-              onChange={(event) => commitState({ ...state, rerank: event.target.checked })}
-            />
+            <div>
+              <Checkbox
+                data-testid="search-rerank"
+                label="Rerank top results"
+                description={
+                  IS_DEMO
+                    ? undefined
+                    : "Cross-encoder rerank of the top matches; slower on first use."
+                }
+                aria-describedby={IS_DEMO ? "search-rerank-demo-hint" : undefined}
+                checked={IS_DEMO ? false : state.rerank}
+                disabled={IS_DEMO}
+                onChange={(event) => commitState({ ...state, rerank: event.target.checked })}
+              />
+              {IS_DEMO ? (
+                <p
+                  id="search-rerank-demo-hint"
+                  className="mt-0.5 text-[0.8125rem] leading-5 text-muted"
+                >
+                  Reranking is available in the live stack.
+                </p>
+              ) : null}
+            </div>
           </div>
 
           <div className="space-y-2.5 border-t border-border pt-4">
@@ -417,42 +432,64 @@ export default function SearchPage() {
                     />
                   </Field>
 
-                  <Field id="search-filter-invoice-date-from-field" label="Invoice date from">
-                    <Input
-                      data-testid="search-filter-invoice-date-from"
-                      type="date"
-                      value={state.filters.invoice_date_from}
-                      onChange={(event) =>
-                        updateFilters({ invoice_date_from: event.target.value })
-                      }
-                    />
+                  <Field
+                    id="search-filter-invoice-date-from-field"
+                    label="Invoice date from"
+                    hint={DATE_FILTER_HINT}
+                  >
+                    {(controlProps) => (
+                      <DateFilterInput
+                        {...controlProps}
+                        data-testid="search-filter-invoice-date-from"
+                        value={state.filters.invoice_date_from}
+                        onCommit={(value) => updateFilters({ invoice_date_from: value })}
+                      />
+                    )}
                   </Field>
 
-                  <Field id="search-filter-invoice-date-to-field" label="Invoice date to">
-                    <Input
-                      data-testid="search-filter-invoice-date-to"
-                      type="date"
-                      value={state.filters.invoice_date_to}
-                      onChange={(event) => updateFilters({ invoice_date_to: event.target.value })}
-                    />
+                  <Field
+                    id="search-filter-invoice-date-to-field"
+                    label="Invoice date to"
+                    hint={DATE_FILTER_HINT}
+                  >
+                    {(controlProps) => (
+                      <DateFilterInput
+                        {...controlProps}
+                        data-testid="search-filter-invoice-date-to"
+                        value={state.filters.invoice_date_to}
+                        onCommit={(value) => updateFilters({ invoice_date_to: value })}
+                      />
+                    )}
                   </Field>
 
-                  <Field id="search-filter-created-from-field" label="Created from">
-                    <Input
-                      data-testid="search-filter-created-from"
-                      type="date"
-                      value={state.filters.created_from}
-                      onChange={(event) => updateFilters({ created_from: event.target.value })}
-                    />
+                  <Field
+                    id="search-filter-created-from-field"
+                    label="Created from"
+                    hint={DATE_FILTER_HINT}
+                  >
+                    {(controlProps) => (
+                      <DateFilterInput
+                        {...controlProps}
+                        data-testid="search-filter-created-from"
+                        value={state.filters.created_from}
+                        onCommit={(value) => updateFilters({ created_from: value })}
+                      />
+                    )}
                   </Field>
 
-                  <Field id="search-filter-created-to-field" label="Created to">
-                    <Input
-                      data-testid="search-filter-created-to"
-                      type="date"
-                      value={state.filters.created_to}
-                      onChange={(event) => updateFilters({ created_to: event.target.value })}
-                    />
+                  <Field
+                    id="search-filter-created-to-field"
+                    label="Created to"
+                    hint={DATE_FILTER_HINT}
+                  >
+                    {(controlProps) => (
+                      <DateFilterInput
+                        {...controlProps}
+                        data-testid="search-filter-created-to"
+                        value={state.filters.created_to}
+                        onCommit={(value) => updateFilters({ created_to: value })}
+                      />
+                    )}
                   </Field>
 
                   <Field id="search-filter-total-min-field" label="Minimum total">
@@ -479,8 +516,8 @@ export default function SearchPage() {
 
                   <Field
                     id="search-filter-batch-field"
-                    label="Batch ID"
-                    hint="UUID"
+                    label="Batch"
+                    hint="Optional batch identifier from a batch upload."
                     error={batchError}
                   >
                     <Input
@@ -608,25 +645,33 @@ export default function SearchPage() {
             data-testid="search-results-header"
             className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <p
-                data-testid="search-took"
-                role="status"
-                aria-live="polite"
-                className="tabular text-sm font-medium text-text"
-              >
-                {resultCountLabel(firstPage.total)} · {fmtDurationMs(firstPage.took_ms)}
-              </p>
-              <span className="text-sm text-muted">
-                · {searchModeLabel(firstPage.mode)}
-              </span>
-              {firstPage.reranked ? <Badge tone="accent">Reranked</Badge> : null}
-            </div>
-            {firstPage.lexical_backend ? (
-              <span className="text-xs text-muted">
-                Lexical backend: {firstPage.lexical_backend}
-              </span>
-            ) : null}
+            <p
+              data-testid="search-took"
+              role="status"
+              aria-live="polite"
+              className="tabular text-sm font-medium text-text"
+            >
+              {resultCountLabel(firstPage.total)} · {searchDurationLabel(firstPage.took_ms)}
+            </p>
+            <details className="text-xs text-muted">
+              <summary className="inline-flex min-h-6 cursor-pointer items-center">
+                Ranking details
+              </summary>
+              <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-border bg-raised/60 p-2 text-left">
+                <dt>Mode</dt>
+                <dd className="text-text">{searchModeLabel(firstPage.mode)}</dd>
+                {firstPage.lexical_backend ? (
+                  <>
+                    <dt>Lexical backend</dt>
+                    <dd className="font-mono text-text">{firstPage.lexical_backend}</dd>
+                  </>
+                ) : null}
+                <dt>Reranked</dt>
+                <dd className="text-text">{firstPage.reranked ? "Yes" : "No"}</dd>
+                <dt>Degraded</dt>
+                <dd className="text-text">{firstPage.degraded ? "Yes" : "No"}</dd>
+              </dl>
+            </details>
           </div>
 
           {firstPage.degraded ? (

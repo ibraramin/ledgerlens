@@ -147,6 +147,10 @@ export default function DocumentDetailPage() {
   const openFindingsCount = findings.filter(
     (finding) => (finding.status ?? "open").toLowerCase() === "open",
   ).length;
+  const openBlockingCount = findings.filter(
+    (finding) =>
+      (finding.status ?? "open").toLowerCase() === "open" && finding.blocks_auto_approval,
+  ).length;
 
   const serverPages = Array.isArray(pagesQuery.data?.pages) ? pagesQuery.data.pages : [];
   const totalPages = Math.max(1, serverPages.length > 0 ? serverPages.length : (doc?.page_count ?? 1));
@@ -587,15 +591,30 @@ export default function DocumentDetailPage() {
         <>
           <div className="mb-5 flex flex-wrap items-center gap-2" data-testid="document-actions">
             {canApprove ? (
-              <Button
-                data-testid="approve-document"
-                onClick={() => approveMutation.mutate()}
-                loading={approveMutation.isPending}
-                loadingLabel="Approving…"
-                leftIcon={<CheckCircle2 />}
-              >
-                Approve invoice
-              </Button>
+              <>
+                <Button
+                  data-testid="approve-document"
+                  aria-describedby={
+                    openBlockingCount > 0 ? "approve-blocking-hint" : undefined
+                  }
+                  onClick={() => approveMutation.mutate()}
+                  loading={approveMutation.isPending}
+                  loadingLabel="Approving…"
+                  leftIcon={<CheckCircle2 />}
+                >
+                  Approve invoice
+                </Button>
+                {openBlockingCount > 0 ? (
+                  <p
+                    id="approve-blocking-hint"
+                    className="text-xs leading-5 text-warning-strong"
+                  >
+                    Resolve or ignore {openBlockingCount}{" "}
+                    {openBlockingCount === 1 ? "blocking finding" : "blocking findings"} to
+                    approve.
+                  </p>
+                ) : null}
+              </>
             ) : null}
             <Button
               variant="secondary"

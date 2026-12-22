@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { Badge, Field, Input, Select, cn } from "../../components/ui";
 import { RULE_LABELS } from "../../lib/domain";
+import { DATE_FILTER_HINT, DateFilterInput } from "../search/DateFilterInput";
 import {
   DOCUMENT_STATUS_OPTIONS,
   DOCUMENT_TYPE_OPTIONS,
@@ -173,22 +174,26 @@ export function FilterPanel({ state, onChange, onClearAll, onClearFilter }: Filt
               />
             </Field>
 
-            <Field label="Invoice date from">
-              <Input
-                data-testid="filter-invoice-date-from"
-                type="date"
-                value={state.invoice_date_from}
-                onChange={(event) => onChange({ invoice_date_from: event.target.value })}
-              />
+            <Field label="Invoice date from" hint={DATE_FILTER_HINT}>
+              {(controlProps) => (
+                <DateFilterInput
+                  {...controlProps}
+                  data-testid="filter-invoice-date-from"
+                  value={state.invoice_date_from}
+                  onCommit={(value) => onChange({ invoice_date_from: value })}
+                />
+              )}
             </Field>
 
-            <Field label="Invoice date to">
-              <Input
-                data-testid="filter-invoice-date-to"
-                type="date"
-                value={state.invoice_date_to}
-                onChange={(event) => onChange({ invoice_date_to: event.target.value })}
-              />
+            <Field label="Invoice date to" hint={DATE_FILTER_HINT}>
+              {(controlProps) => (
+                <DateFilterInput
+                  {...controlProps}
+                  data-testid="filter-invoice-date-to"
+                  value={state.invoice_date_to}
+                  onCommit={(value) => onChange({ invoice_date_to: value })}
+                />
+              )}
             </Field>
 
             <Field label="Total min">
@@ -215,22 +220,26 @@ export function FilterPanel({ state, onChange, onClearAll, onClearFilter }: Filt
               />
             </Field>
 
-            <Field label="Uploaded from">
-              <Input
-                data-testid="filter-created-from"
-                type="date"
-                value={state.created_from}
-                onChange={(event) => onChange({ created_from: event.target.value })}
-              />
+            <Field label="Uploaded from" hint={DATE_FILTER_HINT}>
+              {(controlProps) => (
+                <DateFilterInput
+                  {...controlProps}
+                  data-testid="filter-created-from"
+                  value={state.created_from}
+                  onCommit={(value) => onChange({ created_from: value })}
+                />
+              )}
             </Field>
 
-            <Field label="Uploaded to">
-              <Input
-                data-testid="filter-created-to"
-                type="date"
-                value={state.created_to}
-                onChange={(event) => onChange({ created_to: event.target.value })}
-              />
+            <Field label="Uploaded to" hint={DATE_FILTER_HINT}>
+              {(controlProps) => (
+                <DateFilterInput
+                  {...controlProps}
+                  data-testid="filter-created-to"
+                  value={state.created_to}
+                  onCommit={(value) => onChange({ created_to: value })}
+                />
+              )}
             </Field>
           </div>
         </div>

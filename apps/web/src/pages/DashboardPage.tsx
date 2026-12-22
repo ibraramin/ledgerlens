@@ -126,7 +126,7 @@ function InlineError({ message, onRetry }: { message: string; onRetry: () => voi
 
 function KpiCard({ kpi }: { kpi: KpiModel }) {
   return (
-    <Link to={kpi.to} data-testid={kpi.testId} className="group block rounded-xl focus-ring">
+    <Link to={kpi.to} data-testid={kpi.testId} className="group block rounded-xl no-underline focus-ring">
       <Card className="h-full transition-colors duration-150 group-hover:border-accent/50 group-hover:bg-raised/50">
         <CardContent className="flex h-full flex-col p-5">
           <p className="text-sm font-medium text-muted">{kpi.label}</p>
@@ -334,7 +334,7 @@ function RecentDocumentsCard({
                       <td className="px-4 py-3">
                         <Link
                           to={`/documents/${doc.id}`}
-                          className="font-medium text-text underline-offset-4 hover:text-accent hover:underline"
+                          className="font-medium text-text no-underline underline-offset-4 hover:text-accent hover:underline"
                         >
                           {identity.primary}
                         </Link>
@@ -381,9 +381,20 @@ function HealthIcon({ overall }: { overall: SystemHealthOverall }) {
 function SystemRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-2">
-      <dt className="text-xs text-muted">{label}</dt>
+      <dt className="shrink-0 text-xs text-muted">{label}</dt>
       <dd className="min-w-0 text-right text-sm font-medium text-text">{value}</dd>
     </div>
+  );
+}
+
+function SystemModelValue({ text }: { text: string }) {
+  return (
+    <span
+      className="block min-w-0 truncate font-mono text-xs leading-5 text-text"
+      title={text}
+    >
+      {text}
+    </span>
   );
 }
 
@@ -423,21 +434,33 @@ function SystemStatusCard({
         : "Unavailable";
   const unavailableText = "Unavailable";
   const loadingText = "Loading…";
-  const extractionValue = systemInfo
-    ? `${systemInfo.extraction_mode} · ${systemInfo.llm_model}`
-    : systemInfoFailed
-      ? unavailableText
-      : loadingText;
-  const embeddingsValue = systemInfo
-    ? `${systemInfo.embeddings.provider} · ${systemInfo.embeddings.model}`
-    : systemInfoFailed
-      ? unavailableText
-      : loadingText;
-  const rerankerValue = systemInfo
-    ? `${systemInfo.reranker.provider} · ${systemInfo.reranker.model}`
-    : systemInfoFailed
-      ? unavailableText
-      : loadingText;
+  const extractionValue: ReactNode = systemInfo ? (
+    <SystemModelValue
+      text={`${systemInfo.extraction_mode} · ${systemInfo.llm_model}`}
+    />
+  ) : systemInfoFailed ? (
+    unavailableText
+  ) : (
+    loadingText
+  );
+  const embeddingsValue: ReactNode = systemInfo ? (
+    <SystemModelValue
+      text={`${systemInfo.embeddings.provider} · ${systemInfo.embeddings.model}`}
+    />
+  ) : systemInfoFailed ? (
+    unavailableText
+  ) : (
+    loadingText
+  );
+  const rerankerValue: ReactNode = systemInfo ? (
+    <SystemModelValue
+      text={`${systemInfo.reranker.provider} · ${systemInfo.reranker.model}`}
+    />
+  ) : systemInfoFailed ? (
+    unavailableText
+  ) : (
+    loadingText
+  );
   const thresholdValue = systemInfo
     ? fmtPercent(systemInfo.validation_thresholds.low_confidence)
     : systemInfoFailed

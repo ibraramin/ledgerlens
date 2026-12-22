@@ -11,6 +11,7 @@ import {
   VIRTUAL_ROW_HEIGHT,
   ariaSortFor,
   computeVirtualWindow,
+  documentRowIdentity,
   pageCountText,
   type SortOrder,
 } from "./helpers";
@@ -35,14 +36,6 @@ const COLUMN_COUNT = 9;
 const CHECKBOX_LABEL_CLASS =
   "inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center";
 
-function supplierText(doc: DocumentSummary): string {
-  return doc.supplier_name?.trim() || "—";
-}
-
-function invoiceNumberText(doc: DocumentSummary): string | null {
-  return doc.invoice_number?.trim() || null;
-}
-
 interface SortHeaderProps {
   label: string;
   column: DocumentSort;
@@ -60,7 +53,7 @@ function SortHeader({ label, column, sort, order, onSort, align = "left" }: Sort
       scope="col"
       aria-sort={ariaSort}
       className={cn(
-        "whitespace-nowrap bg-raised px-3 py-2.5 text-[0.8125rem] font-semibold text-muted",
+        "whitespace-nowrap bg-raised px-2 py-2.5 text-[0.8125rem] font-semibold text-muted",
         align === "right" ? "text-right" : "text-left",
       )}
     >
@@ -175,8 +168,7 @@ export function DocumentsTable({
           {rows.map((doc) => {
             const selected = selectedIds.has(doc.id);
             const pending = pendingIds.has(doc.id);
-            const supplier = supplierText(doc);
-            const invoiceNumber = invoiceNumberText(doc);
+            const identity = documentRowIdentity(doc);
             return (
               <li
                 key={doc.id}
@@ -203,21 +195,23 @@ export function DocumentsTable({
                     >
                       <span
                         className="block truncate text-sm font-medium leading-5 text-text group-hover:text-accent group-hover:underline"
-                        title={supplier !== "—" ? supplier : undefined}
+                        title={identity.primary}
                       >
-                        {supplier}
+                        {identity.primary}
                       </span>
-                      {invoiceNumber ? (
+                      {identity.invoiceNumber ? (
                         <span className="mt-0.5 block break-words text-sm leading-5 text-text">
-                          {invoiceNumber}
+                          {identity.invoiceNumber}
                         </span>
                       ) : null}
-                      <span
-                        className="mt-0.5 block truncate text-xs leading-4 text-muted"
-                        title={doc.filename}
-                      >
-                        {doc.filename}
-                      </span>
+                      {identity.filename && identity.filename !== identity.primary ? (
+                        <span
+                          className="mt-0.5 block truncate text-xs leading-4 text-muted"
+                          title={identity.filename}
+                        >
+                          {identity.filename}
+                        </span>
+                      ) : null}
                     </Link>
 
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -273,14 +267,14 @@ export function DocumentsTable({
   const tableHead = (
     <thead className={cn(virtual && "sticky top-0 z-10")}>
       <tr className="bg-raised">
-        <th scope="col" className="w-12 bg-raised px-3 py-2.5 text-left">
+        <th scope="col" className="w-12 bg-raised px-2 py-2.5 text-left">
           {selectionControl}
         </th>
         <SortHeader label="Document" column="supplier_name" sort={sort} order={order} onSort={onSort} />
         <SortHeader label="Status" column="status" sort={sort} order={order} onSort={onSort} />
         <th
           scope="col"
-          className="whitespace-nowrap bg-raised px-3 py-2.5 text-left text-[0.8125rem] font-semibold text-muted"
+          className="whitespace-nowrap bg-raised px-2 py-2.5 text-left text-[0.8125rem] font-semibold text-muted"
         >
           Type
         </th>
@@ -288,12 +282,12 @@ export function DocumentsTable({
         <SortHeader label="Total (incl. tax)" column="total" sort={sort} order={order} onSort={onSort} align="right" />
         <th
           scope="col"
-          className="whitespace-nowrap bg-raised px-3 py-2.5 text-right text-[0.8125rem] font-semibold text-muted"
+          className="whitespace-nowrap bg-raised px-2 py-2.5 text-right text-[0.8125rem] font-semibold text-muted"
         >
           Pages
         </th>
         <SortHeader label="Created" column="created_at" sort={sort} order={order} onSort={onSort} />
-        <th scope="col" className="w-32 bg-raised px-3 py-2.5 text-right">
+        <th scope="col" className="w-px whitespace-nowrap bg-raised py-2.5 pl-2 pr-3 text-right">
           <span className="sr-only">Actions</span>
         </th>
       </tr>
@@ -303,8 +297,7 @@ export function DocumentsTable({
   const renderRow = (doc: DocumentSummary) => {
     const selected = selectedIds.has(doc.id);
     const pending = pendingIds.has(doc.id);
-    const supplier = supplierText(doc);
-    const invoiceNumber = invoiceNumberText(doc);
+    const identity = documentRowIdentity(doc);
     return (
       <tr
         key={doc.id}
@@ -312,7 +305,7 @@ export function DocumentsTable({
         data-document-id={doc.id}
         className={cn("h-14 transition-colors hover:bg-raised/60", selected && "bg-accent-soft/50")}
       >
-        <td className="border-b border-border px-3 py-1.5 align-middle">
+        <td className="border-b border-border px-2 py-1.5 align-middle">
           <label className={CHECKBOX_LABEL_CLASS}>
             <Checkbox
               data-testid="documents-select-row"
@@ -322,30 +315,40 @@ export function DocumentsTable({
             />
           </label>
         </td>
-        <td className="border-b border-border max-w-[19rem] px-3 py-1.5 align-middle">
+        <td className="border-b border-border max-w-[15rem] px-2 py-1.5 align-middle">
           <Link
             to={`/documents/${doc.id}`}
             className="group flex min-w-0 flex-col gap-0.5 no-underline"
           >
             <span
               className="truncate text-sm font-medium leading-5 text-text group-hover:text-accent group-hover:underline"
-              title={supplier !== "—" ? supplier : undefined}
+              title={identity.primary}
             >
-              {supplier}
+              {identity.primary}
             </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted">
-              {invoiceNumber ? (
-                <span className="shrink-0 whitespace-nowrap text-[0.8125rem] text-text">
-                  {invoiceNumber}
-                </span>
-              ) : null}
-              <span className="min-w-0 truncate" title={doc.filename}>
-                {doc.filename}
+            {identity.invoiceNumber ||
+            (identity.filename && identity.filename !== identity.primary) ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted">
+                {identity.invoiceNumber ? (
+                  <span className="shrink-0 whitespace-nowrap text-[0.8125rem] text-text">
+                    {identity.invoiceNumber}
+                  </span>
+                ) : null}
+                {identity.invoiceNumber &&
+                identity.filename &&
+                identity.filename !== identity.primary ? (
+                  <span aria-hidden="true">·</span>
+                ) : null}
+                {identity.filename && identity.filename !== identity.primary ? (
+                  <span className="min-w-0 truncate" title={identity.filename}>
+                    {identity.filename}
+                  </span>
+                ) : null}
               </span>
-            </span>
+            ) : null}
           </Link>
         </td>
-        <td className="border-b border-border px-3 py-1.5 align-middle">
+        <td className="border-b border-border px-2 py-1.5 align-middle">
           <StatusBadge
             status={doc.status}
             reviewStatus={doc.review_status}
@@ -353,28 +356,28 @@ export function DocumentsTable({
             isNearDuplicate={doc.is_near_duplicate}
           />
         </td>
-        <td className="border-b border-border whitespace-nowrap px-3 py-1.5 align-middle text-sm text-text">
+        <td className="border-b border-border whitespace-nowrap px-2 py-1.5 align-middle text-sm text-text">
           {docTypeLabel(doc.doc_type)}
         </td>
-        <td className="border-b border-border whitespace-nowrap px-3 py-1.5 align-middle text-sm tabular text-text">
+        <td className="border-b border-border whitespace-nowrap px-2 py-1.5 align-middle text-sm tabular text-text">
           {fmtDate(doc.invoice_date)}
         </td>
-        <td className="border-b border-border whitespace-nowrap px-3 py-1.5 text-right align-middle text-sm font-medium tabular text-text">
+        <td className="border-b border-border whitespace-nowrap px-2 py-1.5 text-right align-middle text-sm font-medium tabular text-text">
           {fmtMoney(doc.total, doc.currency)}
         </td>
-        <td className="border-b border-border whitespace-nowrap px-3 py-1.5 text-right align-middle text-sm tabular text-text">
+        <td className="border-b border-border whitespace-nowrap px-2 py-1.5 text-right align-middle text-sm tabular text-text">
           {pageCountText(doc)}
         </td>
-        <td className="border-b border-border whitespace-nowrap px-3 py-1.5 align-middle text-sm tabular text-text">
+        <td className="border-b border-border whitespace-nowrap px-2 py-1.5 align-middle text-sm tabular text-text">
           {fmtDate(doc.created_at)}
         </td>
-        <td className="border-b border-border px-3 py-1.5 align-middle">
+        <td className="w-px whitespace-nowrap border-b border-border py-1.5 pl-2 pr-3 align-middle">
           <div className="flex items-center justify-end gap-1.5">
             {pending ? <Spinner size="sm" /> : null}
             <Link
               to={`/documents/${doc.id}`}
               aria-label={`Open ${doc.filename}`}
-              className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-sm font-medium"
+              className="inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg px-2 text-sm font-medium"
             >
               Open
             </Link>
@@ -415,7 +418,7 @@ export function DocumentsTable({
 
   if (virtual) {
     return (
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+      <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-xs">
         <div
           ref={scrollRef}
           data-testid="documents-table-scroll"
@@ -429,7 +432,7 @@ export function DocumentsTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+    <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-xs">
       {table}
     </div>
   );

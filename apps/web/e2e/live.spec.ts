@@ -4,10 +4,14 @@ import { fileURLToPath } from "node:url";
 import {
   attachDiagnostics,
   expectCleanDiagnostics,
+  expectImageLoaded,
   expectToast,
   kpiNumber,
+  scrollLocatorToTop,
+  scrollToTop,
   selectByText,
   shot,
+  shotExpanded,
   type Diagnostics,
 } from "./helpers";
 
@@ -57,6 +61,7 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
     });
 
     await test.step("capture login page", async () => {
+      await scrollToTop(page);
       await shot(page, "01-login");
     });
 
@@ -140,8 +145,16 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(page.getByTestId("bbox-overlay")).toBeVisible();
       await expect(page.getByTestId("bbox-box").first()).toBeVisible();
       await expect(page.getByTestId("viewer-page-label")).toContainText("Page 1");
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await shot(page, "05-detail-extraction", { fullPage: false });
+      // Clicking source-total scrolls the form into view. Park the pointer on the
+      // topbar FIRST: scrolling with the cursor over a field wrapper fires its
+      // onMouseEnter and would switch the active field (hiding the total box).
+      await page.mouse.move(720, 24);
+      await scrollToTop(page);
+      await expect(page).toHaveURL(/field=total/);
+      await expect(page.getByTestId("bbox-overlay")).toBeVisible();
+      await expect(page.getByTestId("bbox-box").first()).toBeVisible();
+      await page.waitForTimeout(500);
+      await shot(page, "05-detail-extraction");
     });
 
     await test.step("edit customer_name, save correction, reload and verify persistence", async () => {
@@ -168,8 +181,8 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(history).toContainText("Version 2");
       await expect(history).toContainText("extraction.updated");
       await expect(history).toContainText("Current");
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await shot(page, "06-detail-history", { fullPage: false });
+      await scrollToTop(page);
+      await shot(page, "06-detail-history");
     });
 
     await test.step("raw text tab renders the extracted page text", async () => {
@@ -178,8 +191,8 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(rawText).toBeVisible();
       await expect(rawText).toContainText("INV-2026-0042");
       await expect(rawText).toContainText("Widget A");
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await shot(page, "07-detail-raw-text", { fullPage: false });
+      await scrollToTop(page);
+      await shot(page, "07-detail-raw-text");
     });
   });
 
@@ -211,6 +224,8 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
     await expect(
       itemFor("incomplete_slip.pdf").getByRole("link", { name: "View document" }),
     ).toBeVisible();
+    await scrollLocatorToTop(page, page.getByTestId("upload-queue"));
+    await expect(failed).toBeInViewport();
     await shot(page, "03-upload");
   });
 
@@ -231,6 +246,8 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(preview).toContainText("No data extracted");
       await expect(preview).toContainText("Blocks approval");
       await expect(preview).toContainText("Resolve or ignore the open blocking findings first.");
+      await expectImageLoaded(preview.getByTestId("review-source-preview"));
+      await expect(preview).toContainText("source preview");
     });
 
     await test.step("approve is blocked with 409 feedback while a blocking finding is open", async () => {
@@ -238,8 +255,8 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expectToast(page, "Open findings block approval");
     });
 
-    await test.step("screenshot queue with preview + blocked feedback", async () => {
-      await page.evaluate(() => window.scrollTo(0, 0));
+    await test.step("screenshot queue with preview + source thumbnail", async () => {
+      await scrollToTop(page);
       await shot(page, "09-review-queue");
     });
 
@@ -285,6 +302,8 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
         .filter({ hasText: "No data extracted" });
       await expect(findingRow).toBeVisible();
       await expect(findingRow).toContainText("Open");
+      await scrollToTop(page);
+      await shot(page, "08-detail-findings");
 
       await findingRow.getByTestId(/^ignore-finding-/).click();
       const dialog = page.getByRole("dialog");
@@ -292,7 +311,7 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await page
         .getByTestId("finding-note")
         .fill("Checked slip — no invoice fields, acceptable for this batch");
-      await shot(page, "08-detail-findings", { fullPage: false });
+      await shot(page, "08b-finding-dialog");
       await page.getByTestId("finding-submit").click();
       await expectToast(page, "Finding ignored");
 
@@ -322,6 +341,24 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       const rows = page.getByTestId("documents-row");
       await expect(rows).toHaveCount(5);
       await expect(page.getByTestId("documents-summary")).toContainText("of 5 documents");
+      // At 1440 the table must fit: no horizontal overflow and the row-actions
+      // button fully inside the table card (the right edge must not be clipped).
+      const layout = await page.evaluate(() => {
+        const wrap = document.querySelector('[data-testid="documents-table"]')?.parentElement;
+        const button = document.querySelector('[data-testid="documents-row-actions"]');
+        if (!wrap || !button) return null;
+        const wrapRect = wrap.getBoundingClientRect();
+        const buttonRect = button.getBoundingClientRect();
+        return {
+          overflow: wrap.scrollWidth - wrap.clientWidth,
+          buttonRight: buttonRect.right,
+          wrapRight: wrapRect.right,
+        };
+      });
+      expect(layout).not.toBeNull();
+      expect(layout?.overflow ?? 1).toBeLessThanOrEqual(1);
+      expect(layout?.buttonRight ?? 0).toBeLessThanOrEqual((layout?.wrapRight ?? 0) + 0.5);
+      await scrollToTop(page);
       await shot(page, "04-documents");
     });
 
@@ -388,6 +425,7 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await page.goto("/documents");
       await expect(page.getByTestId("documents-page")).toBeVisible();
       await expect(page.getByTestId("documents-row")).toHaveCount(5);
+      await scrollToTop(page);
       await shot(page, "15-mobile");
       await page.setViewportSize({ width: 1440, height: 1000 });
     });
@@ -396,6 +434,7 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await page.goto("/does-not-exist");
       await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
       await expect(page.getByText("The page you were looking for doesn't exist.")).toBeVisible();
+      await scrollToTop(page);
       await shot(page, "16-not-found");
     });
   });
@@ -447,7 +486,7 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(page.getByTestId("search-mode-keyword")).toBeChecked();
       await expect(header).toContainText("Keyword");
       await expect(cards.filter({ hasText: "sample_invoice.pdf" }).first()).toBeVisible();
-      await page.evaluate(() => window.scrollTo(0, 0));
+      await scrollToTop(page);
       await shot(page, "10-search");
     });
 
@@ -479,6 +518,7 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
     await expect(page.getByTestId("reconcile-field-row").first()).toBeVisible();
     expect(await page.getByTestId("reconcile-field-row").count()).toBeGreaterThanOrEqual(5);
     await expect(page.getByTestId("reconcile-line-items")).toBeVisible();
+    await scrollLocatorToTop(page, page.getByTestId("reconcile-diff"));
     await shot(page, "11-reconcile");
 
     await page.getByTestId("reconcile-auto").click();
@@ -500,7 +540,7 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
     const detail = page.getByTestId("job-detail");
     await expect(detail).toBeVisible();
     await expect(page.getByRole("dialog")).toContainText("UNREADABLE_PDF");
-    await shot(page, "12-jobs", { fullPage: false });
+    await shot(page, "12-jobs");
 
     const beforeCount = await rows.count();
     await page.getByTestId("job-retry").click();
@@ -522,12 +562,15 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(systemInfo).toContainText("never");
       await expect(systemInfo).toContainText("hash");
       await expect(systemInfo).toContainText("lexical");
+      await expect(systemInfo).toContainText("Service healthy");
+      await expect(systemInfo).toContainText("Ready");
+      await expect(systemInfo).not.toContainText(/unavailable|not ready/i);
       await expect(page.getByTestId("tokens-placeholder")).toBeVisible();
       await expect(page.getByTestId("appearance-section")).toBeVisible();
 
       await page.getByTestId("settings-theme-dark").click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-      await shot(page, "13-settings-dark");
+      await shotExpanded(page, "13-settings-dark");
 
       await page.reload();
       await expect(page.getByTestId("settings-page")).toBeVisible();
@@ -542,26 +585,32 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(total).toBeVisible();
       await expect(total).toContainText("5");
       expect(await kpiNumber(total)).toBeGreaterThan(0);
-      expect(await kpiNumber(page.getByTestId("kpi-needs-review"))).toBeGreaterThan(0);
+      const needsReview = page.getByTestId("kpi-needs-review");
+      expect(await kpiNumber(needsReview)).toBeGreaterThan(0);
+      await expect(needsReview).toContainText("2 documents waiting for review");
+      await expect(needsReview).toContainText("1 document failed or unprocessed");
       expect(await kpiNumber(page.getByTestId("kpi-open-findings"))).toBeGreaterThan(0);
       expect(await kpiNumber(page.getByTestId("kpi-queue-depth"))).toBeGreaterThanOrEqual(0);
 
       const systemStatus = page.getByTestId("dashboard-system-status");
       await expect(systemStatus).toContainText("Healthy");
+      await expect(systemStatus).toContainText("Ready");
+      await expect(systemStatus).not.toContainText(/unavailable|not ready/i);
       await expect(page.getByTestId("dashboard-recent-documents")).toBeVisible();
       await expect(page.getByTestId("dashboard-volume-chart")).toBeVisible();
       await expect(page.getByTestId("dashboard-findings-chart")).toBeVisible();
       await expect(page.getByTestId("dashboard-empty-state")).toHaveCount(0);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await shot(page, "14-dashboard-dark");
+      await shotExpanded(page, "14-dashboard-dark");
     });
 
     await test.step("switch to light from the topbar and capture the light dashboard", async () => {
       await page.getByRole("button", { name: "Switch to light theme" }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-      await expect(page.getByTestId("dashboard-system-status")).toContainText("Healthy");
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await shot(page, "02-dashboard");
+      const systemStatus = page.getByTestId("dashboard-system-status");
+      await expect(systemStatus).toContainText("Healthy");
+      await expect(systemStatus).toContainText("Ready");
+      await expect(systemStatus).not.toContainText(/unavailable|not ready/i);
+      await shotExpanded(page, "02-dashboard");
     });
   });
 

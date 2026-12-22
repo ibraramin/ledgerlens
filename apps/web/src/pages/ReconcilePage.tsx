@@ -670,7 +670,7 @@ function DiffView({ report, sourceDoc, targetDoc, sourceName, targetName }: Diff
                     Result
                   </th>
                   <th scope="col" className="px-3 py-2 text-left">
-                    Method
+                    How compared
                   </th>
                 </tr>
               </thead>
@@ -724,7 +724,7 @@ function DiffView({ report, sourceDoc, targetDoc, sourceName, targetName }: Diff
                         )}
                       </td>
                       <td className="px-3 py-2 text-[0.8125rem] text-muted">
-                        {humanizeMethod(result.method)}
+                        {humanizeMethod(result.method, result.status)}
                       </td>
                     </tr>
                   );

@@ -243,6 +243,13 @@ describe("DocumentDetailPage", () => {
     expect(screen.getByTestId("field-total")).toBeInTheDocument();
     expect(screen.getByTestId("source-total")).toHaveTextContent("Source: page 2");
     expect(screen.getByTestId("approve-document")).toBeInTheDocument();
+    expect(screen.getByTestId("approve-document")).toHaveAttribute(
+      "aria-describedby",
+      "approve-blocking-hint",
+    );
+    const blockingHint = document.getElementById("approve-blocking-hint");
+    expect(blockingHint).not.toBeNull();
+    expect(blockingHint).toHaveTextContent("Resolve or ignore 1 blocking finding to approve.");
     expect(screen.getByTestId("delete-document")).toBeInTheDocument();
     // Tabs get E2E testids via effect on the shared Tabs primitive.
     await waitFor(() => expect(screen.getByTestId("detail-tab-extraction")).toBeInTheDocument());

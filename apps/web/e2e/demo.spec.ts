@@ -5,8 +5,12 @@ import { fileURLToPath } from "node:url";
 import {
   attachDiagnostics,
   expectCleanDiagnostics,
+  expectImageLoaded,
   expectToast,
+  scrollLocatorToTop,
+  scrollToTop,
   shot,
+  shotExpanded,
 } from "./helpers";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -57,16 +61,19 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
 
   await test.step("dashboard: demo banner, Healthy status, snapshot KPIs, screenshot", async () => {
     await expectDemoBanner(page);
-    await expect(page.getByTestId("dashboard-system-status")).toContainText("Healthy");
+    const systemStatus = page.getByTestId("dashboard-system-status");
+    await expect(systemStatus).toContainText("Healthy");
+    await expect(systemStatus).toContainText("Ready");
+    await expect(systemStatus).not.toContainText(/unavailable|not ready/i);
     await expect(page.getByTestId("kpi-total-documents")).toContainText(
       String(snapshot.documents.length),
     );
-    await expect(page.getByTestId("kpi-needs-review")).toContainText(
-      String(snapshot.stats_overview.needs_review),
-    );
+    const needsReview = page.getByTestId("kpi-needs-review");
+    await expect(needsReview).toContainText(String(snapshot.stats_overview.needs_review));
+    await expect(needsReview).toContainText("4 documents waiting for review");
+    await expect(needsReview).toContainText("1 document failed or unprocessed");
     await expect(page.getByTestId("dashboard-recent-documents")).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await shot(page, "demo-01-dashboard");
+    await shotExpanded(page, "demo-01-dashboard");
   });
 
   await test.step("documents: 10 rows, 1 failed, 4 needs review; open sample invoice", async () => {
@@ -127,8 +134,40 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await expect(page.locator('[data-testid="field-customer_name"] input')).toHaveValue(
       "Globex Corporation (demo check)",
     );
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await shot(page, "demo-02-detail", { fullPage: false });
+    // Re-activate total after reload, then capture from the top once the
+    // evidence overlay has painted (the box must be visible in the PNG).
+    await page.getByTestId("source-total").click();
+    await expect(page).toHaveURL(/field=total/);
+    await expect(page.getByTestId("bbox-overlay")).toBeVisible();
+    await expect(page.getByTestId("bbox-box").first()).toBeVisible();
+    // Park the pointer on the topbar before scrolling: otherwise scrolling under
+    // the cursor fires a field wrapper's onMouseEnter and switches activeField.
+    await page.mouse.move(720, 24);
+    await scrollToTop(page);
+    await expect(page).toHaveURL(/field=total/);
+    await expect(page.getByTestId("bbox-overlay")).toBeVisible();
+    await expect(page.getByTestId("bbox-box").first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await shot(page, "demo-02-detail");
+  });
+
+  await test.step("review queue: list + populated preview with source thumbnail", async () => {
+    await page.goto("/#/review");
+    await expect(page.getByTestId("review-queue-page")).toBeVisible();
+    await expectDemoBanner(page);
+    const rows = page.getByTestId("review-row");
+    await expect(rows).toHaveCount(snapshot.documents.filter((doc) => doc.needs_review).length);
+    const incompleteRow = rows.filter({ hasText: "incomplete_slip.pdf" });
+    await expect(incompleteRow).toBeVisible();
+    await incompleteRow.click();
+    const preview = page.getByTestId("review-preview");
+    await expect(preview).toContainText("incomplete_slip.pdf");
+    await expect(preview).toContainText("No data extracted");
+    await expect(preview).toContainText("Blocks approval");
+    await expectImageLoaded(preview.getByTestId("review-source-preview"));
+    await expect(preview).toContainText("source preview");
+    await scrollToTop(page);
+    await shot(page, "demo-03-review");
   });
 
   await test.step("findings: ignore blocking finding -> Auto-approved; persists on reload", async () => {
@@ -146,7 +185,6 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await row.getByTestId(/^ignore-finding-/).click();
     await expect(page.getByRole("dialog")).toContainText("Ignore finding");
     await page.getByTestId("finding-note").fill("Demo: checked slip — no invoice fields");
-    await shot(page, "demo-03-review", { fullPage: false });
     await page.getByTestId("finding-submit").click();
     await expectToast(page, "Finding ignored");
     await expect(row).toContainText("Ignored");
@@ -212,7 +250,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await expect(header).toContainText("Semantic");
     await expect(cards.first()).toBeVisible();
     await expect(page.getByTestId("search-degraded")).toHaveCount(0);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollToTop(page);
     await shot(page, "demo-04-search");
 
     // "globex" has keyword hits but no precomputed semantic preset -> keyword fallback + notice.
@@ -236,7 +274,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await expect(page.getByTestId("reconcile-status")).toContainText("Partial match");
     await expect(page.getByTestId("reconcile-field-row").first()).toBeVisible();
     expect(await page.getByTestId("reconcile-field-row").count()).toBeGreaterThanOrEqual(5);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollLocatorToTop(page, page.getByTestId("reconcile-diff"));
     await shot(page, "demo-05-reconcile");
   });
 
@@ -261,6 +299,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await expect.poll(async () => rows.count(), { timeout: 15_000 }).toBeGreaterThan(
       snapshot.jobs.length,
     );
+    await scrollToTop(page);
     await shot(page, "demo-06-jobs");
   });
 
@@ -299,6 +338,8 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await expect(item).toHaveAttribute("data-status", "completed", { timeout: 15_000 });
     const viewLink = item.getByRole("link", { name: "View document" });
     await expect(viewLink).toBeVisible();
+    await scrollLocatorToTop(page, page.getByTestId("upload-queue"));
+    await expect(item).toBeInViewport();
     await shot(page, "demo-07-upload");
     await viewLink.click();
     await expect(page).toHaveURL(/#\/documents\/demo-doc-\d+/);

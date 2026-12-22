@@ -12,6 +12,7 @@ import {
   parseSearchUrl,
   queryTerms,
   resultCountLabel,
+  searchDurationLabel,
   serializeSearchUrl,
   type SearchUrlState,
 } from "./helpers";
@@ -209,12 +210,16 @@ describe("breakdownEntries", () => {
       rerank: 0.84321,
     });
     expect(entries.map((entry) => entry.key)).toEqual(["bm25", "rrf", "rerank"]);
-    expect(entries.map((entry) => entry.label)).toEqual(["BM25", "RRF", "Rerank"]);
+    expect(entries.map((entry) => entry.label)).toEqual([
+      "Keyword score",
+      "Combined score",
+      "Rerank score",
+    ]);
     expect(entries.map((entry) => entry.display)).toEqual(["12.3457", "0.0321", "0.8432"]);
     expect(entries.map((entry) => entry.title)).toEqual([
-      "BM25 keyword score",
-      "Reciprocal rank fusion score",
-      "Cross-encoder rerank score",
+      "Keyword score (BM25)",
+      "Combined score (reciprocal rank fusion, RRF)",
+      "Rerank score (cross-encoder)",
     ]);
   });
 
@@ -261,5 +266,32 @@ describe("resultCountLabel", () => {
     expect(resultCountLabel(1)).toBe("1 result");
     expect(resultCountLabel(14)).toBe("14 results");
     expect(resultCountLabel(1200)).toBe("1,200 results");
+  });
+});
+
+describe("searchDurationLabel", () => {
+  it("uses a readable sub-millisecond floor and defers to the formatter", () => {
+    expect(searchDurationLabel(0)).toBe("<1 ms");
+    expect(searchDurationLabel(0.4)).toBe("<1 ms");
+    expect(searchDurationLabel(1)).toBe("1 ms");
+    expect(searchDurationLabel(182.4)).toBe("182 ms");
+    expect(searchDurationLabel(1200)).toBe("1.2 s");
+    expect(searchDurationLabel(null)).toBe("—");
+    expect(searchDurationLabel(-1)).toBe("—");
+  });
+});
+
+describe("breakdownEntries vector chip", () => {
+  it("labels vector similarity as Meaning score", () => {
+    const entries = breakdownEntries({ bm25: null, vector: 0.91234, rrf: null, rerank: null });
+    expect(entries).toEqual([
+      {
+        key: "vector",
+        label: "Meaning score",
+        title: "Meaning score (vector similarity)",
+        value: 0.91234,
+        display: "0.9123",
+      },
+    ]);
   });
 });

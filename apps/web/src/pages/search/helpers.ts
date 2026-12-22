@@ -7,7 +7,7 @@ import {
   documentStatusLabel,
   ruleLabel,
 } from "../../lib/domain";
-import { fmtDate, fmtNumber } from "../../lib/format";
+import { fmtDate, fmtDurationMs, fmtNumber } from "../../lib/format";
 
 export type YesNoFilter = "" | "yes" | "no";
 
@@ -317,10 +317,10 @@ export interface BreakdownEntry {
 }
 
 const BREAKDOWN_META: Record<keyof SearchScoreBreakdown, { label: string; title: string }> = {
-  bm25: { label: "BM25", title: "BM25 keyword score" },
-  vector: { label: "Vector", title: "Vector similarity" },
-  rrf: { label: "RRF", title: "Reciprocal rank fusion score" },
-  rerank: { label: "Rerank", title: "Cross-encoder rerank score" },
+  bm25: { label: "Keyword score", title: "Keyword score (BM25)" },
+  vector: { label: "Meaning score", title: "Meaning score (vector similarity)" },
+  rrf: { label: "Combined score", title: "Combined score (reciprocal rank fusion, RRF)" },
+  rerank: { label: "Rerank score", title: "Rerank score (cross-encoder)" },
 };
 
 const BREAKDOWN_ORDER: readonly (keyof SearchScoreBreakdown)[] = ["bm25", "vector", "rrf", "rerank"];
@@ -359,4 +359,13 @@ export function queryTerms(query: string): string[] {
 
 export function resultCountLabel(total: number): string {
   return total === 1 ? "1 result" : `${fmtNumber(total)} results`;
+}
+
+/** Search duration with a readable sub-millisecond floor ("<1 ms"). */
+export function searchDurationLabel(tookMs: number | null | undefined): string {
+  if (tookMs === null || tookMs === undefined || !Number.isFinite(tookMs) || tookMs < 0) {
+    return fmtDurationMs(tookMs);
+  }
+  if (tookMs < 1) return "<1 ms";
+  return fmtDurationMs(tookMs);
 }
