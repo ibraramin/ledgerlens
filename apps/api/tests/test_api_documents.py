@@ -3,12 +3,32 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from conftest import FIXTURE_PDF, engine
+from conftest import FIXTURE_PDF, FIXTURE_SLIP, engine
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from ledgerlens.api.routes import documents as documents_routes
+from ledgerlens.config import get_settings
 from ledgerlens.db import get_sessionmaker
-from ledgerlens.models import Document, Job, ValidationFinding
+from ledgerlens.models import (
+    Document,
+    DocumentEvent,
+    ExtractionVersion,
+    InvoiceRecord,
+    Job,
+    ValidationFinding,
+)
+from ledgerlens.pipeline import tasks as tasks_module
+from ledgerlens.pipeline.tasks import process_document
+
+EXPECTED_EVENT_TYPES = {
+    "document.uploaded",
+    "stage.extracting_text",
+    "stage.extracting_fields",
+    "stage.validating",
+    "extraction.created",
+    "document.completed",
+}
 
 
 def _upload(
@@ -19,6 +39,14 @@ def _upload(
 ) -> Any:
     payload = content if content is not None else FIXTURE_PDF.read_bytes()
     return client.post("/api/v1/documents", files=[("files", (name, payload, content_type))])
+
+
+def _count(model: Any) -> int:
+    session = get_sessionmaker()()
+    try:
+        return int(session.scalar(select(func.count()).select_from(model)) or 0)
+    finally:
+        session.close()
 
 
 def test_health_and_ready(client: TestClient) -> None:
@@ -93,8 +121,12 @@ def test_upload_processes_and_returns_extraction(client: TestClient) -> None:
     try:
         assert session.scalar(select(func.count()).select_from(Document)) == 1
         assert session.scalar(select(func.count()).select_from(Job)) == 1
+        assert session.scalar(select(func.count()).select_from(ExtractionVersion)) == 1
+        assert session.scalar(select(func.count()).select_from(InvoiceRecord)) == 1
         job = session.scalars(select(Job)).one()
         assert job.status == "succeeded"
+        event_types = set(session.scalars(select(DocumentEvent.event_type)).all())
+        assert event_types >= EXPECTED_EVENT_TYPES
     finally:
         session.close()
 
@@ -110,13 +142,10 @@ def test_duplicate_upload_returns_existing(client: TestClient) -> None:
     assert body["documents"] == []
     assert len(body["duplicates"]) == 1
     assert body["duplicates"][0]["id"] == first_id
+    assert body["duplicates"][0]["duplicate_of"] == first_id
 
-    session = get_sessionmaker()()
-    try:
-        assert session.scalar(select(func.count()).select_from(Document)) == 1
-        assert session.scalar(select(func.count()).select_from(Job)) == 1
-    finally:
-        session.close()
+    assert _count(Document) == 1
+    assert _count(Job) == 1
 
 
 def test_non_pdf_rejected_with_415(client: TestClient) -> None:
@@ -137,6 +166,28 @@ def test_empty_file_rejected(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "EMPTY_FILE"
 
 
+def test_file_too_large_rejected(client: TestClient, monkeypatch: Any) -> None:
+    monkeypatch.setattr(get_settings(), "max_upload_mb", 0)
+    response = _upload(client)
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "FILE_TOO_LARGE"
+    assert _count(Document) == 0
+
+
+def test_multifile_request_with_invalid_type_is_atomic(client: TestClient) -> None:
+    payload = FIXTURE_PDF.read_bytes()
+    response = client.post(
+        "/api/v1/documents",
+        files=[
+            ("files", ("sample_invoice.pdf", payload, "application/pdf")),
+            ("files", ("notes.txt", b"hello", "text/plain")),
+        ],
+    )
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "UNSUPPORTED_TYPE"
+    assert _count(Document) == 0
+
+
 def test_corrupt_pdf_fails_with_error_code(client: TestClient) -> None:
     garbage = b"%PDF-1.7\n" + b"this body is garbage " * 40
     response = _upload(client, name="corrupt.pdf", content=garbage)
@@ -145,7 +196,7 @@ def test_corrupt_pdf_fails_with_error_code(client: TestClient) -> None:
 
     detail = client.get(f"/api/v1/documents/{doc_id}").json()
     assert detail["status"] == "failed"
-    assert detail["error_code"] in {"UNREADABLE_PDF", "NO_TEXT_FOUND"}
+    assert detail["error_code"] == "UNREADABLE_PDF"
     assert detail["error_message"]
     assert detail["extraction"] is None
 
@@ -153,9 +204,14 @@ def test_corrupt_pdf_fails_with_error_code(client: TestClient) -> None:
     try:
         job = session.scalars(select(Job)).one()
         assert job.status == "failed"
-        assert job.error_code == detail["error_code"]
+        assert job.error_code == "UNREADABLE_PDF"
     finally:
         session.close()
+
+    # Worker/API still healthy after the failure: a valid document still processes.
+    ok = _upload(client)
+    assert ok.status_code == 202
+    assert ok.json()["documents"][0]["status"] == "completed"
 
 
 def test_missing_document_returns_404_envelope(client: TestClient) -> None:
@@ -165,27 +221,34 @@ def test_missing_document_returns_404_envelope(client: TestClient) -> None:
     error = response.json()["error"]
     assert error["code"] == "NOT_FOUND"
     assert error["request_id"]
+    assert error["request_id"] == response.headers["x-request-id"]
 
 
 def test_validation_error_envelope(client: TestClient) -> None:
     response = client.post("/api/v1/documents")
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    error = response.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["request_id"] == response.headers["x-request-id"]
+
+
+def test_unhandled_error_returns_json_envelope(client: TestClient, monkeypatch: Any) -> None:
+    first = _upload(client)
+    assert first.status_code == 202
+
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr(documents_routes, "_summary", boom)
+    response = client.get("/api/v1/documents")
+    assert response.status_code == 500
+    error = response.json()["error"]
+    assert error["code"] == "INTERNAL_ERROR"
+    assert error["request_id"] == response.headers["x-request-id"]
 
 
 def test_findings_persisted_for_incomplete_document(client: TestClient) -> None:
-    # A PDF with valid magic + text layer but none of the invoice fields present.
-    import io
-
-    from reportlab.pdfgen import canvas
-
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf)
-    c.setFont("Helvetica", 12)
-    c.drawString(72, 700, "Delivery confirmation slip")
-    c.drawString(72, 680, "Thank you for your order.")
-    c.save()
-    response = _upload(client, name="slip.pdf", content=buf.getvalue())
+    response = _upload(client, name="incomplete_slip.pdf", content=FIXTURE_SLIP.read_bytes())
     assert response.status_code == 202
     doc = response.json()["documents"][0]
     assert doc["status"] == "completed"
@@ -193,15 +256,86 @@ def test_findings_persisted_for_incomplete_document(client: TestClient) -> None:
     assert doc["review_status"] == "pending"
 
     detail = client.get(f"/api/v1/documents/{doc['id']}").json()
-    codes = {f["rule_code"] for f in detail["findings"]}
-    assert "MISSING_REQUIRED_FIELD" in codes
+    missing = [f for f in detail["findings"] if f["rule_code"] == "MISSING_REQUIRED_FIELD"]
+    assert {f["field"] for f in missing} == {
+        "invoice_number",
+        "invoice_date",
+        "supplier_name",
+        "total",
+    }
+    # No amounts present -> CURRENCY_MISSING must NOT fire.
+    assert len(detail["findings"]) == 4
+    assert _count(ValidationFinding) == 4
+
+
+def test_redelivery_is_idempotent(client: TestClient) -> None:
+    first = _upload(client)
+    doc_id = first.json()["documents"][0]["id"]
+    assert first.json()["documents"][0]["status"] == "completed"
+
+    # Same message delivered a second time (e.g. Celery redelivery) -> no-op, no duplicates.
+    process_document.delay(doc_id)
+    detail = client.get(f"/api/v1/documents/{doc_id}").json()
+    assert detail["status"] == "completed"
+    assert _count(ExtractionVersion) == 1
+    assert _count(InvoiceRecord) == 1
+    assert _count(Job) == 1
+
+
+def test_document_already_processing_is_not_reclaimed(client: TestClient) -> None:
+    first = _upload(client)
+    doc_id = uuid.UUID(first.json()["documents"][0]["id"])
 
     session = get_sessionmaker()()
     try:
-        count = session.scalar(select(func.count()).select_from(ValidationFinding))
-        assert count and count >= 3
+        doc = session.get(Document, doc_id)
+        assert doc is not None
+        doc.status = "processing"
+        session.commit()
     finally:
         session.close()
+
+    process_document.delay(str(doc_id))
+
+    session = get_sessionmaker()()
+    try:
+        doc = session.get(Document, doc_id)
+        assert doc is not None
+        assert doc.status == "processing"  # claim guard left it untouched
+        assert session.scalar(select(func.count()).select_from(ExtractionVersion)) == 1
+        assert session.scalar(select(func.count()).select_from(InvoiceRecord)) == 1
+        job = session.scalars(select(Job)).one()
+        assert job.status == "succeeded"
+    finally:
+        session.close()
+
+
+def test_unexpected_error_marks_document_failed(client: TestClient, monkeypatch: Any) -> None:
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("synthetic boom")
+
+    monkeypatch.setattr(tasks_module, "validate_invoice", boom)
+    response = _upload(client)
+    assert response.status_code == 202
+    doc_id = response.json()["documents"][0]["id"]
+
+    detail = client.get(f"/api/v1/documents/{doc_id}").json()
+    assert detail["status"] == "failed"
+    assert detail["error_code"] == "INTERNAL_ERROR"
+    assert "synthetic boom" in detail["error_message"]
+
+    session = get_sessionmaker()()
+    try:
+        job = session.scalars(select(Job)).one()
+        assert job.status == "failed"
+        assert job.error_code == "INTERNAL_ERROR"
+    finally:
+        session.close()
+
+    # Session/API still healthy after an unexpected failure.
+    listing = client.get("/api/v1/documents")
+    assert listing.status_code == 200
+    assert listing.json()["total"] == 1
 
 
 def test_engine_is_clean() -> None:

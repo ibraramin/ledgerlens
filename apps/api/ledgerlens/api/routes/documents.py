@@ -49,7 +49,7 @@ def _summary(doc: Document, record: InvoiceRecord | None = None) -> DocumentSumm
             "supplier_name": record.supplier_name,
             "invoice_date": record.invoice_date.isoformat() if record.invoice_date else None,
             "currency": record.currency,
-            "total": float(record.total) if record.total is not None else None,
+            "total": record.total,
         }
     )
 
@@ -198,7 +198,12 @@ def upload_documents(
 
     payload = UploadResponse(
         documents=[_summary_for_doc(db, doc) for doc in created],
-        duplicates=[_summary_for_doc(db, doc) for doc in duplicates],
+        # A duplicate response returns the existing document, marked with duplicate_of=self
+        # so clients can tell the upload hit an already-ingested file.
+        duplicates=[
+            _summary_for_doc(db, doc).model_copy(update={"duplicate_of": doc.id})
+            for doc in duplicates
+        ],
     )
     status_code = 202 if created else 200
     return JSONResponse(status_code=status_code, content=payload.model_dump(mode="json"))

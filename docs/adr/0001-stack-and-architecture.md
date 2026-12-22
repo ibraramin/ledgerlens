@@ -29,7 +29,12 @@ can follow in one sitting. Hardware: RTX 3050 4 GB, 16 cores, 14 GB RAM.
   clean interface is enough.
 
 ## Consequences / risks
-- ParadeDB image availability/size (~1.5 GB pull) — fallback: `pgvector/pgvector:pg17` + tsvector
-  FTS (SearchAdapter already abstracts lexical query).
+- **Resolved at P1 (2026-12-22):** `paradedb/paradedb:latest` currently resolves to **Postgres 19**
+  with pg_search 0.28.3 + pgvector 0.8.7; compose pins `paradedb/paradedb:0.28.3-pg19`. PG 18+ images
+  require mounting the volume at `/var/lib/postgresql` (not `/var/lib/postgresql/data`).
+- Fallback if the ParadeDB image is unavailable: `pgvector/pgvector:pg17` + tsvector FTS (the
+  SearchAdapter is abstracted for this).
+- Compose DB credentials come from `deploy/.env` (`POSTGRES_PASSWORD` required; `.env.example`
+  holds local-only defaults). Host ports bind to 127.0.0.1.
 - Sync SQLAlchemy under async FastAPI: reads use threadpool; fine for 120 req/min targets; SSE stays async.
 - Revisit if celery+redis proves flaky under stress (fallback Dramatiq).

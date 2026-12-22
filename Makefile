@@ -1,6 +1,9 @@
-.PHONY: up down logs api-test api-lint web-build fixtures smoke gate
+.PHONY: up down logs api-test api-lint web-build fixtures smoke clean-smoke gate
 
-up:
+ensure-env:
+	@[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+
+up: ensure-env
 	docker compose -f deploy/docker-compose.yml up -d --build --wait
 
 down:
@@ -24,8 +27,11 @@ web-build:
 smoke:
 	bash scripts/smoke.sh
 
+clean-smoke:
+	bash scripts/clean_smoke.sh
+
 gate:
 	bash scripts/gates/task-gate.sh \
-		"cd apps/api && uv run ruff check . && uv run mypy ledgerlens && uv run pytest -q" \
-		"docker compose -f deploy/docker-compose.yml up -d --build --wait && bash scripts/smoke.sh && docker compose -f deploy/docker-compose.yml down" \
+		"bash scripts/clean_smoke.sh" \
+		"bash scripts/api_checks.sh" \
 		"cd apps/web && npm ci && npm run build"

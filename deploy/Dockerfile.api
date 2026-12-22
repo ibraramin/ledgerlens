@@ -7,9 +7,10 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /app
 
-# Dependencies first for better layer caching (resolved from pyproject.toml).
-COPY apps/api/pyproject.toml ./
-RUN uv sync --no-dev --no-install-project
+# Dependencies first for better layer caching; --locked guarantees the image uses the
+# exact dependency versions recorded in the committed uv.lock.
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 
 # Application source (package + alembic migrations).
 COPY apps/api/ ./

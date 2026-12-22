@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
 class DocumentSummary(BaseModel):
@@ -37,7 +38,14 @@ class DocumentSummary(BaseModel):
     supplier_name: str | None = None
     invoice_date: str | None = None
     currency: str | None = None
-    total: float | None = None
+    total: Decimal | None = None
+
+    @field_serializer("total")
+    def _serialize_total(self, value: Decimal | None) -> float | None:
+        """Keep Decimal precision server-side; emit a 2-dp JSON number at the edge."""
+        if value is None:
+            return None
+        return float(value.quantize(Decimal("0.01")))
 
 
 class ExtractionOut(BaseModel):

@@ -1,11 +1,16 @@
-"""Celery worker task: process one document through the Plan 1 pipeline."""
+"""Celery worker task: process one document through the Plan 1 pipeline.
+
+Concurrency: the task claims a document atomically (queued → processing) before doing any
+work, so overlapping/redelivered messages are safe no-ops. Failures roll back the session
+before recording terminal state.
+"""
 
 from __future__ import annotations
 
 import logging
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -119,9 +124,7 @@ def _persist_extraction(
     invoice_date = None
     if isinstance(data.get("invoice_date"), str):
         try:
-            from datetime import date as _date
-
-            invoice_date = _date.fromisoformat(data["invoice_date"])
+            invoice_date = date.fromisoformat(data["invoice_date"])
         except ValueError:
             invoice_date = None
 
@@ -174,12 +177,17 @@ def _persist_extraction(
 
 def _fail(
     session: Session,
-    doc: Document,
-    job: Job | None,
+    document_id: uuid.UUID,
+    job_id: uuid.UUID | None,
     code: str,
     message: str,
     started: float,
 ) -> None:
+    """Record a terminal failure on a fresh transaction (rolls back any partial work)."""
+    session.rollback()
+    doc = session.get(Document, document_id)
+    if doc is None:
+        return
     finished = _now()
     doc.status = DocumentStatus.FAILED
     doc.stage = "failed"
@@ -188,6 +196,7 @@ def _fail(
     doc.processing_ms = int((time.perf_counter() - started) * 1000)
     doc.updated_at = finished
     doc.completed_at = finished
+    job = session.get(Job, job_id) if job_id is not None else None
     if job is not None:
         job.status = "failed"
         job.error_code = code
@@ -198,34 +207,60 @@ def _fail(
     publish_event(
         str(doc.id),
         "document.failed",
-        {"status": doc.status, "stage": "failed", "progress": doc.progress},
+        {"status": doc.status, "stage": "failed", "progress": doc.progress, "error_code": code},
     )
 
 
 @celery_app.task(name="ledgerlens.process_document", bind=True, max_retries=0)
 def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
     started = time.perf_counter()
+    try:
+        doc_uuid = uuid.UUID(document_id)
+    except ValueError:
+        logger.warning("Ignoring task with invalid document id: %r", document_id)
+        return
+
     session_factory = get_sessionmaker()
     with session_factory() as session:
-        doc = session.get(Document, uuid.UUID(document_id))
-        if doc is None:
-            return
-        if doc.status in (DocumentStatus.COMPLETED, DocumentStatus.FAILED):
-            return  # idempotent guard
+        # Atomic claim: exactly one delivery can move a document from queued → processing.
+        claimed = session.execute(
+            update(Document)
+            .where(Document.id == doc_uuid, Document.status == DocumentStatus.QUEUED)
+            .values(
+                status=DocumentStatus.PROCESSING,
+                stage="extracting_text",
+                progress=5,
+                updated_at=_now(),
+            )
+            .returning(Document.id)
+        ).first()
+        if claimed is None:
+            session.rollback()
+            return  # already claimed by another delivery, or already terminal
 
+        doc = session.get(Document, doc_uuid)
+        if doc is None:
+            session.rollback()
+            return
         job = session.scalars(
-            select(Job).where(Job.document_id == doc.id).order_by(Job.queued_at.desc())
+            select(Job).where(Job.document_id == doc_uuid).order_by(Job.queued_at.desc())
         ).first()
         if job is None:
-            job = Job(document_id=doc.id, type="process", status="queued")
+            job = Job(document_id=doc_uuid, type="process", status="queued")
             session.add(job)
             session.flush()
         job.status = "running"
         job.started_at = _now()
+        job_id = job.id
+        record_event(session, doc_uuid, "stage.extracting_text", {"progress": 5})
         session.commit()
+        publish_event(
+            str(doc_uuid),
+            "document.progress",
+            {"status": DocumentStatus.PROCESSING, "stage": "extracting_text", "progress": 5},
+        )
 
         try:
-            _set_stage(session, doc, "extracting_text", 15)
             blob_path = get_blob_store().resolve(doc.storage_path)
             content = extract_pdf_pages(blob_path)
             doc.page_count = content.page_count
@@ -283,7 +318,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
             )
         except PipelineError as exc:
             logger.warning("Pipeline error for %s: %s (%s)", document_id, exc.code, exc.message)
-            _fail(session, doc, job, exc.code, exc.message, started)
+            _fail(session, doc_uuid, job_id, exc.code, exc.message, started)
         except Exception as exc:  # noqa: BLE001 - boundary: any unexpected error fails the doc
             logger.exception("Unexpected error processing %s", document_id)
-            _fail(session, doc, job, "INTERNAL_ERROR", str(exc), started)
+            _fail(session, doc_uuid, job_id, "INTERNAL_ERROR", str(exc), started)

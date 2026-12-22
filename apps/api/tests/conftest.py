@@ -9,9 +9,10 @@ from pathlib import Path
 import pytest
 
 _TMP_STORAGE = tempfile.mkdtemp(prefix="ledgerlens-test-")
+_DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "ledgerlens")
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
-    "postgresql+psycopg://ledgerlens:ledgerlens@localhost:5433/ledgerlens_test",
+    f"postgresql+psycopg://ledgerlens:{_DB_PASSWORD}@localhost:5433/ledgerlens_test",
 )
 
 
@@ -52,6 +53,7 @@ Base.metadata.create_all(engine)
 from ledgerlens.main import app  # noqa: E402
 
 FIXTURE_PDF = Path(__file__).parent / "fixtures" / "sample_invoice.pdf"
+FIXTURE_SLIP = Path(__file__).parent / "fixtures" / "incomplete_slip.pdf"
 
 
 @pytest.fixture(scope="session")

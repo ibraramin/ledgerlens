@@ -1,5 +1,9 @@
 #!/usr/bin/env python
-"""Generate the committed Plan 1 fixture PDF (a clean, single-page digital invoice)."""
+"""Generate the committed Plan 1 fixture PDFs.
+
+- sample_invoice.pdf: clean single-page digital invoice (all fields, 2 line items, consistent totals)
+- incomplete_slip.pdf: digital PDF with text but none of the invoice labels (produces findings)
+"""
 
 from __future__ import annotations
 
@@ -17,20 +21,18 @@ def build_sample_invoice(path: Path) -> None:
     c = canvas.Canvas(str(path), pagesize=LETTER)
     y = height - 60
 
-    c.setFont("Helvetica-Bold", 16)
-    c.drawString(50, y, "ACME SUPPLIES LTD")
-    y -= 18
-    c.setFont("Helvetica", 10)
-    c.drawString(50, y, "123 Market Street, Springfield")
-    y -= 40
-
     c.setFont("Helvetica-Bold", 20)
     c.drawString(50, y, "INVOICE")
     y -= 26
+
     c.setFont("Helvetica", 10)
     c.drawString(50, y, "Invoice No: INV-2026-0042")
     y -= 14
     c.drawString(50, y, "Invoice Date: 2026-01-15")
+    y -= 14
+    c.drawString(50, y, "Bill From: ACME SUPPLIES LTD")
+    y -= 14
+    c.drawString(50, y, "123 Market Street, Springfield")
     y -= 14
     c.drawString(50, y, "Bill To: Globex Corporation")
     y -= 30
@@ -78,11 +80,35 @@ def build_sample_invoice(path: Path) -> None:
     c.save()
 
 
+def build_incomplete_slip(path: Path) -> None:
+    width, height = LETTER
+    c = canvas.Canvas(str(path), pagesize=LETTER)
+    y = height - 72
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(72, y, "DELIVERY CONFIRMATION SLIP")
+    y -= 24
+    c.setFont("Helvetica", 11)
+    for line in (
+        "Thank you for your order.",
+        "Package: 1 of 2",
+        "Carrier: SwiftPost",
+        "No invoice details are printed on this slip.",
+    ):
+        c.drawString(72, y, line)
+        y -= 16
+    c.showPage()
+    c.save()
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    target = OUT_DIR / "sample_invoice.pdf"
-    build_sample_invoice(target)
-    print(f"wrote {target} ({target.stat().st_size} bytes)")
+    for name, builder in (
+        ("sample_invoice.pdf", build_sample_invoice),
+        ("incomplete_slip.pdf", build_incomplete_slip),
+    ):
+        target = OUT_DIR / name
+        builder(target)
+        print(f"wrote {target} ({target.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":

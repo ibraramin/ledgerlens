@@ -1,8 +1,8 @@
 {
   "goal": "LedgerLens — offline AI-powered document intelligence system (invoice extraction, validation, cross-verification, hybrid search, web UI) for the 5-day job-application brief.",
   "north_star_ref": "docs/NORTH-STAR.md",
-  "phase": "P0-planning-complete",
-  "current_phase": "P0 → P1 (walking skeleton) awaiting founder go-ahead",
+  "phase": "P1-implemented-panel-in-review",
+  "current_phase": "P1 walking skeleton implemented (commit 9504e7d); review panel running; P2 next",
   "deadline": "2026-12-27",
   "decisions": [
     "2026-12-22: Stack = monorepo; FastAPI+SQLAlchemy sync+Alembic+uv (py3.12); Celery+Redis; Postgres via ParadeDB (pg_search BM25 + pgvector, fallback pgvector/tsvector); Vite React TS SPA; Docker Compose (ADR-0001/0003/0004).",
@@ -10,24 +10,25 @@
     "2026-12-22: Eval datasets: CORD-v2 test, SROIE (jsdnrs mirror), InvoiceOCR-Synth, Amazon ConfBench subset (CC-BY-NC eval-only), synthetic generator suite; DocILE skipped (token-gated) (ADR-0005).",
     "2026-12-22: Public delivery = GitHub repo + GitHub Pages static snapshot demo (VITE_DEMO); hosted backend optional stretch needing extra account (ADR-0004).",
     "2026-12-22: Project repo kept separate at /home/shafin/projects/ledgerlens; session folder holds only the brief PDF.",
-    "2026-12-22: V1 = thin end-to-end walking skeleton first (Plan 1), then deepen module-by-module (Plans 2-8)."
+    "2026-12-22: V1 = thin end-to-end walking skeleton first (Plan 1), then deepen module-by-module (Plans 2-8).",
+    "2026-12-22 (P1): DB image paradedb/paradedb:latest resolves to Postgres 19 + pg_search 0.28.3 + pgvector 0.8.7; data volume must mount /var/lib/postgresql; healthcheck uses TCP pg_isready -h 127.0.0.1 to avoid init-phase temp-server race.",
+    "2026-12-22 (P1): Validation tolerances finalised: abs_tol=0.02, rel_tol=0.001 (cents rounding passes; meaningful discrepancies flag).",
+    "2026-12-22 (P1): PDF lines reconstructed from PyMuPDF words by y-grouping with gap-aware spaces; blocks give evidence bboxes; deterministic extractor v0 produces canonical envelope {data, confidence, evidence, line_item_confidence}.",
+    "2026-12-22 (P1): Tests run against ledgerlens_test DB on compose db (:5433) with Celery eager mode; schema created from Base.metadata in tests, Alembic owns real schema (alembic check clean).",
+    "2026-12-22 (P1): smoke.sh made idempotent (handles already-ingested fixture as duplicate)."
   ],
   "open_risks": [
     "Weakest assumption: Qwen3-4B Q4 extraction accuracy/latency on OCR text on 4GB VRAM — measured P7; deterministic tier mitigates.",
-    "ParadeDB image pull/tag availability — fallback pgvector/pgvector:pg17 + tsvector.",
+    "ParadeDB image is Postgres 19 (newer than ADR-0001's PG16/17 wording) — record in ADR-0001 when P4 touches search.",
     "Public dataset subset availability/GT coverage — verified in P2 kickoff; synthetic suite is fallback.",
     "5-day timeline — cut lines defined in master roadmap; never cut deliverables/tests/eval/security/walkthrough.",
     "Founder must confirm north-star draft + GitHub repo name/visibility + walkthrough recording approach."
   ],
-  "blocked_by": [
-    "Founder approval of plan (north star, spec, ADRs, roadmap, Plan 1)"
-  ],
+  "blocked_by": [],
   "next_actions": [
-    "Founder reviews plan and gives go-ahead → start fresh session for Plan 1 (walking skeleton).",
-    "At P1 session start: read state + handoff + Plan 1 + north-star; run env preflight (Docker image pull check, uv python 3.12 install).",
-    "P1: implement walking skeleton, gate, panels, commit, update state/handoff.",
-    "Weave in dataset download kickoff at P2 session.",
-    "P8: confirm GitHub repo name (ibraramin/ledgerlens) and walkthrough recording method with founder."
+    "Close P1: reconcile review panel findings, update handoff/latest.md + commit P1 docs, end session.",
+    "Start Plan 2 (fresh session): ingestion/parsing — OCR RapidOCR, images/TIFF, XLSX/XLS/CSV, corrupt/hostile corpus, page-parallel, dataset download kickoff.",
+    "Then P3 (LLM + validation), P4 (search/reconcile), P5 (frontend), P6 (security/perf), P7 (eval), P8 (delivery)."
   ],
   "artifacts": [
     "docs/NORTH-STAR.md",
@@ -39,7 +40,13 @@
     "state/handoff/latest.md",
     "docs/activeContext.md",
     "CHANGELOG.md",
-    "scripts/gates/task-gate.sh"
+    "scripts/gates/task-gate.sh",
+    "apps/api (FastAPI + Celery + pipeline + migrations 0001)",
+    "apps/web (Vite React TS minimal UI + screenshot script)",
+    "deploy/docker-compose.yml + Dockerfile.api + Dockerfile.web + nginx.conf",
+    "scripts/gen_fixtures.py, scripts/smoke.sh",
+    "apps/api/tests/fixtures/sample_invoice.pdf",
+    "evidence: /var/tmp/opencode/gates/gate-20261222-190858.log, /var/tmp/opencode/shots/p1-walking-skeleton.png"
   ],
   "sessions_since_alignment_audit": 0,
   "last_alignment_audit": "2026-12-22",

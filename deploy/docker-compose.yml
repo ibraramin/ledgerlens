@@ -2,19 +2,24 @@ name: ledgerlens
 
 services:
   db:
-    # ParadeDB = Postgres + pg_search (BM25) + pgvector. Fallback image: pgvector/pgvector:pg17
-    image: paradedb/paradedb:latest
+    # Pinned: ParadeDB 0.28.3 on Postgres 19 (pg_search BM25 + pgvector 0.8.x).
+    # Fallback image if unavailable: pgvector/pgvector:pg17 (see ADR-0003).
+    image: paradedb/paradedb:0.28.3-pg19
     environment:
-      POSTGRES_USER: ledgerlens
-      POSTGRES_PASSWORD: ledgerlens
-      POSTGRES_DB: ledgerlens
+      POSTGRES_USER: ${POSTGRES_USER:-ledgerlens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env (copy deploy/.env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-ledgerlens}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
       # -h 127.0.0.1 forces TCP so the init-phase temp server (unix socket only) is not reported healthy
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ledgerlens -d ledgerlens"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-ledgerlens} -d ${POSTGRES_DB:-ledgerlens}",
+        ]
       interval: 3s
       timeout: 3s
       retries: 40
@@ -23,7 +28,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -35,7 +40,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.api
     environment: &backend_env
-      LL_DATABASE_URL: postgresql+psycopg://ledgerlens:ledgerlens@db:5432/ledgerlens
+      LL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ledgerlens}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-ledgerlens}
       LL_REDIS_URL: redis://redis:6379/0
       LL_STORAGE_DIR: /data/blobs
       LL_CORS_ORIGINS: '["http://localhost:8088","http://localhost:5173"]'
@@ -44,7 +49,7 @@ services:
     volumes:
       - blobs:/data/blobs
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -82,7 +87,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.web
     ports:
-      - "8088:80"
+      - "127.0.0.1:8088:80"
     depends_on:
       api:
         condition: service_healthy

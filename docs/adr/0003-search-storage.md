@@ -28,6 +28,7 @@ history; keyword filtering + semantic search. Scale target ~1,000-page batches, 
 - sqlite-vec: toy. Rejected.
 
 ## Consequences / risks
-- ParadeDB image pull size; verify tag at P1 (`paradedb/paradedb:latest`), pin in compose; fallback
-  path needs only the lexical SQL adapter swapped (SearchAdapter abstraction).
+- ParadeDB image pull size; pinned at P1 to `paradedb/paradedb:0.28.3-pg19` (Postgres 19 + pg_search
+  0.28.3 + pgvector 0.8.7); fallback path needs only the lexical SQL adapter swapped
+  (SearchAdapter abstraction).
 - Embedding dim tied to model → store dim in config; re-embed migration documented in EVALUATION.

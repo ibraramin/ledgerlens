@@ -61,23 +61,22 @@ polish + deploy + video (P8). No design-system work in P1.
    orchestrator inspects via `@observer` and records claim→evidence.
 10. **Panels + commit**: task-gate, ≥2 reviewer + ≥2 requirements lanes, state/handoff update, commit.
 
-## DoD (runnable; last step of plan)
+## DoD (runnable; last step of plan — every step is self-contained; exit code 0 expected)
 ```bash
-# 1 lint/type/tests (from apps/api; test DB available on localhost:5433)
-cd apps/api && uv run ruff check . && uv run mypy ledgerlens && uv run pytest -q
-# 2 full stack smoke from clean compose
-docker compose -f deploy/docker-compose.yml up -d --build --wait
-bash scripts/smoke.sh
-docker compose -f deploy/docker-compose.yml down
-# 3 web build
+# 1 full stack from a clean volume → smoke (fresh DB assertions, corrupt-PDF path, dedupe, 415)
+bash scripts/clean_smoke.sh
+# 2 backend lint / types / tests (starts db+redis, then stops them)
+bash scripts/api_checks.sh
+# 3 web typecheck + production build
 cd apps/web && npm ci && npm run build
 # wrapped by:
 bash scripts/gates/task-gate.sh \
-  "cd apps/api && uv run ruff check . && uv run mypy ledgerlens && uv run pytest -q" \
-  "docker compose -f deploy/docker-compose.yml up -d --build --wait && bash scripts/smoke.sh && docker compose -f deploy/docker-compose.yml down" \
+  "bash scripts/clean_smoke.sh" \
+  "bash scripts/api_checks.sh" \
   "cd apps/web && npm ci && npm run build"
 ```
-Expected: exit code 0 for every command. Screenshot exists at the stated path and was observed.
+Expected: exit code 0 for every command. Screenshots exist at `/var/tmp/opencode/shots/p1-walking-skeleton.png`
+and `p1-findings.png` (via `cd apps/web && node scripts/screenshot-p1.mjs` on a running stack) and were observed.
 
 ## Acceptance criteria
 - One command brings up the full stack; `smoke.sh` passes against a clean database/volume.

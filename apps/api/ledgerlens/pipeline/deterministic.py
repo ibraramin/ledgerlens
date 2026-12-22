@@ -1,7 +1,9 @@
 """Tier-A deterministic invoice extraction (Plan 1 v0).
 
 Label-anchored regex extraction over reconstructed page lines with confidence and
-evidence (page + normalized bbox + snippet). The LLM tier and fusion arrive in Plan 3.
+evidence (page + normalized bbox + snippet). Every field is populated **only** from an
+explicit label/pattern match — unrecognised values stay ``null`` (never invented).
+The LLM tier and fusion arrive in Plan 3.
 """
 
 from __future__ import annotations
@@ -23,23 +25,24 @@ CURRENCY_SYMBOLS = {
     "₹": "INR", "৳": "BDT", "¥": "JPY", "$": "USD",
 }
 
-_NUM = r"([0-9][0-9,]*\.[0-9]{2})"
-_SYM = r"[$€£₹৳¥]?\s?"
+_INVOICE_NO_CHARS = r"[A-Z0-9][A-Z0-9_/\-]{1,29}"
 _INVOICE_NO_PATTERNS = [
     re.compile(
-        r"(?i)\b(?:invoice|inv)\s*(?:no\.?|num(?:ber)?|#)\s*[:#\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,29})"
+        rf"(?i)\b(?:invoice|inv)\s*(?:no\.?|num(?:ber)?|#)\s*[:#\-]?\s*({_INVOICE_NO_CHARS})"
     ),
-    re.compile(r"(?i)\b(?:invoice|inv)\s*[:#]\s*([A-Z0-9][A-Z0-9/\-]{1,29})"),
+    re.compile(rf"(?i)\b(?:invoice|inv)\s*[:#]\s*({_INVOICE_NO_CHARS})"),
 ]
+_NUM = r"([0-9][0-9,]*\.[0-9]{2})"
+_SYM = r"[$€£₹৳¥]?\s?"
 _DATE_VALUE = (
     r"([A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}"
+    r"|\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}"
     r"|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}"
     r"|\d{4}-\d{2}-\d{2})"
 )
 _INVOICE_DATE_RE = re.compile(
     rf"(?i)\b(?:invoice\s+date|date\s+of\s+issue|issue\s+date)\b\s*[:\-]?\s*{_DATE_VALUE}"
 )
-_ANY_DATE_RE = re.compile(_DATE_VALUE)
 _CUSTOMER_RE = re.compile(
     r"(?i)^\s*(?:bill(?:ed)?\s+to|sold\s+to|customer|buyer|client)\s*[:\-]\s*([^\n]+?)\s*$",
     re.M,
@@ -48,7 +51,6 @@ _SUPPLIER_LABEL_RE = re.compile(
     r"(?i)^\s*(?:bill(?:ed)?\s+from|supplier|seller|vendor|from)\s*[:\-]\s*([^\n]+?)\s*$",
     re.M,
 )
-_TITLE_RE = re.compile(r"(?i)(?:tax\s+)?(?:invoice|receipt|bill)")
 _SUBTOTAL_RE = re.compile(
     rf"(?i)\b(?:sub[\s\-]?total|net\s+(?:amount|total))\b[^\n]{{0,30}}?{_SYM}{_NUM}"
 )
@@ -156,46 +158,29 @@ def extract_invoice_v0(content: PdfContent) -> dict[str, Any]:
     if invoice_number:
         evidence["invoice_number"] = _evidence(pages_blocks, invoice_number)
 
-    # --- date ---------------------------------------------------------------
+    # --- date (label-anchored only; never guess from an arbitrary date) -----
     invoice_date: str | None = None
-    match = _INVOICE_DATE_RE.search(full_text) or _ANY_DATE_RE.search(full_text)
-    if match:
-        invoice_date = parse_date(match.group(1))
+    date_match = _INVOICE_DATE_RE.search(full_text)
+    if date_match:
+        invoice_date = parse_date(date_match.group(1))
     confidence["invoice_date"] = 0.9 if invoice_date else 0.0
-    if invoice_date:
-        date_snippet = match.group(1) if match else invoice_date
-        evidence["invoice_date"] = _evidence(pages_blocks, date_snippet)
+    if invoice_date and date_match:
+        evidence["invoice_date"] = _evidence(pages_blocks, date_match.group(1))
 
-    # --- supplier -----------------------------------------------------------
+    # --- supplier (explicit label only) -------------------------------------
     supplier_name: str | None = None
-    supplier_conf = 0.0
-    match = _SUPPLIER_LABEL_RE.search(full_text)
-    if match:
-        supplier_name = match.group(1).strip()
-        supplier_conf = 0.9
-    else:
-        lines = [line.strip() for line in full_text.splitlines() if line.strip()]
-        title_idx = next(
-            (i for i, line in enumerate(lines[:10]) if _TITLE_RE.fullmatch(line)), None
-        )
-        if title_idx is not None and title_idx > 0:
-            supplier_name = lines[0]
-            supplier_conf = 0.75
-        elif title_idx is not None and title_idx + 1 < len(lines):
-            supplier_name = lines[title_idx + 1]
-            supplier_conf = 0.65
-        elif lines:
-            supplier_name = lines[0]
-            supplier_conf = 0.5
-    confidence["supplier_name"] = supplier_conf
+    supplier_match = _SUPPLIER_LABEL_RE.search(full_text)
+    if supplier_match:
+        supplier_name = supplier_match.group(1).strip()
+    confidence["supplier_name"] = 0.9 if supplier_name else 0.0
     if supplier_name:
         evidence["supplier_name"] = _evidence(pages_blocks, supplier_name)
 
-    # --- customer -----------------------------------------------------------
+    # --- customer (explicit label only) -------------------------------------
     customer_name: str | None = None
-    match = _CUSTOMER_RE.search(full_text)
-    if match:
-        customer_name = match.group(1).strip()
+    customer_match = _CUSTOMER_RE.search(full_text)
+    if customer_match:
+        customer_name = customer_match.group(1).strip()
     confidence["customer_name"] = 0.85 if customer_name else 0.0
     if customer_name:
         evidence["customer_name"] = _evidence(pages_blocks, customer_name)
@@ -229,7 +214,7 @@ def extract_invoice_v0(content: PdfContent) -> dict[str, Any]:
     currency = _detect_currency(full_text)
     confidence["currency"] = 0.9 if currency else 0.0
     if currency:
-        evidence["currency"] = _evidence(pages_blocks, f"currency: {currency}".replace(": ", ":"))
+        evidence["currency"] = _evidence(pages_blocks, currency)
 
     # --- line items ---------------------------------------------------------
     line_items: list[dict[str, Any]] = []
