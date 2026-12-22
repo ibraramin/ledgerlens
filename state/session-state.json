@@ -1,8 +1,8 @@
 {
   "goal": "LedgerLens — offline AI-powered document intelligence system (invoice extraction, validation, cross-verification, hybrid search, web UI) for the 5-day job-application brief.",
   "north_star_ref": "docs/NORTH-STAR.md",
-  "phase": "P1-complete",
-  "current_phase": "P1 walking skeleton DONE (gate PASS, panel approved, commit d459856 + final docs commit); P2 ingestion/parsing next",
+  "phase": "P2-complete",
+  "current_phase": "P2 ingestion & parsing DONE (gate PASS, 93 tests, parallel review panel R2+Q4 APPROVE at 264b9ad); P3 extraction tiers + validation engine next",
   "deadline": "2026-12-27",
   "decisions": [
     "2026-12-22: Stack = monorepo; FastAPI+SQLAlchemy sync+Alembic+uv (py3.12); Celery+Redis; Postgres via ParadeDB (pg_search BM25 + pgvector, fallback pgvector/tsvector); Vite React TS SPA; Docker Compose (ADR-0001/0003/0004).",
@@ -15,20 +15,33 @@
     "2026-12-22 (P1): Validation tolerances finalised: abs_tol=0.02, rel_tol=0.001 (cents rounding passes; meaningful discrepancies flag).",
     "2026-12-22 (P1): PDF lines reconstructed from PyMuPDF words by y-grouping with gap-aware spaces; blocks give evidence bboxes; deterministic extractor v0 produces canonical envelope {data, confidence, evidence, line_item_confidence}.",
     "2026-12-22 (P1): Tests run against ledgerlens_test DB on compose db (:5433) with Celery eager mode; schema created from Base.metadata in tests, Alembic owns real schema (alembic check clean).",
-    "2026-12-22 (P1): smoke.sh made idempotent (handles already-ingested fixture as duplicate)."
+    "2026-12-22 (P1): smoke.sh made idempotent (handles already-ingested fixture as duplicate).",
+    "2026-12-22 (P2): Modules: pipeline/content.py (unified model), pdf.py (text.py shim), images.py, tabular.py, classify.py, ingest.py, dedupe.py; ai/ocr.py (RapidOCR 3.10.1, bundled PP-OCRv6 small models — no runtime download); formats.py (ext/mime/magic).",
+    "2026-12-22 (P2): OCR strategy: preprocessing (width-based ≤2x upscale, projection-profile deskew, conditional light denoise), y-grouped gap-aware row reconstruction, persistent spawn pool (4 workers × 2 threads, per-worker-process reuse), watchdog thread for in-process page timeout, wave-scaled pool batch budget, pool terminated on timeout, engine singleton reset after watchdog timeout, page cache key = page hash + ocr pipeline/engine versions + preprocess params + DPI bucket.",
+    "2026-12-22 (P2): Sheets persist as document_pages rows source='sheet' (blocks = row arrays; width/height = col/row counts; quality = sheet metadata/warnings); migration 85f5e84277fc adds document_pages, processed_cache, documents.{sheet_count, ocr_pages, quality_score, metadata}; migration dfdf907311e1 adds documents.is_near_duplicate (NOT NULL, server_default backfill then dropped).",
+    "2026-12-22 (P2): Multi-record flat spreadsheets: one extraction_versions row per record (sequential versions, all is_current for the latest run) referenced by invoice_records; GET /documents/{id} mirrors record 0 top-level and exposes records[] with per-record extraction + findings.",
+    "2026-12-22 (P2): Error taxonomy mapping: UNSUPPORTED_TYPE/MAGIC_MISMATCH/EMPTY_FILE/FILE_TOO_LARGE at upload; pipeline: UNREADABLE_PDF (incl. repaired/truncated PDFs), ENCRYPTED_PDF, FILE_TOO_LARGE (PDF page cap), CORRUPT_FILE, IMAGE_TOO_LARGE (pixel/frame/total caps), UNSUPPORTED_ENCODING, SHEET_LIMIT (sheet/row/col/cell/merged/zip caps), NO_TEXT_FOUND, TIMEOUT; INTERNAL_ERROR carries a generic API message (no exception text).",
+    "2026-12-22 (P2): Layout detection: earliest-anchor (flat vs key-value/line-item) per sheet; colon labels belong to KV; label-only row + numeric row below paired; flat tables yield one record per row; EU/US numeric separators normalized; formulas read data_only and never executed (uncached formulas warned); merged-cell XML streamed with range/area/cumulative work budget/deadline caps.",
+    "2026-12-22 (P2): Near-duplicate flag (FR-1.7) = perceptual dHash-v1 distance ≤ 8/64 on first scan/image page, and/or fuzzy invoice key (same normalized supplier + same invoice number, or same supplier + date + total within abs 0.02 / rel 0.1%); P3 validation turns signals into POSSIBLE_DUPLICATE/DUPLICATE_INVOICE findings.",
+    "2026-12-22 (P2): Per-page progress (FR-1.4): stage.extracting_text.progress events {phase, done, total} for PDF text pages, OCR pages and sheets; documents.progress advances in phase buckets (≤43 commits/doc).",
+    "2026-12-22 (P2): Datasets via HF datasets-server rows API into gitignored eval/data (135.3 MB) with seed-42 deterministic subsets: CORD 100, SROIE 100, InvoiceOCR-Synth 100, ConfBench 25 originals + 2 degradation variants (75 PDFs); manifest eval/manifest.json records licenses/checksums/GT coverage; ConfBench CC-BY-NC eval-only not redistributed.",
+    "2026-12-22 (P2): Review hardening: round 1 fixes in dc234af (timeouts, evidence source, layout hijack, field truncation, per-frame caps, EU decimals, merged caps, cache key, error hygiene, two-phase upload validation, near-dup, per-page progress, OCR-empty fallback); round 2 fix in c194f29 (cumulative merged work budget + deadlines, engine reset after watchdog timeout); final tip 264b9ad approved by R2 + fresh Q4; residual minors tracked (phase-3 orphan blob GC, stale processing recovery in P6)."
   ],
   "open_risks": [
-    "Weakest assumption: Qwen3-4B Q4 extraction accuracy/latency on OCR text on 4GB VRAM — measured P7; deterministic tier mitigates.",
+    "Weakest assumption: Qwen3-4B Q4 extraction accuracy/latency on OCR text on 4 GB VRAM — measured P7; deterministic tier mitigates.",
     "ParadeDB image is Postgres 19 (newer than ADR-0001's PG16/17 wording) — record in ADR-0001 when P4 touches search.",
-    "Public dataset subset availability/GT coverage — verified in P2 kickoff; synthetic suite is fallback.",
+    "P2 residual: upload phase-3 non-ApiError DB failure after blob commit can leave an orphan blob (minor disk leak; validation phase is orphan-free) — add GC/cleanup in P6.",
+    "P2 residual: stale PROCESSING claim recovery after worker crash is explicitly deferred to P6 (plan 06).",
+    "OCR throughput measured 1.52 cold-pool / 1.99–2.00 pages/s warm-pool (8-page batch, 4 workers × 2 threads, 16-core CPU) — at the ≥2 pages/s target edge with run-to-run jitter; tune in P6/P7 if needed.",
+    "Dataset GT gaps: CORD has no invoice_number/date/supplier/customer/currency; SROIE only company/date/total; InvoiceOCR-Synth invoice_number 72%; ConfBench only customer/total/line_items — absent fields excluded from denominators (documented in manifest + evidence).",
     "5-day timeline — cut lines defined in master roadmap; never cut deliverables/tests/eval/security/walkthrough.",
     "Founder must confirm north-star draft + GitHub repo name/visibility + walkthrough recording approach."
   ],
   "blocked_by": [],
   "next_actions": [
-    "Start Plan 2 in a fresh session: ingestion/parsing — OCR RapidOCR + preprocessing, images/TIFF, XLSX/XLS/CSV, corrupt/hostile corpus, page-parallel, dataset download kickoff (CORD-v2, SROIE, InvoiceOCR-Synth, ConfBench subsets).",
-    "Then P3 (LLM + validation + corrections), P4 (search/reconcile/exports/SSE), P5 (frontend), P6 (security/perf incl. stale-claim recovery), P7 (eval), P8 (delivery).",
-    "P1 final state: gate PASS log /var/tmp/opencode/gates/gate-20261222-192236.log; panel R1/R2/Q2/Q3 APPROVE; evidence docs/evidence/p1/VERIFICATION.md; screenshots /var/tmp/opencode/shots/p1-walking-skeleton.png + p1-findings.png."
+    "Start Plan 3 in a fresh session: docs/plans/03-extraction-validation.md — scripts/setup_models.sh (llama.cpp + Qwen3-4B + embeddings/reranker), ai/llm.py, prompts v1 + injection defenses, deterministic extractor upgrade, fusion, full validation registry (all §8 rules incl. duplicate rules using stored near-dup signals), corrections/versions/audit, reprocess, tests incl. LLM-mocked + injection.",
+    "Then P4 (search/reconcile/exports/stats/SSE), P5 (frontend), P6 (security/reliability/perf incl. stale-claim recovery + orphan GC), P7 (eval), P8 (delivery).",
+    "P2 final state: gate PASS log /var/tmp/opencode/gates/gate-20261222-202718.log (93 tests, smoke OK, dataset inspect OK); bench /var/tmp/opencode/p2-bench.log; evidence docs/evidence/p2/VERIFICATION.md; screenshots /var/tmp/opencode/shots/p2-{sheet-extraction,ocr-extraction,multi-record}.png; final tip 264b9ad; panel R2+Q4 APPROVE (round 1 R1/R2/Q1/Q2 all changes-requested → fixed)."
   ],
   "artifacts": [
     "docs/NORTH-STAR.md",
@@ -41,14 +54,17 @@
     "docs/activeContext.md",
     "CHANGELOG.md",
     "scripts/gates/task-gate.sh",
-    "apps/api (FastAPI + Celery + pipeline + migrations 0001)",
-    "apps/web (Vite React TS minimal UI + screenshot script)",
+    "apps/api (FastAPI + Celery + pipeline + migrations 0001/0002/0003)",
+    "apps/web (Vite React TS minimal UI + screenshot scripts p1/p2)",
     "deploy/docker-compose.yml + Dockerfile.api + Dockerfile.web + nginx.conf",
-    "scripts/gen_fixtures.py, scripts/smoke.sh",
-    "apps/api/tests/fixtures/sample_invoice.pdf",
-    "evidence: /var/tmp/opencode/gates/gate-20261222-190858.log, /var/tmp/opencode/shots/p1-walking-skeleton.png"
+    "scripts/gen_fixtures.py (format matrix + hostile corpus), scripts/smoke.sh, scripts/smoke_formats.sh, scripts/bench_ingest.py, scripts/clean_smoke.sh, scripts/api_checks.sh",
+    "eval/datasets/build.py + README.md, eval/manifest.json (raw data in gitignored eval/data)",
+    "apps/api/ledgerlens/pipeline/{content,pdf,images,tabular,classify,ingest,dedupe,deterministic,validate,tasks,errors}.py, ai/ocr.py, formats.py",
+    "apps/api/tests (93 tests) + fixtures (format matrix + hostile/)",
+    "docs/evidence/p1/VERIFICATION.md, docs/evidence/p2/VERIFICATION.md",
+    "evidence: /var/tmp/opencode/gates/gate-20261222-202718.log, /var/tmp/opencode/p2-bench.log, /var/tmp/opencode/shots/p1-*.png, /var/tmp/opencode/shots/p2-{sheet-extraction,ocr-extraction,multi-record}.png"
   ],
-  "sessions_since_alignment_audit": 0,
+  "sessions_since_alignment_audit": 1,
   "last_alignment_audit": "2026-12-22",
   "last_updated": "2026-12-22"
 }

@@ -1,37 +1,55 @@
 # Active Context (rolling memory)
 
 ## Current task
-**P1 walking skeleton DONE — gate PASS, review panel APPROVED (R1/R2/Q2/Q3 + Q1), committed; P2 next.**
+**P2 ingestion & parsing DONE** — gate PASS (93 tests, smoke formats OK, dataset inspect OK), parallel
+review panel approved at final tip `264b9ad` (R2 + fresh Q4 APPROVE; zero unresolved blocking
+findings). **P3 extraction tiers + validation engine next.**
 
 ## Project
 - Repo: `/home/shafin/projects/ledgerlens` (main) · Brief: `docs/brief/Ai Engineer Task 1.3.pdf`
 - Deadline: **2026-12-27** · North star: `docs/NORTH-STAR.md` · Spec: `docs/specs/001-ledgerlens.md`
-- Master roadmap: `docs/plans/00-master-roadmap.md` · Current plan: `docs/plans/01-walking-skeleton.md`
+- Master roadmap: `docs/plans/00-master-roadmap.md` · Current plan: `docs/plans/02-ingestion-parsing.md`
+  (done) · Next plan: `docs/plans/03-extraction-validation.md`
 
 ## Recent decisions (latest first)
-- 2026-12-22 (P1): DB image = `paradedb/paradedb:latest` → Postgres **19** with pg_search 0.28.3 +
-  pgvector 0.8.7; volume must mount `/var/lib/postgresql` (not `/data`); healthcheck uses TCP
-  `pg_isready -h 127.0.0.1` to avoid init-phase temp-server race.
-- 2026-12-22 (P1): validation tolerances finalised: `abs_tol=0.02`, `rel_tol=0.001`.
-- 2026-12-22 (P1): sync SQLAlchemy + sync FastAPI routes; Celery eager mode (`LL_CELERY_EAGER=true`)
-  for API tests; tests create/drop schema via `Base.metadata` against `ledgerlens_test` DB on :5433.
-- 2026-12-22 (P1): extracted text lines are reconstructed from PyMuPDF words by y-grouping with
-  gap-aware spacing (so column tables are regex-parseable); evidence bboxes come from blocks.
-- 2026-12-22 (P1): smoke script is idempotent (reuses duplicate doc id when already ingested).
-- 2026-12-22 (P0): Stack, local AI stack, search/storage, frontend+demo, datasets → ADR-0001..0005.
+- 2026-12-22 (P2): Near-duplicate flag (`documents.is_near_duplicate`, migration `dfdf907311e1`):
+  perceptual dHash-v1 ≤ 8/64 bits on first image/scan page + fuzzy invoice key (same supplier +
+  invoice number, or same supplier + date + total within 0.02/0.1%).
+- 2026-12-22 (P2): Multi-record flat spreadsheets = one `extraction_versions` row per record
+  (sequential versions, all current); detail mirrors record 0 top-level + `records[]`; sheets
+  persisted as `document_pages` rows `source="sheet"` (blocks = rows).
+- 2026-12-22 (P2): OCR = RapidOCR 3.10.1 ONNX CPU (bundled PP-OCRv6 models), preprocessing
+  (upscale ≤2x, projection-profile deskew, conditional denoise), persistent spawn pool (4×2),
+  watchdog in-process timeout + pool batch budget, page-hash cache in `processed_cache` (key
+  includes engine/pipeline version, preprocess params, DPI bucket); engine reset after timeout.
+- 2026-12-22 (P2): Layout detection earliest-anchor (flat vs key-value/table); colon labels = KV;
+  label-row/value-row pairing; EU/US decimals normalized; merged-cell XML streamed with caps +
+  cumulative work budget; formulas never executed (uncached formulas warned).
+- 2026-12-22 (P2): Per-page progress events `stage.extracting_text.progress {phase,done,total}`
+  (text/ocr/sheets), progress buckets ≤43 commits/doc; error messages generic (no exception text);
+  two-phase upload validation (all files staged+magic-checked before blob commit).
+- 2026-12-22 (P2): Datasets downloaded via HF datasets-server rows API into gitignored `eval/data/`
+  (135.3 MB); manifest `eval/manifest.json` (seed 42; CORD 100, SROIE 100, Synth 100, ConfBench
+  25×3; CC-BY-NC eval-only for ConfBench; GT coverage recorded).
+- 2026-12-22 (P1): validation tolerances abs 0.02 / rel 0.001; text lines reconstructed by
+  y-grouping with gap-aware spaces; tests use `ledgerlens_test` DB + Celery eager mode.
 
 ## In progress
-- Review panel on P1 (R1 correctness, R2 contract/security, Q1 scope, Q2 evidence) — reconcile findings.
+- None — P2 closed; compose stack left DOWN. Working tree clean at `264b9ad`.
 
 ## Next (in order)
-1. Close P1: fix any blocking findings (rerun affected lane + fresh confirmation), finalize handoff, commit.
-2. P2 ingestion/parsing (`docs/plans/02-ingestion-parsing.md`): OCR (RapidOCR), images/TIFF,
-   XLSX/XLS/CSV, corrupt/hostile corpus, page-parallelism, **dataset download kickoff**.
-3. P3 extraction tiers + LLM (llama.cpp + Qwen3-4B) + full validation + corrections.
-4. P4 schema full + hybrid search + reconcile + exports + stats + SSE.
-5. P5 frontend full product + demo snapshot; P6 security/perf; P7 eval/benchmarks; P8 delivery.
+1. **P3 extraction tiers + validation** (`docs/plans/03-extraction-validation.md`) in a fresh
+   session: `scripts/setup_models.sh` (llama.cpp CUDA + Qwen3-4B-Instruct-2507 Q4_K_M, embeddings,
+   reranker), `ai/llm.py`, prompts v1 + injection defenses, deterministic extractor upgrade,
+   fusion, full §8 validation registry (incl. duplicate rules via stored near-dup signals),
+   corrections/versions/audit, reprocess, tests incl. LLM-mocked + injection.
+2. P4 search/reconcile/exports/stats/SSE; P5 frontend; P6 security/reliability/perf (incl.
+   stale-claim recovery + orphan blob GC); P7 eval/benchmarks; P8 delivery.
+3. Pending founder confirmations from P0: north-star draft, repo name `ibraramin/ledgerlens`,
+   walkthrough recording method, optional hosted backend (P8).
 
 ## Blockers / holds
-- None blocking P1. Pending founder confirmations from P0: north-star draft, public repo name
-  `ibraramin/ledgerlens`, walkthrough recording method, optional hosted backend (revisit at P8).
-- Compose stack was left DOWN after the clean-state gate run.
+- None blocking P3. Holds: no GitHub push until P8; never commit datasets/secrets/models;
+  one plan per session.
+- P2 residuals tracked: phase-3 upload DB-failure orphan blob (minor; P6 GC); stale PROCESSING
+  claim recovery (P6, plan 06); OCR warm throughput ~2.0 pages/s at target edge.

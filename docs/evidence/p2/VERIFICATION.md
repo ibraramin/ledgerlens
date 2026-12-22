@@ -89,8 +89,10 @@ Run on the rebuilt compose stack (`docker compose up -d --build --wait`, clean v
 - **Error hygiene:** no raw exception text in API-visible `error_message`
   (`test_unexpected_error_marks_document_failed` asserts generic message; `test_api_documents.py`).
 - **Upload atomicity/names:** all files staged and magic-checked before any blob/row commit (no
-  orphan blobs on a failing multi-file upload); >255-char filenames are truncated preserving the
-  suffix (`test_invalid_second_file_leaves_no_orphan_blobs`, `test_long_filename_is_sanitized_and_accepted`).
+  orphan blobs on validation/magic failures in a multi-file upload); >255-char filenames are
+  truncated preserving the suffix (`test_invalid_second_file_leaves_no_orphan_blobs`,
+  `test_long_filename_is_sanitized_and_accepted`). Residual: a non-ApiError DB failure after the
+  phase-3 blob commit can leave an orphan blob (minor disk leak, tracked for P6 GC).
 - **Near-duplicate flag (FR-1.7):** `documents.is_near_duplicate` (migration `dfdf907311e1`) set
   from perceptual dHash similarity (≤8/64 bits) and/or fuzzy invoice key (same supplier + same
   invoice number, or same supplier + date + total within 0.02/0.1% tolerance); exposed in API
@@ -133,4 +135,15 @@ Run on the rebuilt compose stack (`docker compose up -d --build --wait`, clean v
 
 ## Review panel (P2)
 
-- See `state/handoff/latest.md` for the four-lane verdicts, reconciliation and round-2 results.
+- **Round 1 (4 lanes on `d8ffd6b`):** R1 CHANGES_REQUESTED (single-page OCR timeout blocking,
+  evidence source, flat-layout hijack, over-length fields, per-frame pixel cap, EU decimals,
+  stale-claim note, minors), R2 CHANGES_REQUESTED (exception leak, timeout bypass, merged-cell caps,
+  minors), Q1 CHANGES_REQUESTED (missing FR-1.7 near-duplicate flag; missing FR-1.4 per-page
+  progress), Q2 CHANGES_REQUESTED (bench numbers not yet in a committed artifact). All blocking/
+  major findings addressed in `dc234af` + `a18f217`/`9327ec7`; stale-claim recovery confirmed
+  tracked-deferred to P6.
+- **Round 2 (5 lanes on `9327ec7`):** R1 **APPROVE**, Q2 **APPROVE**, Q1 **APPROVE**, Q3 fresh
+  confirmation **APPROVE**, R2 CHANGES_REQUESTED (one new finding: cumulative merged-cell work
+  unbounded) → fixed in `c194f29` (+ OCR engine reset after watchdog timeout).
+- **Round 3 (final tip `264b9ad`):** R2 **APPROVE**, Q4 fresh confirmation **APPROVE** — zero
+  unresolved blocking findings. Non-blocking residuals tracked in `state/handoff/latest.md`.
