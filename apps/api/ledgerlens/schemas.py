@@ -430,6 +430,117 @@ class ReprocessFailedOut(BaseModel):
     jobs: list[JobReprocessOut] = Field(default_factory=list)
 
 
+class EmbeddingsInfoOut(BaseModel):
+    provider: str
+    model: str
+    dim: int
+
+
+class RerankerInfoOut(BaseModel):
+    provider: str
+    model: str
+
+
+class SearchLimitsOut(BaseModel):
+    default_limit: int
+    max_limit: int
+    candidate_limit: int
+    rrf_k: int
+    rerank_top_k: int
+
+
+class ValidationThresholdsOut(BaseModel):
+    abs_tol: float
+    rel_tol: float
+    low_confidence: float
+    low_ocr_quality: float
+    low_ocr_mean_conf: float
+
+
+class UploadLimitsOut(BaseModel):
+    max_upload_mb: int
+    max_files_per_request: int
+    max_pdf_pages: int
+
+
+class RenderLimitsOut(BaseModel):
+    max_image_pixels: int
+    ocr_render_dpi: int
+    ocr_max_render_pixels: int
+    page_image_default_dpi: int
+    page_image_max_dpi: int
+
+
+class AuthInfoOut(BaseModel):
+    enabled: bool = False
+    note: str
+
+
+class SystemInfoOut(BaseModel):
+    """Non-secret runtime configuration exposed to the UI (never URLs/keys/tokens)."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "version": "0.2.0",
+                    "environment": "development",
+                    "extraction_mode": "auto",
+                    "llm_model": "qwen3-4b-instruct-2507",
+                    "embeddings": {
+                        "provider": "fastembed",
+                        "model": "google/embeddinggemma-300m",
+                        "dim": 768,
+                    },
+                    "reranker": {
+                        "provider": "fastembed",
+                        "model": "BAAI/bge-reranker-base",
+                    },
+                    "search_limits": {
+                        "default_limit": 20,
+                        "max_limit": 100,
+                        "candidate_limit": 500,
+                        "rrf_k": 60,
+                        "rerank_top_k": 25,
+                    },
+                    "validation_thresholds": {
+                        "abs_tol": 0.02,
+                        "rel_tol": 0.001,
+                        "low_confidence": 0.7,
+                        "low_ocr_quality": 0.6,
+                        "low_ocr_mean_conf": 0.6,
+                    },
+                    "upload_limits": {
+                        "max_upload_mb": 100,
+                        "max_files_per_request": 50,
+                        "max_pdf_pages": 1000,
+                    },
+                    "render_limits": {
+                        "max_image_pixels": 80000000,
+                        "ocr_render_dpi": 150,
+                        "ocr_max_render_pixels": 20000000,
+                        "page_image_default_dpi": 150,
+                        "page_image_max_dpi": 200,
+                    },
+                    "auth": {"enabled": False, "note": "JWT/API tokens land in Plan 6"},
+                }
+            ]
+        }
+    )
+
+    version: str
+    environment: str
+    extraction_mode: str
+    llm_model: str
+    embeddings: EmbeddingsInfoOut
+    reranker: RerankerInfoOut
+    search_limits: SearchLimitsOut
+    validation_thresholds: ValidationThresholdsOut
+    upload_limits: UploadLimitsOut
+    render_limits: RenderLimitsOut
+    auth: AuthInfoOut
+
+
 class ErrorBody(BaseModel):
     code: str
     message: str

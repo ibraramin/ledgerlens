@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import func, select
+from fastapi.responses import FileResponse, JSONResponse, Response
+from sqlalchemy import asc, desc, func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from ...config import get_settings
 from ...db import get_db
@@ -22,11 +23,13 @@ from ...formats import (
     SUPPORTED_EXTENSIONS,
     magic_matches,
 )
-from ...models import Batch, Document, InvoiceRecord, Job
+from ...models import Batch, Document, DocumentStatus, InvoiceRecord, Job
+from ...pipeline.search_filters import DocumentFilters, document_filter_conditions
 from ...pipeline.tasks import process_document
 from ...schemas import (
     DocumentDetail,
     DocumentList,
+    ErrorEnvelope,
     StatusOut,
     UploadResponse,
 )
@@ -238,34 +241,97 @@ def upload_documents(
     return JSONResponse(status_code=status_code, content=payload.model_dump(mode="json"))
 
 
-@router.get("/documents", response_model=DocumentList)
+# Alias the display join so filter EXISTS subqueries (which reference the base
+# InvoiceRecord table) never auto-correlate against the enclosing join.
+_ListRecord = aliased(InvoiceRecord)
+_SORT_COLUMNS: dict[str, Any] = {
+    "created_at": Document.created_at,
+    "updated_at": Document.updated_at,
+    "total": _ListRecord.total,
+    "supplier_name": _ListRecord.supplier_name,
+    "invoice_date": _ListRecord.invoice_date,
+    "status": Document.status,
+    "filename": Document.filename,
+}
+
+
+@router.get(
+    "/documents",
+    response_model=DocumentList,
+    summary="List documents with FR-5 filters, sorting and pagination",
+)
 def list_documents(
     db: Session = Depends(get_db),
+    doc_type: Annotated[str | None, Query()] = None,
     status: Annotated[str | None, Query()] = None,
     needs_review: Annotated[bool | None, Query()] = None,
+    supplier: Annotated[str | None, Query()] = None,
+    currency: Annotated[str | None, Query()] = None,
+    invoice_date_from: Annotated[date | None, Query()] = None,
+    invoice_date_to: Annotated[date | None, Query()] = None,
+    total_min: Annotated[Decimal | None, Query()] = None,
+    total_max: Annotated[Decimal | None, Query()] = None,
+    created_from: Annotated[date | None, Query()] = None,
+    created_to: Annotated[date | None, Query()] = None,
+    batch_id: Annotated[uuid.UUID | None, Query()] = None,
+    validation_rule: Annotated[str | None, Query()] = None,
+    has_findings: Annotated[bool | None, Query()] = None,
+    sort: Annotated[
+        Literal[
+            "created_at",
+            "updated_at",
+            "total",
+            "supplier_name",
+            "invoice_date",
+            "status",
+            "filename",
+        ],
+        Query(description="Sort field", examples=["created_at"]),
+    ] = "created_at",
+    order: Annotated[
+        Literal["asc", "desc"],
+        Query(description="Sort direction", examples=["desc"]),
+    ] = "desc",
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> DocumentList:
-    filters = []
-    if status:
-        filters.append(Document.status == status)
-    if needs_review is not None:
-        filters.append(Document.needs_review.is_(needs_review))
+    filters = DocumentFilters(
+        doc_type=doc_type,
+        status=status,
+        needs_review=needs_review,
+        supplier=supplier,
+        currency=currency,
+        invoice_date_from=invoice_date_from,
+        invoice_date_to=invoice_date_to,
+        total_min=total_min,
+        total_max=total_max,
+        created_from=created_from,
+        created_to=created_to,
+        batch_id=batch_id,
+        validation_rule=validation_rule,
+        has_findings=has_findings,
+    )
+    conditions = document_filter_conditions(filters)
+    sort_column = _SORT_COLUMNS[sort]
+    if order == "asc":
+        ordering = (asc(sort_column).nulls_last(), asc(Document.id))
+    else:
+        ordering = (desc(sort_column).nulls_last(), desc(Document.id))
 
     count_stmt = select(func.count()).select_from(Document)
     rows_stmt = (
-        select(Document, InvoiceRecord)
+        select(Document, _ListRecord)
         .outerjoin(
-            InvoiceRecord,
-            (InvoiceRecord.document_id == Document.id) & (InvoiceRecord.record_index == 0),
+            _ListRecord,
+            (_ListRecord.document_id == Document.id) & (_ListRecord.record_index == 0),
         )
-        .order_by(Document.created_at.desc(), Document.id.desc())
+        .order_by(*ordering)
         .limit(limit)
         .offset(offset)
     )
-    if filters:
-        count_stmt = count_stmt.where(*filters)
-        rows_stmt = rows_stmt.where(*filters)
+    if conditions:
+        count_stmt = count_stmt.where(*conditions)
+        rows_stmt = rows_stmt.where(*conditions)
     total = db.scalar(count_stmt) or 0
     rows = db.execute(rows_stmt).all()
     items = [_summary(doc, record) for doc, record in rows]
@@ -303,3 +369,47 @@ def get_document_file(document_id: uuid.UUID, db: Session = Depends(get_db)) -> 
     return FileResponse(
         path, media_type=doc.mime_type or "application/pdf", filename=doc.original_filename
     )
+
+
+@router.delete(
+    "/documents/{document_id}",
+    status_code=204,
+    response_class=Response,
+    summary="Delete a document, its derived rows and stored blob",
+    responses={
+        404: {"model": ErrorEnvelope, "description": "Document not found"},
+        409: {
+            "model": ErrorEnvelope,
+            "description": "Document is queued or processing; retry after it finishes",
+        },
+    },
+)
+def delete_document(document_id: uuid.UUID, db: Session = Depends(get_db)) -> Response:
+    doc = _get_doc_or_404(db, document_id)
+    if doc.status in (DocumentStatus.QUEUED, DocumentStatus.PROCESSING):
+        raise ApiError(
+            409,
+            "WRONG_STATE",
+            f"Document is '{doc.status}'; only completed or failed documents can be deleted",
+        )
+    storage_path = doc.storage_path
+    other_references = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Document)
+            .where(Document.storage_path == storage_path, Document.id != doc.id)
+        )
+        or 0
+    )
+    # documents.duplicate_of is the only FK to documents without ON DELETE CASCADE.
+    db.execute(
+        update(Document).where(Document.duplicate_of == doc.id).values(duplicate_of=None)
+    )
+    db.delete(doc)
+    db.commit()
+    if other_references == 0:
+        try:
+            get_blob_store().resolve(storage_path).unlink(missing_ok=True)
+        except Exception:  # noqa: BLE001 - best-effort blob cleanup after committed delete
+            logger.warning("Failed to remove blob for deleted document %s", document_id)
+    return Response(status_code=204)

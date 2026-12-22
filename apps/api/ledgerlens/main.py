@@ -69,6 +69,10 @@ def create_app() -> FastAPI:
         openapi_tags=[
             {"name": "health", "description": "Liveness/readiness probes."},
             {
+                "name": "system",
+                "description": "Liveness/readiness probes and non-secret runtime info.",
+            },
+            {
                 "name": "documents",
                 "description": "Upload, list, detail, pages, text and corrections.",
             },

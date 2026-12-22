@@ -25,6 +25,24 @@
         "title": "ApproveOut",
         "type": "object"
       },
+      "AuthInfoOut": {
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "AuthInfoOut",
+        "type": "object"
+      },
       "AutoReconcileIn": {
         "examples": [
           {}
@@ -834,6 +852,29 @@
           "text"
         ],
         "title": "DocumentTextOut",
+        "type": "object"
+      },
+      "EmbeddingsInfoOut": {
+        "properties": {
+          "dim": {
+            "title": "Dim",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "dim"
+        ],
+        "title": "EmbeddingsInfoOut",
         "type": "object"
       },
       "ErrorBody": {
@@ -1939,6 +1980,39 @@
         "title": "RecordOut",
         "type": "object"
       },
+      "RenderLimitsOut": {
+        "properties": {
+          "max_image_pixels": {
+            "title": "Max Image Pixels",
+            "type": "integer"
+          },
+          "ocr_max_render_pixels": {
+            "title": "Ocr Max Render Pixels",
+            "type": "integer"
+          },
+          "ocr_render_dpi": {
+            "title": "Ocr Render Dpi",
+            "type": "integer"
+          },
+          "page_image_default_dpi": {
+            "title": "Page Image Default Dpi",
+            "type": "integer"
+          },
+          "page_image_max_dpi": {
+            "title": "Page Image Max Dpi",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_image_pixels",
+          "ocr_render_dpi",
+          "ocr_max_render_pixels",
+          "page_image_default_dpi",
+          "page_image_max_dpi"
+        ],
+        "title": "RenderLimitsOut",
+        "type": "object"
+      },
       "ReprocessFailedOut": {
         "properties": {
           "jobs": {
@@ -1982,6 +2056,24 @@
           "status"
         ],
         "title": "ReprocessOut",
+        "type": "object"
+      },
+      "RerankerInfoOut": {
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "RerankerInfoOut",
         "type": "object"
       },
       "RevalidateOut": {
@@ -2076,6 +2168,39 @@
           "score_breakdown"
         ],
         "title": "SearchItem",
+        "type": "object"
+      },
+      "SearchLimitsOut": {
+        "properties": {
+          "candidate_limit": {
+            "title": "Candidate Limit",
+            "type": "integer"
+          },
+          "default_limit": {
+            "title": "Default Limit",
+            "type": "integer"
+          },
+          "max_limit": {
+            "title": "Max Limit",
+            "type": "integer"
+          },
+          "rerank_top_k": {
+            "title": "Rerank Top K",
+            "type": "integer"
+          },
+          "rrf_k": {
+            "title": "Rrf K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "default_limit",
+          "max_limit",
+          "candidate_limit",
+          "rrf_k",
+          "rerank_top_k"
+        ],
+        "title": "SearchLimitsOut",
         "type": "object"
       },
       "SearchResponse": {
@@ -2426,6 +2551,110 @@
         "title": "StatusOut",
         "type": "object"
       },
+      "SystemInfoOut": {
+        "description": "Non-secret runtime configuration exposed to the UI (never URLs/keys/tokens).",
+        "examples": [
+          {
+            "auth": {
+              "enabled": false,
+              "note": "JWT/API tokens land in Plan 6"
+            },
+            "embeddings": {
+              "dim": 768,
+              "model": "google/embeddinggemma-300m",
+              "provider": "fastembed"
+            },
+            "environment": "development",
+            "extraction_mode": "auto",
+            "llm_model": "qwen3-4b-instruct-2507",
+            "render_limits": {
+              "max_image_pixels": 80000000,
+              "ocr_max_render_pixels": 20000000,
+              "ocr_render_dpi": 150,
+              "page_image_default_dpi": 150,
+              "page_image_max_dpi": 200
+            },
+            "reranker": {
+              "model": "BAAI/bge-reranker-base",
+              "provider": "fastembed"
+            },
+            "search_limits": {
+              "candidate_limit": 500,
+              "default_limit": 20,
+              "max_limit": 100,
+              "rerank_top_k": 25,
+              "rrf_k": 60
+            },
+            "upload_limits": {
+              "max_files_per_request": 50,
+              "max_pdf_pages": 1000,
+              "max_upload_mb": 100
+            },
+            "validation_thresholds": {
+              "abs_tol": 0.02,
+              "low_confidence": 0.7,
+              "low_ocr_mean_conf": 0.6,
+              "low_ocr_quality": 0.6,
+              "rel_tol": 0.001
+            },
+            "version": "0.2.0"
+          }
+        ],
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/AuthInfoOut"
+          },
+          "embeddings": {
+            "$ref": "#/components/schemas/EmbeddingsInfoOut"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "extraction_mode": {
+            "title": "Extraction Mode",
+            "type": "string"
+          },
+          "llm_model": {
+            "title": "Llm Model",
+            "type": "string"
+          },
+          "render_limits": {
+            "$ref": "#/components/schemas/RenderLimitsOut"
+          },
+          "reranker": {
+            "$ref": "#/components/schemas/RerankerInfoOut"
+          },
+          "search_limits": {
+            "$ref": "#/components/schemas/SearchLimitsOut"
+          },
+          "upload_limits": {
+            "$ref": "#/components/schemas/UploadLimitsOut"
+          },
+          "validation_thresholds": {
+            "$ref": "#/components/schemas/ValidationThresholdsOut"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "environment",
+          "extraction_mode",
+          "llm_model",
+          "embeddings",
+          "reranker",
+          "search_limits",
+          "validation_thresholds",
+          "upload_limits",
+          "render_limits",
+          "auth"
+        ],
+        "title": "SystemInfoOut",
+        "type": "object"
+      },
       "TimeseriesPoint": {
         "properties": {
           "completed": {
@@ -2485,6 +2714,29 @@
           "total"
         ],
         "title": "TopSupplierOut",
+        "type": "object"
+      },
+      "UploadLimitsOut": {
+        "properties": {
+          "max_files_per_request": {
+            "title": "Max Files Per Request",
+            "type": "integer"
+          },
+          "max_pdf_pages": {
+            "title": "Max Pdf Pages",
+            "type": "integer"
+          },
+          "max_upload_mb": {
+            "title": "Max Upload Mb",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_upload_mb",
+          "max_files_per_request",
+          "max_pdf_pages"
+        ],
+        "title": "UploadLimitsOut",
         "type": "object"
       },
       "UploadResponse": {
@@ -2549,6 +2801,39 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ValidationThresholdsOut": {
+        "properties": {
+          "abs_tol": {
+            "title": "Abs Tol",
+            "type": "number"
+          },
+          "low_confidence": {
+            "title": "Low Confidence",
+            "type": "number"
+          },
+          "low_ocr_mean_conf": {
+            "title": "Low Ocr Mean Conf",
+            "type": "number"
+          },
+          "low_ocr_quality": {
+            "title": "Low Ocr Quality",
+            "type": "number"
+          },
+          "rel_tol": {
+            "title": "Rel Tol",
+            "type": "number"
+          }
+        },
+        "required": [
+          "abs_tol",
+          "rel_tol",
+          "low_confidence",
+          "low_ocr_quality",
+          "low_ocr_mean_conf"
+        ],
+        "title": "ValidationThresholdsOut",
         "type": "object"
       },
       "VersionOut": {
@@ -2679,6 +2964,22 @@
         "parameters": [
           {
             "in": "query",
+            "name": "doc_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Doc Type"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
@@ -2707,6 +3008,236 @@
                 }
               ],
               "title": "Needs Review"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplier",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "invoice_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "invoice_date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "total_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Total Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "total_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Total Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "validation_rule",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Validation Rule"
+            }
+          },
+          {
+            "in": "query",
+            "name": "has_findings",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Has Findings"
+            }
+          },
+          {
+            "description": "Sort field",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "created_at",
+              "description": "Sort field",
+              "enum": [
+                "created_at",
+                "updated_at",
+                "total",
+                "supplier_name",
+                "invoice_date",
+                "status",
+                "filename"
+              ],
+              "examples": [
+                "created_at"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort direction",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "description": "Sort direction",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "examples": [
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {
@@ -2781,7 +3312,7 @@
             "description": "Shared error envelope"
           }
         },
-        "summary": "List Documents",
+        "summary": "List documents with FR-5 filters, sorting and pagination",
         "tags": [
           "documents"
         ]
@@ -2853,6 +3384,86 @@
       }
     },
     "/api/v1/documents/{document_id}": {
+      "delete": {
+        "operationId": "delete_document_api_v1_documents__document_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Document not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Document is queued or processing; retry after it finishes"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_ERROR",
+                    "details": [],
+                    "message": "Request validation failed",
+                    "request_id": "abc123def456"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error envelope"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "details": null,
+                    "message": "Internal server error",
+                    "request_id": "abc123def456"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Shared error envelope"
+          }
+        },
+        "summary": "Delete a document, its derived rows and stored blob",
+        "tags": [
+          "documents"
+        ]
+      },
       "get": {
         "operationId": "get_document_api_v1_documents__document_id__get",
         "parameters": [
@@ -4971,6 +5582,45 @@
         ]
       }
     },
+    "/api/v1/system/info": {
+      "get": {
+        "operationId": "system_info_api_v1_system_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "details": null,
+                    "message": "Internal server error",
+                    "request_id": "abc123def456"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Shared error envelope"
+          }
+        },
+        "summary": "Non-secret runtime configuration (models, limits, thresholds)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health_health_get",
@@ -5060,6 +5710,10 @@
     {
       "description": "Liveness/readiness probes.",
       "name": "health"
+    },
+    {
+      "description": "Liveness/readiness probes and non-secret runtime info.",
+      "name": "system"
     },
     {
       "description": "Upload, list, detail, pages, text and corrections.",
