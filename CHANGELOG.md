@@ -5,6 +5,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-22 — P4 data layer, hybrid search, reconciliation, exports, stats, jobs, SSE)
+- **Schema migration `b3c4d5e6f7a8`:** `document_chunks` (pgvector `vector(768)`, HNSW cosine, generated
+  `tsv` + GIN, ParadeDB BM25 index), `batches`, `reconciliations`, `users`, `api_tokens` (schema only),
+  `documents.{batch_id,uploaded_by,language,search_vector}` (generated from metadata search text),
+  trigram GIN indexes on normalized supplier/invoice number, review-state/currency/status indexes;
+  `pg_trgm` extension; `alembic check` clean.
+- **Indexing stage:** deterministic page-aligned chunker (~400 tokens, 60 overlap), cached batched
+  embeddings via fastembed `google/embeddinggemma-300m` 768d (hash fallback when models absent),
+  chunk-level `processed_cache`, `document.indexed` event, `documents.search_vector` refresh.
+- **Hybrid search** `GET /api/v1/search`: BM25 (`pg_search` `|||` + `pdb.score`), semantic pgvector
+  cosine (`<=>`), RRF k=60 over document-level ranked lists, optional cross-encoder rerank top-K,
+  snippets, matched page, score breakdown, all FR-5 filters, keyset cursor pagination, `took_ms`;
+  tsvector fallback when `pg_search` is unavailable.
+- **Reconciliation:** `POST /api/v1/reconciliations` (pair; tolerant/fuzzy field comparison + line-item
+  multiset matching), `POST /api/v1/reconciliations/auto` (spreadsheets ↔ invoices by invoice number
+  or supplier+total), `GET /api/v1/reconciliations`; mismatches populate `CROSS_DOC_MISMATCH` findings
+  on the source document via the validation registry.
+- **Exports:** `POST /api/v1/export` JSON / streaming CSV / XLSX of filtered documents, records and
+  findings.
+- **Stats:** `GET /api/v1/stats/overview` (+ `/stats/timeseries`) with counts, queue depth, processing
+  p50/p95, findings by rule/severity, top suppliers, daily volume; short-TTL Redis cache.
+- **Jobs/DLQ:** `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/reprocess`,
+  `POST /jobs/reprocess-failed` (new `reprocess` jobs; original failed job retained).
+- **Document content + SSE:** `GET /documents/{id}/pages`, `GET /documents/{id}/text`,
+  `GET /documents/{id}/pages/{n}/image` (cached PNG renders, DPI-capped; sheets 409),
+  `GET /api/v1/events/stream` (Redis pub/sub SSE, document filter, heartbeat); nginx stream config.
+- **Batches + OpenAPI:** upload `batch_name` creates/reuses a batch; routers tagged/described and
+  `docs/openapi.json` exported; `.env.example`/compose wiring for embeddings/search/stats settings.
+- **Tests/smoke:** 236 tests (+28): chunker/embeddings/RRF/cursors, canonical-field keyword
+  search after correction, reranked pagination across the top-25 boundary, reconciliation pair/auto/
+  tolerance/line-item, exports CSV/XLSX/JSON + formula neutralization, stats/cache, jobs retry/
+  reprocess-failed, page image (PDF/image/sheet), SSE, batch sharing, OpenAPI freshness/contract.
+  `scripts/smoke_search.sh` (clean compose, real fastembed mount, hybrid search + rerank, mini
+  MRR/latency eval, reconciliation + source `CROSS_DOC_MISMATCH`, export, stats, failed-job reprocess);
+  `eval/search_mini.json`, `scripts/search_eval_mini.py`, `scripts/export_openapi.py`.
+- **Evidence:** `docs/evidence/p4/VERIFICATION.md`; gate `gate-20261222-231520.log` (3/3; 236 tests;
+  MRR 1.0/1.0, warm p95 keyword 22.8 ms / semantic 30.2 ms / hybrid 63.0 ms); panel R1/R2/R3/Q3
+  APPROVED after two review-fix rounds.
+
 ### Added (2026-12-22 — P3 extraction tiers, validation engine, corrections)
 - **Local AI models** `scripts/setup_models.sh` (idempotent, models stay in `~/models/ledgerlens`):
   llama.cpp `b13604` CUDA 13.5 prebuilt `llama-server` + cudart (sha256 pinned), Qwen3-4B-Instruct-2507

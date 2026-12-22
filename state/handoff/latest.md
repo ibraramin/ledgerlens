@@ -1,149 +1,139 @@
-# Session handoff — 2026-12-22 (P3 extraction tiers, validation engine, corrections)
+# Session handoff — 2026-12-22 (P4 data/search/reconcile/exports/stats/jobs/SSE)
 
 ## Objective (this session)
-Execute Plan 3: Tier-A deterministic v1 + Tier-B local Qwen3-4B via llama.cpp (model setup, prompts
-v1 + injection defenses, fusion with strict evidence gate, LLM cache), full §8 validation registry
-with duplicate rules + findings diff/keep-resolved, corrections/revalidate/reprocess/approve/history/
-finding-resolve APIs, `line_items` migration — gate it, review via parallel panel, fix findings, commit.
+Execute Plan 4: full schema migration, document chunking + embeddings, hybrid search
+(keyword BM25 + canonical `search_vector`, semantic pgvector, RRF, optional rerank, filters,
+keyset/rank pagination), reconciliation engine + auto-match + source `CROSS_DOC_MISMATCH`,
+exports (JSON/CSV/XLSX), stats + Redis cache, jobs/DLQ APIs, SSE, page/text/image endpoints,
+OpenAPI export, smoke + tests — gate, parallel review panel, fixes, commit.
 
 ## Phase / plan
-- Phase: **P3 extraction tiers + validation + corrections — DONE** (gate PASS 4/4, parallel panel
-  R1/R2/Q1/Q2 APPROVED after 2 fix rounds, committed). Next: **P4**.
-- Plan: `docs/plans/03-extraction-validation.md` (done, refinements appended) · Spec:
-  `docs/specs/001-ledgerlens.md` §7/§8 (+ Plan 3 refinement block) · ADR-0002
-- Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main` · final tip: see
-  `git log --oneline -7`
+- Phase: **P4 data/search/reconcile/exports/stats/jobs/SSE — DONE** (final gate PASS 3/3 at
+  `/var/tmp/opencode/gates/gate-20261222-231520.log`; parallel panel R1/R2/R3/Q3 **APPROVED**
+  after 2 fix rounds; code commit `c4adb79`; this docs/state close commit at tip).
+- Plan: `docs/plans/04-data-search-reconcile.md` (done) · Next: `docs/plans/05-frontend.md`
+- Spec: `docs/specs/001-ledgerlens.md` FR-3.2/3.3, FR-4, FR-5, §6, §9, §11 · ADRs 0001-0005
+- Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main`.
 
 ## What shipped
-- **Models / local LLM serving:** `scripts/setup_models.sh` (idempotent; llama.cpp `b13604` CUDA
-  13.5 prebuilt + cudart, tarball sha256 pinned; Qwen3-4B-Instruct-2507 Q4_K_M GGUF sha256
-  `3605803b…e597`; fastembed `google/embeddinggemma-300m` + `BAAI/bge-reranker-base`; everything in
-  `~/models/ledgerlens`, gitignored), `scripts/download_models.py`, `scripts/start_llm.sh`
-  (start/stop, loopback bind, `-ngl 99 -c 4096 -fa on --jinja -np 1`, CUDA libs on LD_LIBRARY_PATH).
-  GPU offload confirmed (`nvidia-smi`: 3114 MiB used by llama-server).
-- **LLM layer:** `ai/llm.py` (OpenAI-compatible provider, strict `response_format` json_schema, T=0,
-  health probe, deadline-bounded retries clamped to ≤ remaining budget, in-process lock, never
-  raises across the boundary; Tier-C = provider Protocol), `ai/schema.py` (grammar schema with all
-  properties required/nullable + defensive canonicalization: type/format re-validation, caps,
-  magnitude-bounded numeric coercion), `ai/prompting.py` (untrusted-data fences + sanitization,
-  `pN:Ln` line refs → smallest containing block bbox or union of OCR column blocks, token-budget
-  chunking, line_map limited to shown lines, evidence resolution), prompts
-  `ai/prompts/extract_invoice.v1_{system,user}.md` (currency never inferred).
-- **Deterministic v1** (`pipeline/deterministic.py`): label variants (Bill/Document/Receipt No,
-  Bill Date, Payment Due, issued by, invoice to), due date, tax id, address under Bill From/To or
-  explicit `<who> address` (hint-gated), `@` rows + optional tax %, receipt amount-only rows in
-  source order, totals-in-words cross-check (units/tens/scales + word or digit cents), Sub Total
-  safety, evidence only when a real block resolves.
-- **Fusion** (`pipeline/fuse.py`): auto policy (OCR share ≥ 0.5, core coverage < 4/5, no line items,
-  inconsistent items, ambiguous doc type, mode always/never; spreadsheets always deterministic),
-  truth-table merge (agree/boost; LLM null never erases; det null + supported LLM accepted −0.05;
-  conflict prefers LLM for OCR / deterministic for text layer; same policy for both-present
-  line-item fields), strict evidence-support gate (type-aware snippet support; unsupported value
-  rejected), `via`/`line` source trail, LLM cache in `processed_cache` keyed
-  `sha256(sha|prompt_version|model|chunk|chunk prompt digest)`, `llm_fallback:*` on failure.
-- **Validation registry** (`pipeline/validate.py`): all 18 §8 rules with spec severity /
-  `blocks_auto_approval`, configurable thresholds; NO_EXTRACTION short-circuit; duplicate rules
-  (cross-document DUPLICATE_INVOICE incl. trigram ≥ 0.85 canonical supplier; POSSIBLE_DUPLICATE
-  key or near-dup flag; DUPLICATE_FILE only when duplicate_of set; DUPLICATE_LINE_ITEM within
-  record); CROSS_DOC_MISMATCH implemented (context from P4).
-- **Findings/versions:** `pipeline/findings.py` (identity-key diff: keep open, keep manual-resolved/
-  ignored, reopen auto-resolved, auto-resolve no-longer-firing, new key → new row),
-  `pipeline/validation_service.py` (duplicate candidates, near-dup detail, revalidate_document),
-  `pipeline/persist.py`, `needs_review` ⇔ open blocking findings.
-- **Schema migration `7c1e2d3f4a5b`:** `line_items` table, `validation_findings.resolved_by`,
-  `extraction_versions.raw_response_digest`, `invoice_records.due_date`, `ix_invoice_records_total`.
-- **APIs** (`api/routes/extraction.py`, `api/views.py`, schemas): `PATCH /documents/{id}/extraction`
-  (new manual version under row lock, record + line items update, confidence 1.0 / evidence
-  `{"source":"manual"}`, revalidation, audit), `POST …/revalidate`, `POST …/reprocess` (new
-  `reprocess` job, origin `reprocess`), `POST …/approve` (409 `OPEN_FINDINGS` while blocking open),
-  `GET …/history` (versions + events + findings incl. resolved/ignored), `POST
-  …/findings/{fid}/resolve` (resolve|ignore + required note). Extraction/history payloads expose
-  `raw_response_digest`.
-- **Config/compose:** `.env.example` documents `LL_EXTRACTION_MODE`, `LL_LLM_*`, validation
-  thresholds; compose passes LLM env to the worker with `host.docker.internal:host-gateway`.
-- **Smoke/tests:** `scripts/smoke_extract.sh` (clean compose + host llama-server: digital →
-  deterministic; correction round-trip; scanned → hybrid with `via=llm` bbox evidence + duplicate
-  rule; live prompt-injection doc; latency log), `scripts/alembic_check.sh`, Makefile targets
-  (`models`, `llm-start`, `llm-stop`, `smoke-extract`, gate updated).
-- **Tests:** **208 passed** (+115): `test_llm.py` 29, `test_prompting.py` 11, `test_fuse.py` 20,
-  `test_deterministic.py` 19 (+15), `test_validate.py` 26 (+21), `test_dedupe.py` 5 (+2),
-  `test_corrections_api.py` 17.
+- **Schema migration `b3c4d5e6f7a8`:** `document_chunks` (`embedding vector(768)`, HNSW cosine
+  m=16/ef_construction=64, computed `tsv` + GIN, conditional ParadeDB `USING paradedb (id, content)`
+  BM25 index), `batches`, `reconciliations` (+ source/target record indexes), `users` + `api_tokens`
+  tables only, `documents.{batch_id,uploaded_by,language,search_vector}` generated from
+  `metadata->>'search_text'` + GIN, trigram/currency/status indexes; `pg_trgm`, `vector`; alembic
+  check clean (env.py ignores BM25 index).
+- **Indexing (`pipeline/indexing.py`, `ai/embeddings.py`):** page-aligned `chunk-v1` (~400 tokens,
+  60 overlap), fastembed `google/embeddinggemma-300m` 768d batched/cached per content hash, hash-768
+  fallback when model files absent, per-chunk `embedding_model`, `document.indexed` event/
+  metadata, chunks + `search_vector` refreshed on pipeline and PATCH corrections.
+- **Search (`GET /api/v1/search`):** keyword = chunk BM25/tsvector + canonical document
+  `search_vector` leg (PATCH-corrected fields findable); semantic = pgvector `<=>`; hybrid =
+  document-level RRF k=60; optional top-25 cross-encoder rerank (`bge-reranker-base`, lexical
+  fallback); plain-text snippets centered on query terms; matched page + `score_breakdown`
+  `{bm25,vector,rrf,rerank}`; all FR-5 filters (doc_type/status/needs_review/supplier/currency/
+  invoice date range/total range/created range/batch/validation_rule/has_findings); score keyset
+  cursors for non-rerank + context-bound rank cursors for reranked lists; cursor context binds
+  q/mode/rerank/filters; `took_ms`; `degraded`/`lexical_backend`.
+- **Reconciliation (`pipeline/reconcile.py`, routes):** tolerance/fuzzy field comparison + greedy
+  line-item multiset matching; `POST /reconciliations` (pair, optional record indexes/batch),
+  `POST /reconciliations/auto` (spreadsheets ↔ invoices by normalized number or canonical
+  supplier+total), `GET /reconciliations`; same pair replaces prior row; source-doc
+  `CROSS_DOC_MISMATCH` findings via `validation_service`; re-reconcile after correction auto-
+  resolves stale finding.
+- **Exports (`POST /export`):** nested JSON, streaming CSV, XLSX; shared 26-col flattened header;
+  formula-leading string cells (`= + - @` / tab / CR) prefixed `'` in CSV & XLSX; numeric cells
+  remain numeric.
+- **Stats:** `/stats/overview` (status/type/review counts, needs_review, pages, OCR pages, queue
+  depth/job statuses, processing p50/p95, open findings by rule/severity, top suppliers, 14-day
+  volume) + `/stats/timeseries` (1–90 days); Redis TTL cache (`LL_STATS_CACHE_TTL_S`, 0 disables).
+- **Jobs/DLQ:** `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/reprocess` (202, new `reprocess`
+  job, original failed kept), `POST /jobs/reprocess-failed` (one retry per failed doc); 409
+  `JOB_NOT_FAILED`; simulated transient failure retries to completed/succeeded.
+- **SSE/pages/text/image:** `GET /events/stream` (Redis pub/sub `doc-events`, document filter,
+  heartbeat, sanitized event types), nginx no-buffer; `GET /documents/{id}/pages`, `/text`,
+  `/pages/{n}/image` (PNG for PDF/images, disk cache `renders/...`, DPI clamp; spreadsheets 409).
+- **Batches/OpenAPI:** upload `batch_name` creates/reuses batch; custom `app.openapi` documents
+  shared `ErrorEnvelope` on 422/default for every operation, export CSV/XLSX/JSON content, and
+  search/export/reconcile examples; `docs/openapi.json` generated + freshness/contract test.
+- **Smoke/eval:** `scripts/smoke_search.sh` (clean compose, real fastembed mount when present,
+  hybrid+rerank+snippet, `search_eval_mini.py` MRR/latency, reconciliation, CSV export, stats,
+  failed-job retry); `eval/search_mini.json` (3 labeled queries), `scripts/search_eval_mini.py`,
+  `scripts/export_openapi.py`; `docs/evidence/p4/VERIFICATION.md`.
+- **Tests:** **236 passed** (+28): `test_indexing_search.py` 11, `test_search_api.py` 5,
+  `test_reconciliations_api.py` 4, `test_exports_stats_jobs_events.py` 7, `test_openapi.py` 1.
 
 ## Commits (this session)
-- `0397bdf` P3 T1–T2: model setup + LLM provider + prompts v1 + schema + tests
-- `37b17d0` P3 T3–T4: deterministic v1 + fusion + §8 registry + findings diff + migration
-- `5e50405` P3 T5: correction/revalidate/reprocess/approve/history/resolve APIs + smoke + compose
-- `55990cd` P3 review round-1 fixes (R1×4, R2×2, Q1×1 blocking + non-blocking)
-- `53aeed1` P3 review round-2 fix (digit-form cents)
-- final docs/state close commit at tip
+- `c4adb79` feat: P4 data layer, hybrid search, reconciliation, exports, stats, jobs, SSE
+- final docs/state close commit at tip (evidence, plan refinements, CHANGELOG, activeContext,
+  state/session-state, handoff)
 
 ## Verification table (claim → evidence)
 | Claim | Evidence (command / artifact) | Observed result |
 |---|---|---|
-| Backend lint/types/tests | `bash scripts/api_checks.sh` (gate log `/var/tmp/opencode/gates/gate-20261222-221723.log`) | ruff All checks passed; mypy OK (39 files); **208 passed** in 19.0 s |
-| Clean compose format matrix + hostile + duplicates | `bash scripts/smoke_formats.sh` (same log) | hostile 11/11 codes; boundary checks OK; 11 formats OK; scanned fixture flags DUPLICATE_INVOICE vs digital; `SMOKE-FORMATS OK` |
-| Live extraction smoke (compose + host llama-server) | `bash scripts/smoke_extract.sh` (same log; console `/var/tmp/opencode/p3-smoke-extract.log`) | digital deterministic + bbox evidence + 0 findings; correction round-trip v1→v2 manual (TOTAL_MISMATCH open, revalidate kept_open) → v3 resolved → approve → history `[1,2,3]`; scanned hybrid (qwen3-4b-instruct-2507, prompt v1, digest 64 hex, `via=llm` ocr bbox in 0–1, DUPLICATE_INVOICE→digital); injection doc keeps real values (no EVIL CORP/999999 in data) → `SMOKE-EXTRACT OK` |
-| Extraction latency evidence | `/var/tmp/opencode/p3-extract-latency.log` (latest run 16:19:33Z) | digital processing **390 ms** (wall 2,226 ms); scanned processing **17,493 ms** = OCR ≈2 s + Qwen GPU LLM **13,939 ms** (wall 17,552 ms); earlier runs 188–210 ms / 16,091–16,220 ms |
-| Model setup | `bash scripts/setup_models.sh --all` (log `/var/tmp/opencode/p3-setup-models.log`) | llama.cpp b13604 CUDA 13.5 + cudart extracted, GGUF sha256 verified (2.50 GB), embeddinggemma-300m 768d + bge-reranker-base OK → `MODELS OK`; GPU offload 3114 MiB |
-| Alembic | `bash scripts/alembic_check.sh` (gate log) | `alembic upgrade head` applies `7c1e2d3f4a5b`; `alembic check` → `No new upgrade operations detected.` |
-| Gate wrapper | `bash scripts/gates/task-gate.sh …` | **GATE PASSED (4/4)** → `/var/tmp/opencode/gates/gate-20261222-221723.log` |
-| Holds honored | `git remote -v` empty; `git ls-files` has no `eval/data/`, `.env`, `*.gguf`, `*.onnx`, model dirs | verified |
-| Evidence doc | `docs/evidence/p3/VERIFICATION.md` | committed, mirrors logs/latency/panel; no UI change in P3 |
+| Backend lint/types/tests | `bash scripts/api_checks.sh` (gate `/var/tmp/opencode/gates/gate-20261222-231520.log`) | ruff All checks passed; mypy Success (53 files); **236 passed** in 46.6 s |
+| P4 end-to-end smoke + regression | `bash scripts/smoke_search.sh` (same gate log; console `/var/tmp/opencode/p4-gate-round2-console.log`) | `SMOKE-SEARCH OK`: 3 docs, real fastembed `google/embeddinggemma-300m`, SSE connected, hybrid+rerank top acme with snippet, reconciliation `total` mismatch + source CROSS_DOC_MISMATCH, CSV export 4 lines, stats overview/timeseries, simulated TRANSIENT failure retry → completed/succeeded |
+| Search quality/latency | `/var/tmp/opencode/p4-search-quality.log` (same gate log) | MRR keyword **1.0**, hybrid **1.0** (3 labeled queries); warm server p95 keyword **22.83 ms**, semantic **30.20 ms**, hybrid **63.04 ms** (target <300 ms); first rerank request includes lazy model load (~12.2 s once) |
+| Alembic schema | `bash scripts/alembic_check.sh` (gate log) | `alembic upgrade head` no-op at `b3c4d5e6f7a8`; `alembic check` → `No new upgrade operations detected.` |
+| Review-fix regressions | tests named in evidence + gate | reranked pagination across top-25 boundary (30 docs, unique/no loss, context mismatch 422); canonical-field keyword/hybrid after PATCH; CSV/XLSX formula neutralization; OpenAPI freshness/contract |
+| Supplementary regression (final code) | `bash scripts/smoke_formats.sh` → `/var/tmp/opencode/p4-smoke-formats-final.log`; `bash scripts/smoke_extract.sh` → `/var/tmp/opencode/p4-smoke-extract-final.log` | `SMOKE-FORMATS OK`; `SMOKE-EXTRACT OK` (digital 259 ms, scanned 16,605 ms incl. 14,251 ms LLM); run after final gate on final code |
+| Parallel review panel | evidence `docs/evidence/p4/VERIFICATION.md` → Review panel | R1/R2 CHANGES_REQUESTED (5 blockers) → fixes → R1/R2 APPROVED + fresh R3 APPROVED + fresh Q3 APPROVED after re-running supplementary smokes; zero unresolved blocking findings |
+| Holds honored | `git remote -v` empty; `git ls-files` grep for `eval/data/`, `.env`, `*.gguf`, `*.onnx`, `models/` | verified clean; no GitHub push, no datasets/secrets/models tracked |
+| Evidence doc | `docs/evidence/p4/VERIFICATION.md` | committed, mirrors gate/smoke/quality logs + panel; no UI change in P4 (screenshot gate not triggered) |
 
 ## Review panel
-- **Round 1 (tip `5e50405`, 4 lanes):** R1 CHANGES_REQUESTED — 4 blocking (Sub Total hijacked
-  total; word-cents missing tens; equivalent line-item both-present LLM overwrite on text layer;
-  unsupported LLM values accepted); R2 CHANGES_REQUESTED — 2 blocking (retry×timeout exceeds
-  LLM/document budget; Decimal.quantize crash on huge numbers → 500 / lost fallback);
-  Q1 CHANGES_REQUESTED — FR-2.7 raw-response digest missing; Q2 APPROVED (doc corrections).
-  → fixed in `55990cd`.
-- **Round 2:** R2 **APPROVED**, Q1 **APPROVED**, R1 CHANGES_REQUESTED (regression: `"and 50 cents"`
-  parsed as 50.00) → fixed in `53aeed1`, R1 re-confirmed **APPROVED**. Zero unresolved blocking
-  findings; Q2 APPROVED. Fresh confirmation lanes at the final close commit (tip `53972ce`,
-  docs-only after code tip `53aeed1`): R3 reviewer **APPROVED**, Q3 requirements-reviewer
-  **APPROVED** — zero blocking findings.
-- Residual non-blocking notes (tracked): "Net Total" maps to subtotal + generic total skips it;
-  CROSS_DOC_MISMATCH dormant until P4; LLM requests run in doc worker (concurrency 2) against
-  single-slot server — dedicated llm queue in P4/P6; reprocess 202 even if broker enqueue fails
-  (P6 recovery); fastembed integrity via HF hub checksums only; deterministic `_to_float`/
-  `_to_quantity` still quantize unbounded digit strings (boundary catches → INTERNAL_ERROR; route
-  through bounded normalize helpers in P6).
+- **Round 1:** R1 `CHANGES_REQUESTED` (2 blocking: reranked pagination cursor corrupts head/tail
+  score scales; keyword search omitted canonical `documents.search_vector` leg), R2
+  `CHANGES_REQUESTED` (3 blocking: CSV/XLSX formula injection; same rerank pagination; OpenAPI
+  export media types/default 422/examples/freshness), Q1 `APPROVED`, Q2 `APPROVED`.
+- **Fixes (round 2):** context-bound rank cursors for reranked pages + 30-doc regression; canonical
+  keyword leg + PATCH-corrected supplier test; formula neutralization; OpenAPI error-envelope,
+  export content types, examples, freshness test; SSE event-type sanitization; minor cleanups.
+  Gate `gate-20261222-231520.log`: 236 tests, ruff/mypy clean, SMOKE-SEARCH OK, alembic clean.
+- **Re-review:** R1 `APPROVED`, R2 `APPROVED`, fresh R3 reviewer `APPROVED`, fresh Q3
+  requirements-reviewer `CHANGES_REQUESTED` only for stale supplementary-log label → re-ran both
+  smokes on final code (`p4-smoke-formats-final.log`, `p4-smoke-extract-final.log`) → Q3 `APPROVED`.
+- Residual non-blocking notes tracked in evidence/state: rank cursor position-based under writes;
+  canonical ts_rank mixed with BM25 scale; search `total` bounded by 500/leg candidate cap; reranker
+  first-load; formula test covers `=`; SSE delivery beyond `connected` not asserted; correction
+  doesn't auto-update reconciliations; greedy line-item matching; auto-match target reuse;
+  broker-outage queued doc (P6).
 
 ## Open risks / follow-ups
-- Qwen3-4B Q4 accuracy on real degraded scans measured in P7 (P3 smoke is a clean synthetic scan).
-- P4 seam ready: `CROSS_DOC_MISMATCH` context hook in `ValidationContext.reconciliation_mismatches`;
-  `invoice_records` (supplier/number norm, date, due_date, total index) + `line_items` persisted;
-  `document_pages` ready for chunking; fastembed models + reranker already cached locally.
-- P3 residuals listed above; P2 residuals (orphan blob GC, stale claim recovery, OCR throughput edge)
-  remain in P6.
+- P5 frontend is next and largest remaining UI work; current backend APIs are all live (no UI yet).
+- P4 residuals above; P2/P3 residuals unchanged (orphan upload blobs, stale PROCESSING claim
+  recovery, worker-llm dedicated queue, unbounded deterministic numeric quantize on pathological
+  strings).
 - Pending founder confirmations: north-star draft, repo name `ibraramin/ledgerlens`, walkthrough
   recording method, optional hosted backend (P8).
-- Compose stack is left DOWN; llama-server is stopped after the gate.
+- Compose stack is left **down** after smokes; host llama-server stopped.
 
 ## Next actions
 1. Read this handoff + `state/session-state.json` + `docs/activeContext.md` +
-   `docs/plans/04-data-search-reconcile.md` + north star; run alignment check.
-2. **Start Plan 4 — data/search/reconcile/exports/stats/SSE** in a fresh session: migrations
-   (batches, document_chunks + pgvector HNSW + pg_search BM25, reconciliations), fastembed
-   embeddings, hybrid search (RRF + rerank), reconciliations (auto-match populates
-   CROSS_DOC_MISMATCH), exports, stats, jobs/DLQ APIs, SSE stream, page image/text endpoints,
-   batches; gate + panel.
-3. Then P5 (frontend), P6 (security/reliability/perf), P7 (eval incl. Qwen accuracy), P8 (delivery).
+   `docs/plans/05-frontend.md` + north star; run alignment check.
+2. **Start Plan 5 (frontend)** in a fresh session: `docs/plans/05-frontend.md` — dashboard,
+   upload+SSE, documents/detail with PDF.js/image viewer + bbox evidence overlay + editing +
+   findings/line items/history/reprocess/reconcile/export, review queue, search (keyword/semantic/
+   hybrid + filters/snippets), reconcile diff, jobs/DLQ, settings/tokens/system info, demo snapshot
+   mode, Playwright + screenshot evidence.
+3. Then P6 (security/reliability/perf), P7 (eval incl. Qwen accuracy + validation/FPR + reconciliation
+   metrics + expanded search MRR), P8 (delivery).
 
 ## Uncommitted files
-- none (after the final P3 close commit)
+- none (after the final P4 close commit)
 
 ## Screenshots / artifacts
-- No UI change in P3 (screenshot gate not triggered).
-- Gate log `/var/tmp/opencode/gates/gate-20261222-221723.log`; extract smoke
-  `/var/tmp/opencode/p3-smoke-extract.log`; latency `/var/tmp/opencode/p3-extract-latency.log`;
-  model setup `/var/tmp/opencode/p3-setup-models.log`; evidence `docs/evidence/p3/VERIFICATION.md`.
+- No UI change in P4 (screenshot gate not triggered).
+- Gate log `/var/tmp/opencode/gates/gate-20261222-231520.log`; console
+  `/var/tmp/opencode/p4-gate-round2-console.log`; search quality `/var/tmp/opencode/p4-search-quality.log`;
+  supplemented regression `/var/tmp/opencode/p4-smoke-formats-final.log`,
+  `/var/tmp/opencode/p4-smoke-extract-final.log`; evidence `docs/evidence/p4/VERIFICATION.md`.
 
 ## Next session signposts
-- Branch/tip: `main` at the P3 close commit (see `git log --oneline -8`)
+- Branch/tip: `main` at the P4 close commit (code tip `c4adb79`; see `git log --oneline -6`)
 - State: `state/session-state.json` · Handoff: `state/handoff/latest.md` · Context: `docs/activeContext.md`
-- Plan next: `docs/plans/04-data-search-reconcile.md` · Spec: `docs/specs/001-ledgerlens.md` · ADRs: `docs/adr/`
-- Evidence: `docs/evidence/p3/VERIFICATION.md`, `/var/tmp/opencode/gates/gate-20261222-221723.log`,
-  `/var/tmp/opencode/p3-smoke-extract.log`, `/var/tmp/opencode/p3-extract-latency.log`
-- First action: begin Plan 4 (search + reconcile + exports + stats + SSE) in a fresh session.
+- Plan next: `docs/plans/05-frontend.md` · Spec: `docs/specs/001-ledgerlens.md` · ADRs: `docs/adr/`
+- Evidence: `docs/evidence/p4/VERIFICATION.md`, `/var/tmp/opencode/gates/gate-20261222-231520.log`,
+  `/var/tmp/opencode/p4-search-quality.log`, `/var/tmp/opencode/p4-smoke-formats-final.log`,
+  `/var/tmp/opencode/p4-smoke-extract-final.log`
+- First action: begin Plan 5 (frontend) in a fresh session.
 - Holds: don't push GitHub before P8; never commit datasets/secrets/models; one plan per session.
