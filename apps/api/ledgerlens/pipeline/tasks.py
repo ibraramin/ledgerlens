@@ -40,6 +40,7 @@ from ..models import (
 from ..storage import get_blob_store
 from .errors import PipelineError
 from .findings import recompute_review_state, sync_findings
+from .indexing import index_document, refresh_document_search_text
 from .ingest import extract_document, parse_document, sheet_pages
 from .persist import (
     CURRENCY_MAX,
@@ -503,6 +504,12 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                 findings_by_record,
                 origin=origin,
             )
+            refresh_document_search_text(session, doc)
+            _set_stage(session, doc, "indexing", 90)
+            index_info = index_document(session, doc, settings, deadline=deadline)
+            metadata = dict(doc.doc_metadata) if isinstance(doc.doc_metadata, dict) else {}
+            metadata["indexing"] = index_info
+            doc.doc_metadata = metadata
             total_findings = sum(len(items) for items in findings_by_record)
             finished = _now()
             doc.status = DocumentStatus.COMPLETED

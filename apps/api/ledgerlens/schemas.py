@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
@@ -21,6 +21,9 @@ class DocumentSummary(BaseModel):
     size_bytes: int
     page_count: int | None = None
     sheet_count: int | None = None
+    batch_id: uuid.UUID | None = None
+    uploaded_by: str | None = None
+    language: str | None = None
     status: str
     stage: str
     progress: int
@@ -194,3 +197,245 @@ class ReprocessOut(BaseModel):
     document_id: uuid.UUID
     job_id: uuid.UUID
     status: str
+
+
+# ---------------------------------------------------------------------------
+# Plan 4: pages/text, search, reconciliation, export, stats, jobs
+# ---------------------------------------------------------------------------
+
+
+class PageOut(BaseModel):
+    page_no: int
+    width: float
+    height: float
+    source: str
+    char_count: int
+    mean_conf: float | None = None
+    quality: dict[str, Any] = Field(default_factory=dict)
+    blocks_count: int = 0
+    has_image: bool = False
+
+
+class DocumentPagesOut(BaseModel):
+    document_id: uuid.UUID
+    pages: list[PageOut] = Field(default_factory=list)
+
+
+class PageTextOut(BaseModel):
+    page_no: int
+    source: str
+    text: str
+    char_count: int
+
+
+class DocumentTextOut(BaseModel):
+    document_id: uuid.UUID
+    page_count: int
+    char_count: int
+    text: str
+    pages: list[PageTextOut] = Field(default_factory=list)
+
+
+class SearchScoreBreakdown(BaseModel):
+    bm25: float | None = None
+    vector: float | None = None
+    rrf: float | None = None
+    rerank: float | None = None
+
+
+class SearchItem(BaseModel):
+    document_id: uuid.UUID
+    document: DocumentSummary
+    chunk_id: int
+    chunk_index: int
+    page_no: int
+    snippet: str
+    score: float
+    score_breakdown: SearchScoreBreakdown
+
+
+class SearchResponse(BaseModel):
+    q: str
+    mode: str
+    items: list[SearchItem] = Field(default_factory=list)
+    total: int
+    limit: int
+    next_cursor: str | None = None
+    took_ms: float
+    reranked: bool = False
+    degraded: bool = False
+    lexical_backend: str | None = None
+
+
+class ReconciliationIn(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "source_document_id": "4f1d5b0e-6b1a-4e1c-9a86-2f0f7f3d9f10",
+                    "target_document_id": "b2a6e1d4-1c7a-4f09-8d24-6a9c4e7b3a21",
+                    "source_record_index": 0,
+                    "target_record_index": 0,
+                }
+            ]
+        }
+    )
+
+    source_document_id: uuid.UUID
+    target_document_id: uuid.UUID
+    source_record_index: int = Field(default=0, ge=0)
+    target_record_index: int = Field(default=0, ge=0)
+    batch_id: uuid.UUID | None = None
+
+
+class AutoReconcileIn(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"batch_id": None}]})
+
+    batch_id: uuid.UUID | None = None
+
+
+class ReconciliationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    batch_id: uuid.UUID | None = None
+    source_document_id: uuid.UUID
+    target_document_id: uuid.UUID
+    source_record_index: int = 0
+    target_record_index: int = 0
+    status: str
+    score: float
+    field_results: list[dict[str, Any]] = Field(default_factory=list)
+    line_item_results: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    created_by: str | None = None
+
+
+class ReconciliationList(BaseModel):
+    items: list[ReconciliationOut] = Field(default_factory=list)
+    total: int
+    limit: int
+    offset: int
+
+
+class AutoReconcileOut(BaseModel):
+    created: int
+    reconciliation_ids: list[uuid.UUID] = Field(default_factory=list)
+    reconciliations: list[ReconciliationOut] = Field(default_factory=list)
+
+
+class ExportIn(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {"format": "csv", "doc_type": "invoice", "supplier": "acme"},
+                {"format": "xlsx", "status": "completed", "has_findings": True},
+            ]
+        }
+    )
+
+    format: Literal["csv", "xlsx", "json"] = "csv"
+    doc_type: str | None = None
+    status: Literal["queued", "processing", "completed", "failed"] | None = None
+    needs_review: bool | None = None
+    supplier: str | None = None
+    currency: str | None = None
+    invoice_date_from: date | None = None
+    invoice_date_to: date | None = None
+    total_min: Decimal | None = None
+    total_max: Decimal | None = None
+    created_from: date | None = None
+    created_to: date | None = None
+    batch_id: uuid.UUID | None = None
+    validation_rule: str | None = None
+    has_findings: bool | None = None
+
+
+class TopSupplierOut(BaseModel):
+    supplier: str
+    documents: int
+    total: float
+
+
+class TimeseriesPoint(BaseModel):
+    date: str
+    documents: int
+    completed: int
+    failed: int
+    pages: int
+    findings_created: int
+
+
+class StatsOverview(BaseModel):
+    total_documents: int
+    by_status: dict[str, int]
+    by_type: dict[str, int]
+    by_review_status: dict[str, int]
+    needs_review: int
+    total_pages: int
+    ocr_pages: int
+    queue_depth: int
+    jobs: dict[str, int]
+    processing_p50_ms: float | None = None
+    processing_p95_ms: float | None = None
+    processing_count: int = 0
+    findings_open: int
+    findings_by_rule: dict[str, int]
+    findings_by_severity: dict[str, int]
+    top_suppliers: list[TopSupplierOut] = Field(default_factory=list)
+    daily_volume: list[TimeseriesPoint] = Field(default_factory=list)
+    generated_at: datetime
+
+
+class StatsTimeseries(BaseModel):
+    days: int
+    points: list[TimeseriesPoint] = Field(default_factory=list)
+    generated_at: datetime
+
+
+class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    document_id: uuid.UUID
+    type: str
+    status: str
+    attempt: int
+    max_attempts: int
+    queue: str
+    worker: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    queued_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+class JobList(BaseModel):
+    items: list[JobOut] = Field(default_factory=list)
+    total: int
+    limit: int
+    offset: int
+
+
+class JobReprocessOut(BaseModel):
+    source_job_id: uuid.UUID | None = None
+    job_id: uuid.UUID
+    document_id: uuid.UUID
+    status: str
+
+
+class ReprocessFailedOut(BaseModel):
+    requeued: int
+    jobs: list[JobReprocessOut] = Field(default_factory=list)
+
+
+class ErrorBody(BaseModel):
+    code: str
+    message: str
+    details: Any = None
+    request_id: str
+
+
+class ErrorEnvelope(BaseModel):
+    error: ErrorBody

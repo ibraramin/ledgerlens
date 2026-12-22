@@ -1,0 +1,14 @@
+[
+  {
+    "query": "widget components supply",
+    "relevant_filenames": ["acme-invoice.pdf"]
+  },
+  {
+    "query": "office furnishings",
+    "relevant_filenames": ["beta-invoice.csv"]
+  },
+  {
+    "query": "INV-SMOKE-1001",
+    "relevant_filenames": ["acme-invoice.pdf", "acme-sheet.csv"]
+  }
+]

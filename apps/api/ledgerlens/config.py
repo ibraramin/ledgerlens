@@ -78,6 +78,32 @@ class Settings(BaseSettings):
     duplicate_supplier_similarity: float = 0.85
     max_line_items: int = 500
 
+    # --- indexing / embeddings (Plan 4) ---------------------------------------
+    chunk_max_tokens: int = 400
+    chunk_overlap_tokens: int = 60
+    embeddings_provider: str = "fastembed"  # fastembed | hash
+    embeddings_model: str = "google/embeddinggemma-300m"
+    embeddings_dim: int = 768
+    embeddings_cache_dir: Path = Path.home() / "models" / "ledgerlens" / "fastembed"
+    embeddings_batch_size: int = 16
+    embeddings_hash_fallback: bool = True
+    reranker_model: str = "BAAI/bge-reranker-base"
+    reranker_provider: str = "fastembed"  # fastembed | lexical
+    reranker_top_k: int = 25
+    reranker_lexical_fallback: bool = True
+
+    # --- search / reconciliation (Plan 4) -------------------------------------
+    search_default_limit: int = 20
+    search_max_limit: int = 100
+    search_candidate_limit: int = 500
+    rrf_k: int = 60
+    hnsw_ef_search: int = 64
+    reconciliation_supplier_threshold: float = 0.85
+    stats_cache_ttl_s: int = 30
+    page_image_default_dpi: int = 150
+    page_image_max_dpi: int = 200
+    sse_heartbeat_s: float = 15.0
+
 
 @lru_cache
 def get_settings() -> Settings:

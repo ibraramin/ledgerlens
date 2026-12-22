@@ -41,6 +41,7 @@ from ...pipeline.findings import (
     recompute_review_state,
     sync_findings,
 )
+from ...pipeline.indexing import refresh_document_search_text
 from ...pipeline.normalize import CURRENCY_CODES, parse_date, to_money, to_quantity
 from ...pipeline.persist import (
     apply_record_fields,
@@ -376,6 +377,7 @@ def patch_extraction(
         doc.doc_type = str(data.get("document_type") or "unknown")
     persist_line_items(db, doc.id, record.record_index, version_row.id, data, line_item_confidence)
     db.flush()
+    refresh_document_search_text(db, doc)
 
     records = db.scalars(
         select(InvoiceRecord)

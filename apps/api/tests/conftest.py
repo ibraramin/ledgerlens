@@ -40,6 +40,10 @@ os.environ.setdefault("LL_LLM_BASE_URL", "http://127.0.0.1:9/v1")
 os.environ["LL_REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6380/15")
 # Keep eager pipeline tests single-process; page-parallel OCR is covered by test_ocr.py.
 os.environ.setdefault("LL_OCR_WORKERS", "1")
+# Fast deterministic providers for tests; dedicated tests exercise fastembed explicitly.
+os.environ.setdefault("LL_EMBEDDINGS_PROVIDER", "hash")
+os.environ.setdefault("LL_RERANKER_PROVIDER", "lexical")
+os.environ["LL_STATS_CACHE_TTL_S"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
@@ -54,7 +58,23 @@ from ledgerlens.db import Base, get_engine, reset_engine  # noqa: E402
 reset_engine()
 engine = get_engine()
 Base.metadata.drop_all(engine)
+with engine.begin() as _conn:
+    _conn.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
+    _conn.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+    _has_pg_search = bool(
+        _conn.exec_driver_sql(
+            "SELECT 1 FROM pg_available_extensions WHERE name = 'pg_search'"
+        ).scalar()
+    )
+    if _has_pg_search:
+        _conn.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS pg_search")
 Base.metadata.create_all(engine)
+with engine.begin() as _conn:
+    if _has_pg_search:
+        _conn.exec_driver_sql(
+            "CREATE INDEX ix_document_chunks_content_bm25 "
+            "ON document_chunks USING paradedb (id, content)"
+        )
 
 from ledgerlens.main import app  # noqa: E402
 
@@ -86,9 +106,21 @@ def _clean_state() -> Iterator[None]:
     with engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE validation_findings, invoice_records, extraction_versions, "
-                "document_events, jobs, documents RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE validation_findings, line_items, invoice_records, "
+                "extraction_versions, document_pages, document_chunks, reconciliations, "
+                "document_events, jobs, processed_cache, documents, batches, api_tokens, "
+                "users RESTART IDENTITY CASCADE"
             )
         )
+    try:
+        import redis as _redis
+
+        _client = _redis.Redis.from_url(os.environ["LL_REDIS_URL"], socket_timeout=0.2)
+        try:
+            _client.flushdb()
+        finally:
+            _client.close()
+    except Exception:  # noqa: BLE001 - Redis is optional for pure unit tests
+        pass
     shutil.rmtree(_TMP_STORAGE, ignore_errors=True)
     os.makedirs(_TMP_STORAGE, exist_ok=True)

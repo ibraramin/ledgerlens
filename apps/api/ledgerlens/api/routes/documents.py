@@ -22,7 +22,7 @@ from ...formats import (
     SUPPORTED_EXTENSIONS,
     magic_matches,
 )
-from ...models import Document, InvoiceRecord, Job
+from ...models import Batch, Document, InvoiceRecord, Job
 from ...pipeline.tasks import process_document
 from ...schemas import (
     DocumentDetail,
@@ -71,7 +71,9 @@ def upload_documents(
         list[UploadFile],
         File(description="One or more documents: PDF, JPG/PNG/TIFF, XLSX/XLS, CSV"),
     ],
-    batch_name: Annotated[str | None, Form()] = None,  # noqa: ARG001 - batch grouping arrives in Plan 4
+    batch_name: Annotated[
+        str | None, Form(description="Optional batch label; documents in this request share it")
+    ] = None,
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     settings = get_settings()
@@ -83,6 +85,15 @@ def upload_documents(
             "TOO_MANY_FILES",
             f"Maximum {settings.max_files_per_request} files per request",
         )
+    batch_label = (batch_name or "").strip()
+    if len(batch_label) > 255:
+        raise ApiError(
+            422,
+            "VALIDATION_ERROR",
+            "batch_name must be at most 255 characters",
+            details=[{"field": "batch_name", "message": "must be at most 255 characters"}],
+        )
+    batch: Batch | None = None
 
     # Phase 1: cheap validation of every filename/extension before any side effects.
     plan: list[tuple[UploadFile, str, str, str]] = []
@@ -139,6 +150,16 @@ def upload_documents(
                 duplicates.append(existing)
                 continue
 
+            if batch_label and batch is None:
+                batch = db.scalars(
+                    select(Batch)
+                    .where(Batch.name == batch_label)
+                    .order_by(Batch.created_at.desc(), Batch.id.desc())
+                ).first()
+                if batch is None:
+                    batch = Batch(name=batch_label, source="upload", created_by="user")
+                    db.add(batch)
+                    db.flush()
             rel_path = store.commit(staged, ext)
             doc = Document(
                 sha256=staged.sha256,
@@ -148,6 +169,8 @@ def upload_documents(
                 mime_type=mime_type,
                 size_bytes=staged.size_bytes,
                 storage_path=rel_path,
+                batch_id=batch.id if batch is not None else None,
+                uploaded_by="user",
                 status="queued",
                 stage="queued",
                 progress=0,

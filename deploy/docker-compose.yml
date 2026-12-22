@@ -49,6 +49,17 @@ services:
       LL_EXTRACTION_MODE: ${LL_EXTRACTION_MODE:-auto}
       LL_LLM_BASE_URL: ${LL_LLM_BASE_URL:-http://host.docker.internal:8081/v1}
       LL_LLM_MODEL: ${LL_LLM_MODEL:-qwen3-4b-instruct-2507}
+      # Plan 4: embeddings/reranker (mount fastembed cache at LL_EMBEDDINGS_CACHE_DIR;
+      # falls back to deterministic hash/lexical providers if absent) + search/stats knobs.
+      LL_EMBEDDINGS_PROVIDER: ${LL_EMBEDDINGS_PROVIDER:-fastembed}
+      LL_EMBEDDINGS_MODEL: ${LL_EMBEDDINGS_MODEL:-google/embeddinggemma-300m}
+      LL_EMBEDDINGS_DIM: ${LL_EMBEDDINGS_DIM:-768}
+      LL_EMBEDDINGS_CACHE_DIR: ${LL_EMBEDDINGS_CACHE_DIR:-/models/fastembed}
+      LL_RERANKER_PROVIDER: ${LL_RERANKER_PROVIDER:-fastembed}
+      LL_RERANKER_MODEL: ${LL_RERANKER_MODEL:-BAAI/bge-reranker-base}
+      LL_SEARCH_CANDIDATE_LIMIT: ${LL_SEARCH_CANDIDATE_LIMIT:-500}
+      LL_HNSW_EF_SEARCH: ${LL_HNSW_EF_SEARCH:-64}
+      LL_STATS_CACHE_TTL_S: ${LL_STATS_CACHE_TTL_S:-30}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command: sh -c "alembic upgrade head && uvicorn ledgerlens.main:app --host 0.0.0.0 --port 8000"

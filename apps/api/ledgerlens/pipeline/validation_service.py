@@ -22,6 +22,7 @@ from ..models import (
     DocumentPage,
     ExtractionVersion,
     InvoiceRecord,
+    Reconciliation,
 )
 from .dedupe import fuzzy_invoice_match, is_similar_hash, normalize_key
 from .findings import SyncSummary, recompute_review_state, sync_findings
@@ -179,6 +180,88 @@ def summaries_from_envelopes(envelopes: list[dict[str, Any]]) -> list[dict[str, 
     return summaries
 
 
+def load_reconciliation_mismatches(
+    session: Session,
+    document_id: uuid.UUID,
+    *,
+    record_index: int | None = None,
+) -> list[dict[str, Any]]:
+    """Flatten stored reconciliation mismatches for ``CROSS_DOC_MISMATCH`` validation."""
+    stmt = (
+        select(Reconciliation)
+        .where(
+            Reconciliation.source_document_id == document_id,
+            Reconciliation.status != "matched",
+        )
+        .order_by(Reconciliation.created_at, Reconciliation.id)
+    )
+    if record_index is not None:
+        stmt = stmt.where(Reconciliation.source_record_index == record_index)
+    rows = session.scalars(stmt).all()
+    mismatches: list[dict[str, Any]] = []
+    for row in rows:
+        field_results = row.field_results if isinstance(row.field_results, list) else []
+        for item in field_results:
+            if not isinstance(item, dict) or item.get("status") != "mismatch":
+                continue
+            field_name = str(item.get("field") or "unknown")
+            mismatches.append(
+                {
+                    "field": field_name,
+                    "source_value": item.get("source_value"),
+                    "target_value": item.get("target_value"),
+                    "reconciliation_id": str(row.id),
+                    "source_document_id": str(row.source_document_id),
+                    "target_document_id": str(row.target_document_id),
+                }
+            )
+        line_results = (
+            row.line_item_results if isinstance(row.line_item_results, dict) else {}
+        )
+        pairs_value = line_results.get("pairs")
+        pairs: list[Any] = pairs_value if isinstance(pairs_value, list) else []
+        for pair in pairs:
+            if not isinstance(pair, dict) or pair.get("status") != "mismatch":
+                continue
+            source_line = pair.get("source_line_no")
+            differences = pair.get("differences")
+            if not isinstance(differences, list):
+                continue
+            for diff in differences:
+                if not isinstance(diff, dict):
+                    continue
+                diff_field = str(diff.get("field") or "line_item")
+                mismatches.append(
+                    {
+                        "field": f"line_items.{source_line}.{diff_field}"[:64],
+                        "source_value": diff.get("source_value"),
+                        "target_value": diff.get("target_value"),
+                        "reconciliation_id": str(row.id),
+                        "source_document_id": str(row.source_document_id),
+                        "target_document_id": str(row.target_document_id),
+                    }
+                )
+        for key, field_name in (
+            ("unmatched_source", "line_items.unmatched_source"),
+            ("unmatched_target", "line_items.unmatched_target"),
+        ):
+            unmatched = line_results.get(key)
+            if isinstance(unmatched, list) and unmatched:
+                mismatches.append(
+                    {
+                        "field": field_name,
+                        "source_value": str(len(unmatched)) if key == "unmatched_source" else "0",
+                        "target_value": "0" if key == "unmatched_source" else str(len(unmatched)),
+                        "reconciliation_id": str(row.id),
+                        "source_document_id": str(row.source_document_id),
+                        "target_document_id": str(row.target_document_id),
+                    }
+                )
+        if len(mismatches) >= 100:
+            break
+    return mismatches[:100]
+
+
 def build_context(
     session: Session,
     doc: Document,
@@ -195,6 +278,9 @@ def build_context(
         near_duplicate=near_duplicate if record_index == 0 else None,
         exact_duplicate=str(doc.duplicate_of) if doc.duplicate_of else None,
         pages=pages,
+        reconciliation_mismatches=load_reconciliation_mismatches(
+            session, doc.id, record_index=record_index
+        ),
     )
 
 
@@ -325,6 +411,7 @@ __all__ = [
     "detect_near_duplicate",
     "load_duplicate_candidates",
     "load_pages_context",
+    "load_reconciliation_mismatches",
     "revalidate_document",
     "summaries_from_envelopes",
     "validate_record",

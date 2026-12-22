@@ -1,4 +1,4 @@
-.PHONY: up down logs api-test api-lint web-build fixtures smoke clean-smoke smoke-formats smoke-extract datasets bench gate models llm-start llm-stop
+.PHONY: up down logs api-test api-lint web-build fixtures smoke clean-smoke smoke-formats smoke-extract smoke-search datasets bench gate models llm-start llm-stop
 
 ensure-env:
 	@[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
@@ -39,6 +39,9 @@ datasets:
 smoke-extract:
 	bash scripts/smoke_extract.sh
 
+smoke-search:
+	bash scripts/smoke_search.sh
+
 models:
 	bash scripts/setup_models.sh --all
 
@@ -56,4 +59,5 @@ gate:
 		"bash scripts/api_checks.sh" \
 		"bash scripts/smoke_formats.sh" \
 		"bash scripts/smoke_extract.sh" \
+		"bash scripts/smoke_search.sh" \
 		"bash scripts/alembic_check.sh"
