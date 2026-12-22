@@ -38,3 +38,36 @@ was observed by orchestrator (`@observer` on key screens); bundle size report re
 - Evidence bbox highlighting matches highlighted field in PDF/image/table; edits persist + revalidate.
 - Demo build works fully static (no API): browse, inspect, edit locally, search.
 - Screenshot gate: all key screens reviewed for layout/overflow/contrast; findings fixed.
+
+## Refinements (session start, 2026-12-22 — founder approved Option A)
+- **Backend seams included in P5 (Option A, no schema migration):**
+  `DELETE /api/v1/documents/{id}` → 204 (409 `WRONG_STATE` while queued/processing; cascade rows;
+  blob deleted; 404 unknown; tests), `GET /api/v1/documents` extended with the FR-5 filter set via
+  `DocumentFilters` (`doc_type`, `supplier`, `currency`, `invoice_date_from/to`, `total_min/max`,
+  `created_from/to`, `batch_id`, `validation_rule`, `has_findings`, `status`, `needs_review`) plus
+  `sort`/`order`, and `GET /api/v1/system/info` (version, extraction mode, providers/models,
+  search/validation limits — no secrets).
+- **Auth boundary:** P5 ships a local-only stub login + P6-compatible Bearer-token seam (`Authorization`
+  header when stored token present, expiry, logout). Real JWT/refresh/API-token endpoints stay P6;
+  the Settings token panel is a labelled P6 placeholder (not a dead end).
+- **Research-first gate:** `docs/evidence/p5/RESEARCH.md` (viewer types, questions, terminology,
+  density, confidence/evidence affordances, microcopy) is written before any UI copy.
+- **Web stack:** Vite 6 + React 18 + TS strict + Tailwind v4 (`@tailwindcss/vite`) + React Router 7 +
+  TanStack Query 5 + lucide-react + recharts 3 + `pdfjs-dist` 6 (lazy) + MiniSearch 7 (demo) +
+  Vitest/Testing Library.
+- **Demo snapshot:** `scripts/build_demo_snapshot.py` exports real backend data (docs, extractions,
+  findings, pages/images/PDF, stats, search preset) → `apps/web/public/demo/`; `src/demo/` store
+  (in-memory edits/resolve/approve/reconcile + demo upload) + MiniSearch search with precomputed
+  semantic presets; enabled by `VITE_DEMO=true`.
+- **Security headers:** nginx CSP (`default-src 'self'; script-src 'self'; style-src 'self'
+  'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:;
+  frame-ancestors 'none'; base-uri 'self'; form-action 'self'`) mirrored by a meta CSP in
+  `index.html`; verified live with zero CSP/console errors in Playwright.
+- **DoD commands (runnable):**
+  1. `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/web_checks.sh"`
+     where `web_checks.sh` = `cd apps/web && npm run typecheck && npm run test -- --run && npm run
+     build && npm run build:demo` + bundle-size report `/var/tmp/opencode/p5-bundle.txt`.
+  2. `bash scripts/e2e.sh` — compose up (db/api/worker/web), run Playwright live projects, then
+     build demo + `vite preview` Playwright demo project, capture screenshots in
+     `/var/tmp/opencode/shots/p5/`, tear down; exit 0.
+  3. Screenshot observation via `@observer`/`@vision` recorded in evidence.
