@@ -59,6 +59,7 @@ class Document(Base):
     mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sheet_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     storage_path: Mapped[str] = mapped_column(String(512), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default=DocumentStatus.QUEUED)
     stage: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
@@ -70,6 +71,11 @@ class Document(Base):
     )
     has_text_layer: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     ocr_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ocr_pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quality_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    doc_metadata: Mapped[dict[str, Any] | None] = mapped_column(
+        "metadata", JSONB, nullable=True
+    )
     duplicate_of: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("documents.id"), nullable=True
     )
@@ -83,6 +89,41 @@ class Document(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DocumentPage(Base):
+    """Unified per-page model (spec §6): PDF pages, OCR'd images and spreadsheet sheets."""
+
+    __tablename__ = "document_pages"
+    __table_args__ = (Index("ix_document_pages_document_id", "document_id"),)
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
+    width: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    height: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)  # text_layer|ocr|sheet
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    blocks: Mapped[Any] = mapped_column(JSONB, nullable=False, default=list)
+    quality: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    mean_conf: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class ProcessedCache(Base):
+    """Cache of stage results keyed by content hash + stage params (e.g. page OCR)."""
+
+    __tablename__ = "processed_cache"
+
+    cache_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class Job(Base):

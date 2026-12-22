@@ -1,0 +1,13 @@
+Invoice No;INV-CSV-2001
+Invoice Date;2026-03-04
+Supplier;Harbor Trading Co
+Customer;Lakeside LLC
+;
+Description;Qty;Unit Price;Amount
+Item One;3;20.00;60.00
+Item Two;1;40.00;40.00
+;
+Subtotal;;;100.00
+Tax;;;10.00
+Total Due;;;110.00
+Currency;USD

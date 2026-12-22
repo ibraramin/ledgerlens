@@ -1,8 +1,9 @@
-"""Celery worker task: process one document through the Plan 1 pipeline.
+"""Celery worker task: process one document through the ingestion/extraction pipeline.
 
 Concurrency: the task claims a document atomically (queued → processing) before doing any
 work, so overlapping/redelivered messages are safe no-ops. Failures roll back the session
-before recording terminal state.
+before recording terminal state. Pages, records and findings are persisted in the final
+transaction; OCR page results are cached in ``processed_cache`` keyed by page-image hash.
 """
 
 from __future__ import annotations
@@ -10,30 +11,33 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from celery import Celery
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
+from ..config import Settings, get_settings
 from ..db import get_sessionmaker
 from ..events import publish_event, record_event
 from ..models import (
     Document,
+    DocumentPage,
     DocumentStatus,
     ExtractionVersion,
     InvoiceRecord,
     Job,
+    ProcessedCache,
     ReviewStatus,
     ValidationFinding,
 )
 from ..storage import get_blob_store
-from .deterministic import extract_invoice_v0
 from .errors import PipelineError
-from .text import extract_pdf_pages
+from .ingest import extract_document, parse_document, sheet_pages
 from .validate import FindingDraft, validate_invoice
 
 logger = logging.getLogger(__name__)
@@ -48,6 +52,28 @@ celery_app.conf.update(
     task_default_queue="doc",
     broker_connection_retry_on_startup=True,
 )
+
+
+class _DbOcrCache:
+    """OCR page cache backed by ``processed_cache`` (insert ... on conflict do nothing)."""
+
+    def __init__(self, session: Session, document_id: uuid.UUID) -> None:
+        self._session = session
+        self._document_id = document_id
+
+    def get(self, key: str) -> dict[str, Any] | None:
+        row = self._session.get(ProcessedCache, key)
+        if row is None or not isinstance(row.result, dict):
+            return None
+        return dict(row.result)
+
+    def put(self, key: str, value: dict[str, Any]) -> None:
+        stmt = (
+            pg_insert(ProcessedCache)
+            .values(cache_key=key, document_id=self._document_id, result=value)
+            .on_conflict_do_nothing(index_elements=["cache_key"])
+        )
+        self._session.execute(stmt)
 
 
 def _now() -> datetime:
@@ -83,96 +109,151 @@ def _set_stage(session: Session, doc: Document, stage: str, progress: int) -> No
     )
 
 
+def _page_rows(content: Any) -> Iterator[dict[str, Any]]:
+    """Serialize parsed content into ``document_pages`` row payloads."""
+    if content.kind == "spreadsheet":
+        page_rows = sheet_pages(content)
+        for sheet, page in zip(content.sheets, page_rows, strict=True):
+            yield {
+                "page_no": page.page_no,
+                "width": page.width,
+                "height": page.height,
+                "source": "sheet",
+                "text": page.text,
+                "blocks": sheet.rows,
+                "quality": page.quality,
+                "char_count": page.char_count,
+                "mean_conf": None,
+            }
+        return
+    for page in content.pages:
+        yield {
+            "page_no": page.page_no,
+            "width": page.width,
+            "height": page.height,
+            "source": page.source,
+            "text": page.text,
+            "blocks": [
+                {"text": block.text, "bbox": block.bbox, "conf": block.conf}
+                for block in page.blocks
+            ],
+            "quality": page.quality,
+            "char_count": len(page.text),
+            "mean_conf": page.mean_conf,
+        }
+
+
+def _persist_pages(session: Session, doc: Document, content: Any) -> None:
+    session.execute(delete(DocumentPage).where(DocumentPage.document_id == doc.id))
+    rows = [DocumentPage(document_id=doc.id, **row) for row in _page_rows(content)]
+    if rows:
+        session.add_all(rows)
+
+
 def _persist_extraction(
     session: Session,
     doc: Document,
-    extracted: dict[str, Any],
-    findings: list[FindingDraft],
+    content: Any,
+    envelopes: list[dict[str, Any]],
+    findings_by_record: list[list[FindingDraft]],
 ) -> int:
     max_version = session.scalar(
         select(func.coalesce(func.max(ExtractionVersion.version), 0)).where(
             ExtractionVersion.document_id == doc.id
         )
     )
-    version = int(max_version or 0) + 1
+    base_version = int(max_version or 0)
     session.execute(
         update(ExtractionVersion)
         .where(ExtractionVersion.document_id == doc.id, ExtractionVersion.is_current.is_(True))
         .values(is_current=False)
     )
 
-    data: dict[str, Any] = extracted["data"]
-    confidence: dict[str, Any] = extracted["confidence"]
-    version_row = ExtractionVersion(
-        document_id=doc.id,
-        version=version,
-        is_current=True,
-        origin="ai",
-        provider="deterministic",
-        model=None,
-        prompt_version="deterministic-v0",
-        runtime_ms=None,
-        data=data,
-        confidence=confidence,
-        evidence=extracted["evidence"],
-        line_item_confidence=extracted.get("line_item_confidence"),
-        warnings=extracted.get("warnings", []),
-    )
-    session.add(version_row)
-    session.flush()
-
-    invoice_date = None
-    if isinstance(data.get("invoice_date"), str):
-        try:
-            invoice_date = date.fromisoformat(data["invoice_date"])
-        except ValueError:
-            invoice_date = None
-
-    line_items = data.get("line_items") or []
-    overall = confidence.get("overall")
-    record = InvoiceRecord(
-        document_id=doc.id,
-        record_index=0,
-        extraction_version_id=version_row.id,
-        invoice_number=data.get("invoice_number"),
-        invoice_number_norm=_norm(data.get("invoice_number")),
-        invoice_date=invoice_date,
-        supplier_name=data.get("supplier_name"),
-        supplier_name_norm=_norm(data.get("supplier_name")),
-        customer_name=data.get("customer_name"),
-        currency=data.get("currency"),
-        subtotal=_dec_or_none(data.get("subtotal")),
-        tax=_dec_or_none(data.get("tax")),
-        total=_dec_or_none(data.get("total")),
-        line_items_count=len(line_items),
-        confidence_overall=float(overall) if overall is not None else None,
-    )
-    session.add(record)
-
-    for draft in findings:
-        session.add(
-            ValidationFinding(
-                document_id=doc.id,
-                record_index=0,
-                rule_code=draft.rule_code,
-                severity=draft.severity,
-                field=draft.field,
-                message=draft.message,
-                expected=draft.expected,
-                actual=draft.actual,
-                status="open",
-                detail=draft.detail or None,
-                extraction_version=version,
-            )
+    _persist_pages(session, doc, content)
+    first_version = base_version + 1
+    total_findings = 0
+    for record_index, (extracted, findings) in enumerate(
+        zip(envelopes, findings_by_record, strict=True)
+    ):
+        version = base_version + record_index + 1
+        data: dict[str, Any] = extracted["data"]
+        confidence: dict[str, Any] = extracted["confidence"]
+        version_row = ExtractionVersion(
+            document_id=doc.id,
+            version=version,
+            is_current=True,
+            origin="ai",
+            provider="deterministic",
+            model=None,
+            prompt_version="deterministic-v0",
+            runtime_ms=None,
+            data=data,
+            confidence=confidence,
+            evidence=extracted["evidence"],
+            line_item_confidence=extracted.get("line_item_confidence"),
+            warnings=extracted.get("warnings", []),
         )
+        session.add(version_row)
+        session.flush()
+
+        invoice_date = None
+        if isinstance(data.get("invoice_date"), str):
+            try:
+                invoice_date = date.fromisoformat(data["invoice_date"])
+            except ValueError:
+                invoice_date = None
+
+        line_items = data.get("line_items") or []
+        overall = confidence.get("overall")
+        record = InvoiceRecord(
+            document_id=doc.id,
+            record_index=record_index,
+            extraction_version_id=version_row.id,
+            invoice_number=data.get("invoice_number"),
+            invoice_number_norm=_norm(data.get("invoice_number")),
+            invoice_date=invoice_date,
+            supplier_name=data.get("supplier_name"),
+            supplier_name_norm=_norm(data.get("supplier_name")),
+            customer_name=data.get("customer_name"),
+            currency=data.get("currency"),
+            subtotal=_dec_or_none(data.get("subtotal")),
+            tax=_dec_or_none(data.get("tax")),
+            total=_dec_or_none(data.get("total")),
+            line_items_count=len(line_items),
+            confidence_overall=float(overall) if overall is not None else None,
+        )
+        session.add(record)
+
+        for draft in findings:
+            session.add(
+                ValidationFinding(
+                    document_id=doc.id,
+                    record_index=record_index,
+                    rule_code=draft.rule_code,
+                    severity=draft.severity,
+                    field=draft.field,
+                    message=draft.message,
+                    expected=draft.expected,
+                    actual=draft.actual,
+                    status="open",
+                    detail=draft.detail or None,
+                    extraction_version=version,
+                )
+            )
+            total_findings += 1
 
     record_event(
         session,
         doc.id,
         "extraction.created",
-        {"version": version, "provider": "deterministic", "findings": len(findings)},
+        {
+            "version": first_version,
+            "provider": "deterministic",
+            "findings": total_findings,
+            "records": len(envelopes),
+        },
     )
-    return version
+    return first_version
 
 
 def _fail(
@@ -214,6 +295,7 @@ def _fail(
 @celery_app.task(name="ledgerlens.process_document", bind=True, max_retries=0)
 def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
     started = time.perf_counter()
+    settings: Settings = get_settings()
     try:
         doc_uuid = uuid.UUID(document_id)
     except ValueError:
@@ -261,30 +343,43 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
         )
 
         try:
+            deadline = started + float(settings.document_timeout_s)
             blob_path = get_blob_store().resolve(doc.storage_path)
-            content = extract_pdf_pages(blob_path)
-            doc.page_count = content.page_count
-            has_text = any(page.text.strip() for page in content.pages)
-            doc.has_text_layer = has_text
-            if not has_text:
-                raise PipelineError(
-                    "NO_TEXT_FOUND",
-                    "No extractable text layer found (scanned documents / OCR arrive in Plan 2)",
-                )
+            cache = _DbOcrCache(session, doc_uuid)
+            content = parse_document(
+                blob_path, doc.extension, settings, cache=cache, deadline=deadline
+            )
 
+            doc.page_count = None if content.kind == "spreadsheet" else content.page_count
+            doc.sheet_count = content.sheet_count
+            doc.has_text_layer = None if content.kind == "spreadsheet" else content.has_text_layer
+            doc.ocr_used = content.ocr_used
+            doc.ocr_pages = content.ocr_pages
+            doc.quality_score = content.quality_score
+            doc.doc_metadata = content.metadata or None
             _set_stage(session, doc, "extracting_fields", 50)
-            extracted = extract_invoice_v0(content)
+
+            envelopes = extract_document(content, settings)
 
             _set_stage(session, doc, "validating", 80)
-            findings = validate_invoice(extracted["data"], extracted["confidence"])
-            version = _persist_extraction(session, doc, extracted, findings)
-
-            needs_review = any(f.blocks_auto_approval for f in findings)
+            findings_by_record = [
+                validate_invoice(envelope["data"], envelope["confidence"])
+                for envelope in envelopes
+            ]
+            version = _persist_extraction(
+                session, doc, content, envelopes, findings_by_record
+            )
+            needs_review = any(
+                finding.blocks_auto_approval
+                for record_findings in findings_by_record
+                for finding in record_findings
+            )
+            total_findings = sum(len(items) for items in findings_by_record)
             finished = _now()
             doc.status = DocumentStatus.COMPLETED
             doc.stage = "done"
             doc.progress = 100
-            doc.doc_type = str(extracted["data"].get("document_type") or "unknown")
+            doc.doc_type = str(envelopes[0]["data"].get("document_type") or "unknown")
             doc.needs_review = needs_review
             doc.review_status = (
                 ReviewStatus.PENDING if needs_review else ReviewStatus.AUTO_APPROVED
@@ -300,8 +395,9 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                 "document.completed",
                 {
                     "version": version,
-                    "findings": len(findings),
+                    "findings": total_findings,
                     "needs_review": needs_review,
+                    "records": len(envelopes),
                     "processing_ms": doc.processing_ms,
                 },
             )

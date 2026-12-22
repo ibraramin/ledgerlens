@@ -1,0 +1,262 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import openpyxl
+import pytest
+from conftest import (
+    FIXTURE_FLAT_CSV,
+    FIXTURE_KV_CSV,
+    FIXTURE_XLS,
+    FIXTURE_XLSX,
+    HOSTILE_DIR,
+)
+
+from ledgerlens.config import get_settings
+from ledgerlens.pipeline.errors import PipelineError
+from ledgerlens.pipeline.ingest import extract_document, parse_document, sheet_pages
+from ledgerlens.pipeline.tabular import (
+    _parse_amount,
+    _parse_currency,
+    _parse_date_value,
+    parse_tabular,
+)
+
+
+def test_xlsx_two_sheet_parsing_and_extraction() -> None:
+    settings = get_settings()
+    content = parse_tabular(FIXTURE_XLSX, ".xlsx", settings)
+    assert content.kind == "spreadsheet"
+    assert content.sheet_count == 2
+    assert [sheet.name for sheet in content.sheets] == ["Invoice", "Notes"]
+    # Merged range A13:C13 is filled from the top-left cell.
+    assert content.sheets[0].rows[12] == ["Payment terms: Net 30"] * 3
+    assert content.sheets[0].metadata["merged_cells"] == 1
+    pages = sheet_pages(content)
+    assert [page.source for page in pages] == ["sheet", "sheet"]
+    assert "INV-XLSX-0001" in pages[0].text
+    assert pages[0].width == 4.0 and pages[0].height == 13.0
+
+    envelopes = extract_document(content, settings)
+    assert len(envelopes) == 1
+    data = envelopes[0]["data"]
+    assert data["document_type"] == "spreadsheet_invoice"
+    assert data["invoice_number"] == "INV-XLSX-0001"
+    assert data["invoice_date"] == "2026-02-03"
+    assert data["supplier_name"] == "Northwind Traders Ltd"
+    assert data["customer_name"] == "Contoso Corp"
+    assert data["currency"] == "USD"
+    assert data["subtotal"] == 1600.0
+    assert data["tax"] == 160.0
+    assert data["total"] == 1760.0
+    items = data["line_items"]
+    assert [(i["description"], i["quantity"], i["unit_price"], i["amount"]) for i in items] == [
+        ("Consulting Hours", 10.0, 150.0, 1500.0),
+        ("Travel", 2.0, 50.0, 100.0),
+    ]
+    # Evidence carries spreadsheet sheet+cell references.
+    assert envelopes[0]["evidence"]["invoice_number"] == [
+        {"source": "spreadsheet", "sheet": "Invoice", "cell": "B1"}
+    ]
+    assert envelopes[0]["evidence"]["line_items.0.amount"][0]["cell"] == "D6"
+    assert envelopes[0]["confidence"]["overall"] > 0.8
+
+
+def test_xls_parsing_and_extraction() -> None:
+    settings = get_settings()
+    content = parse_tabular(FIXTURE_XLS, ".xls", settings)
+    assert content.sheet_count == 1
+    envelopes = extract_document(content, settings)
+    data = envelopes[0]["data"]
+    assert data["invoice_number"] == "INV-XLS-0002"
+    assert data["invoice_date"] == "2026-02-05"
+    assert data["supplier_name"] == "Legacy Supplies Inc"
+    assert data["customer_name"] == "Old Town LLC"
+    assert data["currency"] == "USD"
+    assert data["subtotal"] == 150.0
+    assert data["tax"] == 15.0
+    assert data["total"] == 165.0
+    assert len(data["line_items"]) == 2
+
+
+def test_flat_csv_multi_record() -> None:
+    settings = get_settings()
+    content = parse_tabular(FIXTURE_FLAT_CSV, ".csv", settings)
+    assert content.sheet_count == 1
+    envelopes = extract_document(content, settings)
+    assert len(envelopes) == 3
+    values = [
+        (
+            env["data"]["invoice_number"],
+            env["data"]["invoice_date"],
+            env["data"]["supplier_name"],
+            env["data"]["customer_name"],
+            env["data"]["currency"],
+            env["data"]["subtotal"],
+            env["data"]["tax"],
+            env["data"]["total"],
+        )
+        for env in envelopes
+    ]
+    assert values == [
+        ("INV-CSV-1001", "2026-03-01", "Alpha Parts Ltd", "Beta Corp", "USD", 100.0, 10.0, 110.0),
+        ("INV-CSV-1002", "2026-03-02", "Alpha Parts Ltd", "Gamma Inc", "USD", 200.0, 20.0, 220.0),
+        ("INV-CSV-1003", "2026-03-03", "Delta Supplies", "Gamma Inc", "EUR", 300.0, 30.0, 330.0),
+    ]
+    assert envelopes[0]["evidence"]["total"][0] == {
+        "source": "spreadsheet",
+        "sheet": "flat_invoices",
+        "cell": "H2",
+    }
+    assert all(env["data"]["line_items"] == [] for env in envelopes)
+
+
+def test_kv_table_csv_semicolon_delimiter() -> None:
+    settings = get_settings()
+    content = parse_tabular(FIXTURE_KV_CSV, ".csv", settings)
+    assert content.sheets[0].metadata["delimiter"] == ";"
+    envelopes = extract_document(content, settings)
+    assert len(envelopes) == 1
+    data = envelopes[0]["data"]
+    assert data["invoice_number"] == "INV-CSV-2001"
+    assert data["invoice_date"] == "2026-03-04"
+    assert data["supplier_name"] == "Harbor Trading Co"
+    assert data["customer_name"] == "Lakeside LLC"
+    assert data["currency"] == "USD"
+    assert data["subtotal"] == 100.0
+    assert data["tax"] == 10.0
+    assert data["total"] == 110.0
+    assert [
+        (i["description"], i["quantity"], i["unit_price"], i["amount"])
+        for i in data["line_items"]
+    ] == [("Item One", 3.0, 20.0, 60.0), ("Item Two", 1.0, 40.0, 40.0)]
+
+
+def test_formula_without_cached_value_warns_not_executed(tmp_path: Path) -> None:
+    path = tmp_path / "formula.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Invoice"
+    ws.append(["Invoice No:", "INV-F-1"])
+    ws.append(["Invoice Date:", "2026-04-01"])
+    ws.append(["Supplier:", "Formula Co"])
+    ws.append([])
+    ws.append(["Description", "Qty", "Unit Price", "Amount"])
+    ws.append(["Widget", 2, 10, "=B6*C6"])
+    ws.append([])
+    ws.append(["Subtotal:", None, None, "=D6"])
+    ws.append(["Total Due:", None, None, "=D8"])
+    wb.save(path)
+
+    settings = get_settings()
+    content = parse_tabular(path, ".xlsx", settings)
+    sheet = content.sheets[0]
+    assert any("formula_without_cached_value" in w for w in sheet.warnings)
+    assert any("Invoice!D6" in w for w in sheet.warnings)
+    envelopes = extract_document(content, settings)
+    data = envelopes[0]["data"]
+    # Uncached formula results are null; they are never invented or executed.
+    assert data["subtotal"] is None
+    assert data["total"] is None
+    assert data["line_items"][0]["amount"] is None
+    assert data["line_items"][0]["quantity"] == 2.0
+
+
+def test_csv_with_utf8_bom_and_crlf(tmp_path: Path) -> None:
+    path = tmp_path / "bom.csv"
+    text = (
+        "Invoice Number,Invoice Date,Supplier Name,Total,Currency\r\n"
+        "INV-BOM-1,2026-05-01,Bom Supplies Ltd,55.00,USD\r\n"
+    )
+    path.write_bytes(text.encode("utf-8-sig"))
+    content = parse_tabular(path, ".csv", get_settings())
+    assert content.sheets[0].metadata["encoding"] == "utf-8-sig"
+    envelopes = extract_document(content, get_settings())
+    assert envelopes[0]["data"]["invoice_number"] == "INV-BOM-1"
+    assert envelopes[0]["data"]["supplier_name"] == "Bom Supplies Ltd"
+    assert envelopes[0]["data"]["total"] == 55.0
+    assert envelopes[0]["data"]["currency"] == "USD"
+
+
+def test_hostile_spreadsheet_errors() -> None:
+    settings = get_settings()
+    cases = {
+        "corrupt.xlsx": "CORRUPT_FILE",
+        "corrupt.xls": "CORRUPT_FILE",
+        "zip_bomb.xlsx": "SHEET_LIMIT",
+        "blank.xlsx": "NO_TEXT_FOUND",
+        "bad_encoding.csv": "UNSUPPORTED_ENCODING",
+    }
+    for name, code in cases.items():
+        with pytest.raises(PipelineError) as excinfo:
+            parse_tabular(HOSTILE_DIR / name, Path(name).suffix, settings)
+        assert excinfo.value.code == code, name
+
+    empty_csv = HOSTILE_DIR.parent / "empty_tmp.csv"
+    try:
+        empty_csv.write_bytes(b"")
+        with pytest.raises(PipelineError) as empty:
+            parse_tabular(empty_csv, ".csv", settings)
+        assert empty.value.code == "NO_TEXT_FOUND"
+    finally:
+        empty_csv.unlink(missing_ok=True)
+
+
+def test_configurable_caps(tmp_path: Path) -> None:
+    base = get_settings()
+    # row cap
+    rows_settings = base.model_copy(update={"max_rows_per_sheet": 2})
+    with pytest.raises(PipelineError) as rows:
+        parse_tabular(FIXTURE_FLAT_CSV, ".csv", rows_settings)
+    assert rows.value.code == "SHEET_LIMIT"
+    # sheet cap
+    sheet_settings = base.model_copy(update={"max_sheets": 1})
+    with pytest.raises(PipelineError) as sheets:
+        parse_tabular(FIXTURE_XLSX, ".xlsx", sheet_settings)
+    assert sheets.value.code == "SHEET_LIMIT"
+    # cell cap
+    cell_settings = base.model_copy(update={"max_cells_per_sheet": 3})
+    with pytest.raises(PipelineError) as cells:
+        parse_tabular(FIXTURE_FLAT_CSV, ".csv", cell_settings)
+    assert cells.value.code == "SHEET_LIMIT"
+    # record cap
+    content = parse_tabular(FIXTURE_FLAT_CSV, ".csv", base)
+    record_settings = base.model_copy(update={"max_records_per_document": 2})
+    with pytest.raises(PipelineError) as records:
+        extract_document(content, record_settings)
+    assert records.value.code == "SHEET_LIMIT"
+
+
+def test_sheet_without_invoice_layout_yields_empty_envelope_not_invented() -> None:
+    settings = get_settings()
+    path = Path("/var/tmp/opencode/p2probe-notes.csv")
+    try:
+        path.write_text("Fruit,Color\nApple,Red\nBanana,Yellow\n", encoding="utf-8")
+        content = parse_document(path, ".csv", settings)
+        envelopes = extract_document(content, settings)
+        assert len(envelopes) == 1
+        data = envelopes[0]["data"]
+        assert data["document_type"] in ("other", "unknown")
+        assert data["invoice_number"] is None
+        assert data["total"] is None
+        assert data["line_items"] == []
+        assert envelopes[0]["confidence"]["overall"] == 0.0
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_value_parsers() -> None:
+    assert _parse_amount("$1,320.00") == 1320.0
+    assert _parse_amount("(1,200.50)") == -1200.5
+    assert _parse_amount("EUR 300") == 300.0
+    assert _parse_amount("not money") is None
+    assert _parse_amount(12.345) == 12.35
+    assert _parse_currency("USD") == "USD"
+    assert _parse_currency("$") == "USD"
+    assert _parse_currency("€") == "EUR"
+    assert _parse_currency("dollars") is None
+    assert _parse_date_value("2026-01-15") == "2026-01-15"
+    assert _parse_date_value("01/15/2026") == "2026-01-15"
+    assert _parse_date_value("15 Jan 2026") == "2026-01-15"
+    assert _parse_date_value("2026-01-15T10:30:00") == "2026-01-15"
+    assert _parse_date_value("not a date") is None

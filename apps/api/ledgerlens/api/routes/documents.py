@@ -16,6 +16,12 @@ from ...config import get_settings
 from ...db import get_db
 from ...errors import ApiError
 from ...events import record_event
+from ...formats import (
+    EXTENSION_FORMAT,
+    EXTENSION_MIME,
+    SUPPORTED_EXTENSIONS,
+    magic_matches,
+)
 from ...models import Document, ExtractionVersion, InvoiceRecord, Job, ValidationFinding
 from ...pipeline.tasks import process_document
 from ...schemas import (
@@ -24,6 +30,7 @@ from ...schemas import (
     DocumentSummary,
     ExtractionOut,
     FindingOut,
+    RecordOut,
     StatusOut,
     UploadResponse,
 )
@@ -32,7 +39,7 @@ from ...storage import FileTooLarge, StagedFile, get_blob_store
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["documents"])
-PDF_MAGIC = b"%PDF-"
+MAGIC_HEAD_BYTES = 16
 
 
 def _now() -> datetime:
@@ -87,19 +94,20 @@ def upload_documents(
         )
 
     # Phase 1: cheap validation of every filename/extension before any side effects.
-    plan: list[tuple[UploadFile, str, str]] = []
+    plan: list[tuple[UploadFile, str, str, str]] = []
+    supported = ", ".join(SUPPORTED_EXTENSIONS)
     for upload in files:
         original = (upload.filename or "").strip() or "upload.bin"
         raw_name = Path(original.replace("\\", "/")).name.strip()[:255] or "upload.bin"
         ext = Path(raw_name).suffix.lower()
-        if ext != ".pdf":
+        if ext not in EXTENSION_FORMAT:
             raise ApiError(
                 415,
                 "UNSUPPORTED_TYPE",
                 f"Unsupported file type '{ext or 'none'}' for '{raw_name}' — "
-                "Plan 1 accepts PDF only",
+                f"supported: {supported}",
             )
-        plan.append((upload, raw_name, ext))
+        plan.append((upload, raw_name, ext, EXTENSION_MIME[ext]))
 
     store = get_blob_store()
     max_bytes = settings.max_upload_mb * 1024 * 1024
@@ -108,7 +116,7 @@ def upload_documents(
     duplicates: list[Document] = []
 
     try:
-        for upload, raw_name, ext in plan:
+        for upload, raw_name, ext, mime_type in plan:
             try:
                 staged = store.stage(upload.file, max_bytes)
             except FileTooLarge:
@@ -121,10 +129,13 @@ def upload_documents(
             if staged.size_bytes == 0:
                 raise ApiError(422, "EMPTY_FILE", f"'{raw_name}' is empty")
             with open(staged.temp_path, "rb") as handle:
-                if handle.read(len(PDF_MAGIC)) != PDF_MAGIC:
-                    raise ApiError(
-                        415, "MAGIC_MISMATCH", f"'{raw_name}' content is not a PDF"
-                    )
+                head = handle.read(MAGIC_HEAD_BYTES)
+            if not magic_matches(ext, head):
+                raise ApiError(
+                    415,
+                    "MAGIC_MISMATCH",
+                    f"'{raw_name}' content does not match extension '{ext}'",
+                )
 
             existing = db.scalars(
                 select(Document).where(Document.sha256 == staged.sha256)
@@ -139,7 +150,7 @@ def upload_documents(
                 filename=raw_name,
                 original_filename=raw_name,
                 extension=ext,
-                mime_type="application/pdf",
+                mime_type=mime_type,
                 size_bytes=staged.size_bytes,
                 storage_path=rel_path,
                 status="queued",
@@ -243,40 +254,78 @@ def list_documents(
     return DocumentList(items=items, total=int(total), limit=limit, offset=offset)
 
 
+def _extraction_out(version_row: ExtractionVersion) -> ExtractionOut:
+    return ExtractionOut(
+        version=version_row.version,
+        origin=version_row.origin,
+        provider=version_row.provider,
+        model=version_row.model,
+        prompt_version=version_row.prompt_version,
+        runtime_ms=version_row.runtime_ms,
+        data=version_row.data,
+        confidence=version_row.confidence,
+        evidence=version_row.evidence,
+        line_item_confidence=version_row.line_item_confidence,
+        warnings=version_row.warnings,
+        created_at=version_row.created_at,
+    )
+
+
 @router.get("/documents/{document_id}", response_model=DocumentDetail)
 def get_document(document_id: uuid.UUID, db: Session = Depends(get_db)) -> DocumentDetail:
     doc = _get_doc_or_404(db, document_id)
     base = _summary_for_doc(db, doc)
-    version_row = db.scalars(
-        select(ExtractionVersion).where(
-            ExtractionVersion.document_id == doc.id, ExtractionVersion.is_current.is_(True)
-        )
-    ).first()
-    extraction = None
-    if version_row is not None:
-        extraction = ExtractionOut(
-            version=version_row.version,
-            origin=version_row.origin,
-            provider=version_row.provider,
-            model=version_row.model,
-            prompt_version=version_row.prompt_version,
-            runtime_ms=version_row.runtime_ms,
-            data=version_row.data,
-            confidence=version_row.confidence,
-            evidence=version_row.evidence,
-            line_item_confidence=version_row.line_item_confidence,
-            warnings=version_row.warnings,
-            created_at=version_row.created_at,
-        )
+    versions = db.scalars(
+        select(ExtractionVersion).where(ExtractionVersion.document_id == doc.id)
+    ).all()
+    versions_by_id = {version.id: version for version in versions}
+    current_versions = sorted(
+        (version for version in versions if version.is_current), key=lambda v: v.version
+    )
+    records = db.scalars(
+        select(InvoiceRecord)
+        .where(InvoiceRecord.document_id == doc.id)
+        .order_by(InvoiceRecord.record_index)
+    ).all()
     findings = db.scalars(
         select(ValidationFinding)
         .where(ValidationFinding.document_id == doc.id)
         .order_by(ValidationFinding.id)
     ).all()
+    findings_by_record: dict[int, list[FindingOut]] = {}
+    for finding in findings:
+        findings_by_record.setdefault(finding.record_index, []).append(
+            FindingOut.model_validate(finding)
+        )
+
+    record_outs: list[RecordOut] = []
+    for record in records:
+        version_row = versions_by_id.get(record.extraction_version_id)
+        if version_row is None and current_versions:
+            index = min(record.record_index, len(current_versions) - 1)
+            version_row = current_versions[index]
+        record_outs.append(
+            RecordOut(
+                record_index=record.record_index,
+                extraction=_extraction_out(version_row) if version_row is not None else None,
+                findings=findings_by_record.get(record.record_index, []),
+            )
+        )
+    if not record_outs and current_versions:
+        record_outs.append(
+            RecordOut(
+                record_index=0,
+                extraction=_extraction_out(current_versions[0]),
+                findings=findings_by_record.get(0, []),
+            )
+        )
+
+    primary = record_outs[0] if record_outs else None
     return DocumentDetail(
         **base.model_dump(),
-        extraction=extraction,
-        findings=[FindingOut.model_validate(finding) for finding in findings],
+        extraction=primary.extraction if primary else None,
+        findings=primary.findings if primary else [],
+        records=record_outs,
     )
 
 

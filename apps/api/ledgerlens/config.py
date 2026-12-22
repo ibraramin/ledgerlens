@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LL_", env_file=".env", extra="ignore")
 
     app_name: str = "LedgerLens"
-    version: str = "0.1.0"
+    version: str = "0.2.0"
     environment: str = "development"
     database_url: str = (
         "postgresql+psycopg://ledgerlens:ledgerlens@localhost:5433/ledgerlens"
@@ -22,6 +22,31 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:8088", "http://localhost:5173"]
     celery_eager: bool = False
     log_level: str = "INFO"
+
+    # --- ingestion / parsing limits (Plan 2) ---------------------------------
+    max_pdf_pages: int = 1000
+    max_image_pixels: int = 80_000_000
+    max_image_frames: int = 100
+    max_sheets: int = 50
+    max_rows_per_sheet: int = 10_000
+    max_cells_per_sheet: int = 200_000
+    max_xlsx_uncompressed_mb: int = 100
+    max_zip_entries: int = 5_000
+    max_zip_ratio: int = 200
+    max_records_per_document: int = 500
+
+    # --- processing budgets / OCR (Plan 2) -----------------------------------
+    document_timeout_s: float = 600.0
+    ocr_page_timeout_s: float = 60.0
+    ocr_workers: int = 4
+    ocr_worker_threads: int = 2
+    ocr_render_dpi: int = 150
+    ocr_max_render_pixels: int = 20_000_000
+    ocr_preprocess: bool = True
+    ocr_min_text_chars: int = 25
+    ocr_min_width_px: int = 1000
+    ocr_min_dpi: int = 120
+    ocr_engine: str = "rapidocr"
 
 
 @lru_cache

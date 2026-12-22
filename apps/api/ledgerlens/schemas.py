@@ -20,12 +20,17 @@ class DocumentSummary(BaseModel):
     mime_type: str
     size_bytes: int
     page_count: int | None = None
+    sheet_count: int | None = None
     status: str
     stage: str
     progress: int
     doc_type: str | None = None
     needs_review: bool = False
     review_status: str
+    has_text_layer: bool | None = None
+    ocr_used: bool = False
+    ocr_pages: int | None = None
+    quality_score: float | None = None
     duplicate_of: uuid.UUID | None = None
     error_code: str | None = None
     error_message: str | None = None
@@ -76,9 +81,16 @@ class FindingOut(BaseModel):
     status: str
 
 
+class RecordOut(BaseModel):
+    record_index: int
+    extraction: ExtractionOut | None = None
+    findings: list[FindingOut] = Field(default_factory=list)
+
+
 class DocumentDetail(DocumentSummary):
     extraction: ExtractionOut | None = None
     findings: list[FindingOut] = Field(default_factory=list)
+    records: list[RecordOut] = Field(default_factory=list)
 
 
 class DocumentList(BaseModel):

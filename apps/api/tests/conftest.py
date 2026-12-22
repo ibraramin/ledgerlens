@@ -34,6 +34,8 @@ os.environ["LL_DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["LL_STORAGE_DIR"] = _TMP_STORAGE
 os.environ["LL_CELERY_EAGER"] = "true"
 os.environ["LL_REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6380/15")
+# Keep eager pipeline tests single-process; page-parallel OCR is covered by test_ocr.py.
+os.environ.setdefault("LL_OCR_WORKERS", "1")
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
@@ -52,8 +54,20 @@ Base.metadata.create_all(engine)
 
 from ledgerlens.main import app  # noqa: E402
 
-FIXTURE_PDF = Path(__file__).parent / "fixtures" / "sample_invoice.pdf"
-FIXTURE_SLIP = Path(__file__).parent / "fixtures" / "incomplete_slip.pdf"
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
+HOSTILE_DIR = FIXTURES_DIR / "hostile"
+FIXTURE_PDF = FIXTURES_DIR / "sample_invoice.pdf"
+FIXTURE_SLIP = FIXTURES_DIR / "incomplete_slip.pdf"
+FIXTURE_MULTI_PAGE_PDF = FIXTURES_DIR / "multi_page.pdf"
+FIXTURE_SCANNED_PDF = FIXTURES_DIR / "scanned_invoice.pdf"
+FIXTURE_SCANNED_PNG = FIXTURES_DIR / "scanned_invoice.png"
+FIXTURE_SCANNED_JPG = FIXTURES_DIR / "scanned_invoice.jpg"
+FIXTURE_SCANNED_TIFF = FIXTURES_DIR / "multi_page_scanned.tiff"
+FIXTURE_EXIF_JPG = FIXTURES_DIR / "exif_rotated.jpg"
+FIXTURE_XLSX = FIXTURES_DIR / "invoice_two_sheet.xlsx"
+FIXTURE_XLS = FIXTURES_DIR / "invoice_table.xls"
+FIXTURE_FLAT_CSV = FIXTURES_DIR / "flat_invoices.csv"
+FIXTURE_KV_CSV = FIXTURES_DIR / "invoice_kv_table.csv"
 
 
 @pytest.fixture(scope="session")

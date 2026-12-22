@@ -28,12 +28,17 @@ export interface DocumentSummary {
   mime_type: string;
   size_bytes: number;
   page_count: number | null;
+  sheet_count: number | null;
   status: string;
   stage: string;
   progress: number;
   doc_type: string | null;
   needs_review: boolean;
   review_status: string;
+  has_text_layer: boolean | null;
+  ocr_used: boolean;
+  ocr_pages: number | null;
+  quality_score: number | null;
   duplicate_of: string | null;
   error_code: string | null;
   error_message: string | null;
@@ -73,9 +78,16 @@ export interface Extraction {
   created_at: string;
 }
 
+export interface RecordOut {
+  record_index: number;
+  extraction: Extraction | null;
+  findings: Finding[];
+}
+
 export interface DocumentDetail extends DocumentSummary {
   extraction: Extraction | null;
   findings: Finding[];
+  records: RecordOut[];
 }
 
 export interface UploadResponse {

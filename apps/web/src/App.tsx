@@ -59,10 +59,26 @@ function DetailPanel({ doc }: { doc: DocumentDetail }) {
       <div className="doc-meta">
         <span className="mono">{doc.filename}</span>
         <span>{(doc.size_bytes / 1024).toFixed(1)} KB</span>
-        <span>{doc.page_count ?? "?"} page(s)</span>
+        <span>
+          {doc.sheet_count !== null && doc.sheet_count !== undefined
+            ? `${doc.sheet_count} sheet(s)`
+            : `${doc.page_count ?? "?"} page(s)`}
+        </span>
+        {doc.ocr_used ? (
+          <span>OCR ({doc.ocr_pages ?? 0} page)</span>
+        ) : doc.has_text_layer ? (
+          <span>text layer</span>
+        ) : null}
+        {doc.records.length > 1 && <span>{doc.records.length} records</span>}
         <span>{doc.processing_ms ?? "—"} ms</span>
         <span>provider: {doc.extraction?.provider}</span>
       </div>
+
+      {doc.records.length > 1 && (
+        <p className="muted">
+          Multiple invoice records in this file — showing record 1 of {doc.records.length}.
+        </p>
+      )}
 
       {doc.findings.length > 0 && (
         <div className="findings">
@@ -192,15 +208,15 @@ export default function App() {
       <header className="topbar">
         <div>
           <h1>LedgerLens</h1>
-          <p className="subtitle">AI-powered document intelligence · Plan 1 walking skeleton</p>
+          <p className="subtitle">AI-powered document intelligence · PDF, scan, spreadsheet & CSV</p>
         </div>
         <div className="upload-box">
           <label className={`upload-btn${uploading ? " disabled" : ""}`}>
-            {uploading ? "Uploading…" : "Upload PDF"}
+            {uploading ? "Uploading…" : "Upload documents"}
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv"
               multiple
               onChange={(event) => void onFileChange(event)}
               disabled={uploading}
@@ -220,7 +236,9 @@ export default function App() {
         <section className="card list-card">
           <h2>Documents ({docs.length})</h2>
           {docs.length === 0 ? (
-            <p className="muted">No documents yet. Upload a PDF invoice to get started.</p>
+            <p className="muted">
+              No documents yet. Upload a PDF, scan, spreadsheet or CSV file to get started.
+            </p>
           ) : (
             <table className="docs-table">
               <thead>
