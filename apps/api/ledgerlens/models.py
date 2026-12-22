@@ -205,6 +205,7 @@ class InvoiceRecord(Base):
         Index("ix_invoice_records_supplier_norm", "supplier_name_norm"),
         Index("ix_invoice_records_number_norm", "invoice_number_norm"),
         Index("ix_invoice_records_invoice_date", "invoice_date"),
+        Index("ix_invoice_records_total", "total"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -218,6 +219,7 @@ class InvoiceRecord(Base):
     invoice_number: Mapped[str | None] = mapped_column(String(128), nullable=True)
     invoice_number_norm: Mapped[str | None] = mapped_column(String(128), nullable=True)
     invoice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     supplier_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     supplier_name_norm: Mapped[str | None] = mapped_column(String(255), nullable=True)
     customer_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -227,6 +229,32 @@ class InvoiceRecord(Base):
     total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     line_items_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     confidence_overall: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class LineItem(Base):
+    """Persisted line items per extraction version (spec §6)."""
+
+    __tablename__ = "line_items"
+    __table_args__ = (
+        Index("ix_line_items_document_id", "document_id"),
+        Index("ix_line_items_document_record", "document_id", "record_index"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    record_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    extraction_version_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("extraction_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    line_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    confidence: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class ValidationFinding(Base):
@@ -248,6 +276,7 @@ class ValidationFinding(Base):
     expected: Mapped[str | None] = mapped_column(String(255), nullable=True)
     actual: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    resolved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

@@ -14,8 +14,7 @@ import logging
 import time
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
-from decimal import Decimal, InvalidOperation
+from datetime import UTC, datetime
 from typing import Any
 
 from celery import Celery
@@ -23,6 +22,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from ..ai.llm import build_provider
 from ..ai.ocr import OcrPageCache
 from ..config import Settings, get_settings
 from ..db import get_sessionmaker
@@ -36,13 +36,24 @@ from ..models import (
     Job,
     ProcessedCache,
     ReviewStatus,
-    ValidationFinding,
 )
 from ..storage import get_blob_store
-from .dedupe import fuzzy_invoice_match, is_similar_hash
 from .errors import PipelineError
+from .findings import recompute_review_state, sync_findings
 from .ingest import extract_document, parse_document, sheet_pages
-from .validate import FindingDraft, validate_invoice
+from .persist import (
+    CURRENCY_MAX,
+    INVOICE_NUMBER_MAX,
+    NAME_MAX,
+    apply_record_fields,
+    persist_line_items,
+)
+from .validate import FindingDraft
+from .validation_service import (
+    detect_near_duplicate,
+    summaries_from_envelopes,
+    validate_record,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,14 +68,8 @@ celery_app.conf.update(
     broker_connection_retry_on_startup=True,
 )
 
-# DB column limits for persisted invoice record summaries.
-INVOICE_NUMBER_MAX = 128
-NAME_MAX = 255
-CURRENCY_MAX = 3
-
-
-class _DbOcrCache:
-    """OCR page cache backed by ``processed_cache`` (insert ... on conflict do nothing)."""
+class _DbCache:
+    """Stage-result cache backed by ``processed_cache`` (insert ... on conflict do nothing)."""
 
     def __init__(self, session: Session, document_id: uuid.UUID) -> None:
         self._session = session
@@ -89,25 +94,31 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _norm(value: str | None) -> str | None:
-    if not value:
-        return None
-    return "".join(ch for ch in value.lower() if ch.isalnum()) or None
-
-
-def _truncate(value: str | None, limit: int) -> str | None:
-    if value is None:
-        return None
-    return value[:limit]
-
-
-def _dec_or_none(value: Any) -> Decimal | None:
-    if value is None:
-        return None
-    try:
-        return Decimal(str(value)).quantize(Decimal("0.01"))
-    except (InvalidOperation, ValueError):
-        return None
+def _pages_context_from_content(content: Any) -> list[dict[str, Any]]:
+    """Page quality/text summary used by LOW_OCR_QUALITY / UNREADABLE_PAGES rules."""
+    if content.kind == "spreadsheet":
+        return [
+            {
+                "page_no": page.page_no,
+                "source": "sheet",
+                "char_count": len(page.text or ""),
+                "quality": page.quality if isinstance(page.quality, dict) else {},
+                "mean_conf": None,
+            }
+            for page in sheet_pages(content)
+        ]
+    pages: list[dict[str, Any]] = []
+    for page in content.pages:
+        pages.append(
+            {
+                "page_no": page.page_no,
+                "source": page.source,
+                "char_count": len((page.text or "").strip()),
+                "quality": page.quality if isinstance(page.quality, dict) else {},
+                "mean_conf": getattr(page, "mean_conf", None),
+            }
+        )
+    return pages
 
 
 def _set_stage(session: Session, doc: Document, stage: str, progress: int) -> None:
@@ -194,71 +205,22 @@ def _cap_envelope(envelope: dict[str, Any]) -> None:
         ("supplier_name", NAME_MAX),
         ("customer_name", NAME_MAX),
         ("currency", CURRENCY_MAX),
+        ("supplier_address", 500),
+        ("customer_address", 500),
+        ("supplier_tax_id", 64),
     ):
         value = data.get(field)
         if isinstance(value, str) and len(value) > limit:
             data[field] = value[:limit]
-
-
-def _detect_near_duplicate(
-    session: Session,
-    document_id: uuid.UUID,
-    content: Any,
-    envelopes: list[dict[str, Any]],
-) -> bool:
-    """FR-1.7 near-duplicate flag: perceptual image hash and/or fuzzy invoice key."""
-    my_hash = (
-        content.metadata.get("perceptual_hash") if isinstance(content.metadata, dict) else None
-    )
-    if isinstance(my_hash, str) and my_hash:
-        meta_rows = session.execute(
-            select(Document.doc_metadata).where(
-                Document.id != document_id, Document.doc_metadata.is_not(None)
-            )
-        ).all()
-        for (meta,) in meta_rows:
-            if isinstance(meta, dict) and is_similar_hash(my_hash, meta.get("perceptual_hash")):
-                return True
-
-    candidates: list[dict[str, Any]] = []
-    for envelope in envelopes:
-        data = envelope["data"]
-        supplier = _norm(data.get("supplier_name"))
-        if not supplier:
-            continue
-        candidates.append(
-            {
-                "supplier_name_norm": supplier[:NAME_MAX],
-                "invoice_number_norm": _truncate(
-                    _norm(data.get("invoice_number")), INVOICE_NUMBER_MAX
-                ),
-                "invoice_date": data.get("invoice_date"),
-                "total": data.get("total"),
-            }
-        )
-    if not candidates:
-        return False
-    existing_rows = session.execute(
-        select(
-            InvoiceRecord.supplier_name_norm,
-            InvoiceRecord.invoice_number_norm,
-            InvoiceRecord.invoice_date,
-            InvoiceRecord.total,
-        ).where(
-            InvoiceRecord.document_id != document_id,
-            InvoiceRecord.supplier_name_norm.is_not(None),
-        )
-    ).all()
-    for supplier_norm, number_norm, invoice_date, total in existing_rows:
-        existing = {
-            "supplier_name_norm": supplier_norm,
-            "invoice_number_norm": number_norm,
-            "invoice_date": invoice_date.isoformat() if isinstance(invoice_date, date) else None,
-            "total": total,
-        }
-        if any(fuzzy_invoice_match(candidate, existing) for candidate in candidates):
-            return True
-    return False
+    items = data.get("line_items")
+    if isinstance(items, list):
+        for item in items:
+            if (
+                isinstance(item, dict)
+                and isinstance(item.get("description"), str)
+                and len(item["description"]) > 1000
+            ):
+                item["description"] = item["description"][:1000]
 
 
 def _persist_extraction(
@@ -267,6 +229,8 @@ def _persist_extraction(
     content: Any,
     envelopes: list[dict[str, Any]],
     findings_by_record: list[list[FindingDraft]],
+    *,
+    origin: str = "ai",
 ) -> int:
     max_version = session.scalar(
         select(func.coalesce(func.max(ExtractionVersion.version), 0)).where(
@@ -289,15 +253,18 @@ def _persist_extraction(
         version = base_version + record_index + 1
         data: dict[str, Any] = extracted["data"]
         confidence: dict[str, Any] = extracted["confidence"]
+        raw_meta = extracted.get("meta")
+        meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+        provider = str(meta.get("provider") or "deterministic")
         version_row = ExtractionVersion(
             document_id=doc.id,
             version=version,
             is_current=True,
-            origin="ai",
-            provider="deterministic",
-            model=None,
-            prompt_version="deterministic-v0",
-            runtime_ms=None,
+            origin=origin,
+            provider=provider,
+            model=meta.get("model") if provider != "deterministic" else None,
+            prompt_version=meta.get("prompt_version") if provider != "deterministic" else None,
+            runtime_ms=meta.get("runtime_ms") if provider != "deterministic" else None,
             data=data,
             confidence=confidence,
             evidence=extracted["evidence"],
@@ -307,63 +274,41 @@ def _persist_extraction(
         session.add(version_row)
         session.flush()
 
-        invoice_date = None
-        if isinstance(data.get("invoice_date"), str):
-            try:
-                invoice_date = date.fromisoformat(data["invoice_date"])
-            except ValueError:
-                invoice_date = None
-
-        line_items = data.get("line_items") or []
-        overall = confidence.get("overall")
-        invoice_number = _truncate(data.get("invoice_number"), INVOICE_NUMBER_MAX)
-        supplier_name = _truncate(data.get("supplier_name"), NAME_MAX)
-        customer_name = _truncate(data.get("customer_name"), NAME_MAX)
-        currency = _truncate(data.get("currency"), CURRENCY_MAX)
-        record = InvoiceRecord(
-            document_id=doc.id,
-            record_index=record_index,
-            extraction_version_id=version_row.id,
-            invoice_number=invoice_number,
-            invoice_number_norm=_truncate(_norm(invoice_number), INVOICE_NUMBER_MAX),
-            invoice_date=invoice_date,
-            supplier_name=supplier_name,
-            supplier_name_norm=_truncate(_norm(supplier_name), NAME_MAX),
-            customer_name=customer_name,
-            currency=currency,
-            subtotal=_dec_or_none(data.get("subtotal")),
-            tax=_dec_or_none(data.get("tax")),
-            total=_dec_or_none(data.get("total")),
-            line_items_count=len(line_items),
-            confidence_overall=float(overall) if overall is not None else None,
-        )
-        session.add(record)
-
-        for draft in findings:
-            session.add(
-                ValidationFinding(
-                    document_id=doc.id,
-                    record_index=record_index,
-                    rule_code=draft.rule_code,
-                    severity=draft.severity,
-                    field=draft.field,
-                    message=draft.message,
-                    expected=draft.expected,
-                    actual=draft.actual,
-                    status="open",
-                    detail=draft.detail or None,
-                    extraction_version=version,
-                )
+        record = session.scalars(
+            select(InvoiceRecord).where(
+                InvoiceRecord.document_id == doc.id,
+                InvoiceRecord.record_index == record_index,
             )
-            total_findings += 1
+        ).first()
+        if record is None:
+            record = InvoiceRecord(document_id=doc.id, record_index=record_index)
+            session.add(record)
+        apply_record_fields(record, data, confidence, version_id=version_row.id)
+        session.flush()
+        persist_line_items(
+            session,
+            doc.id,
+            record_index,
+            version_row.id,
+            data,
+            extracted.get("line_item_confidence"),
+        )
+        total_findings += len(findings)
+        sync_findings(
+            session, doc.id, record_index, findings, extraction_version=version
+        )
 
+    providers = {
+        str((env.get("meta") or {}).get("provider") or "deterministic") for env in envelopes
+    }
     record_event(
         session,
         doc.id,
         "extraction.created",
         {
             "version": first_version,
-            "provider": "deterministic",
+            "origin": origin,
+            "provider": providers.pop() if len(providers) == 1 else "hybrid",
             "findings": total_findings,
             "records": len(envelopes),
         },
@@ -427,6 +372,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                 status=DocumentStatus.PROCESSING,
                 stage="extracting_text",
                 progress=5,
+                review_status=ReviewStatus.PENDING,
                 updated_at=_now(),
             )
             .returning(Document.id)
@@ -446,6 +392,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
             job = Job(document_id=doc_uuid, type="process", status="queued")
             session.add(job)
             session.flush()
+        origin = "reprocess" if job.type == "reprocess" else "ai"
         job.status = "running"
         job.started_at = _now()
         job_id = job.id
@@ -460,7 +407,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
         try:
             deadline = started + float(settings.document_timeout_s)
             blob_path = get_blob_store().resolve(doc.storage_path)
-            cache: OcrPageCache = _DbOcrCache(session, doc_uuid)
+            cache: OcrPageCache = _DbCache(session, doc_uuid)
             last_progress = {"value": 5}
 
             def on_progress(done: int, total: int, phase: str) -> None:
@@ -501,23 +448,57 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
             doc.doc_metadata = content.metadata or None
             _set_stage(session, doc, "extracting_fields", 50)
 
-            envelopes = extract_document(content, settings)
+            provider = build_provider(settings)
+            try:
+                envelopes = extract_document(
+                    content,
+                    settings,
+                    doc_sha=doc.sha256,
+                    cache=cache,
+                    provider=provider,
+                    deadline=deadline,
+                )
+            finally:
+                close = getattr(provider, "close", None)
+                if callable(close):
+                    close()
             for envelope in envelopes:
                 _cap_envelope(envelope)
 
             _set_stage(session, doc, "validating", 80)
-            findings_by_record = [
-                validate_invoice(envelope["data"], envelope["confidence"])
-                for envelope in envelopes
-            ]
-            doc.is_near_duplicate = _detect_near_duplicate(
-                session, doc_uuid, content, envelopes
+            pages_ctx = _pages_context_from_content(content)
+            perceptual_hash = (
+                content.metadata.get("perceptual_hash")
+                if isinstance(content.metadata, dict)
+                else None
             )
-            version = _persist_extraction(session, doc, content, envelopes, findings_by_record)
-            needs_review = any(
-                finding.blocks_auto_approval
-                for record_findings in findings_by_record
-                for finding in record_findings
+            near_dup = detect_near_duplicate(
+                session,
+                document_id=doc_uuid,
+                perceptual_hash=perceptual_hash,
+                record_summaries=summaries_from_envelopes(envelopes),
+            )
+            doc.is_near_duplicate = near_dup is not None
+            findings_by_record = [
+                validate_record(
+                    session,
+                    doc,
+                    envelope["data"],
+                    envelope["confidence"],
+                    record_index=index,
+                    pages=pages_ctx,
+                    near_duplicate=near_dup,
+                    settings=settings,
+                )
+                for index, envelope in enumerate(envelopes)
+            ]
+            version = _persist_extraction(
+                session,
+                doc,
+                content,
+                envelopes,
+                findings_by_record,
+                origin=origin,
             )
             total_findings = sum(len(items) for items in findings_by_record)
             finished = _now()
@@ -525,21 +506,25 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
             doc.stage = "done"
             doc.progress = 100
             doc.doc_type = str(envelopes[0]["data"].get("document_type") or "unknown")
-            doc.needs_review = needs_review
-            doc.review_status = (
-                ReviewStatus.PENDING if needs_review else ReviewStatus.AUTO_APPROVED
-            )
             doc.processing_ms = int((time.perf_counter() - started) * 1000)
             doc.completed_at = finished
             doc.updated_at = finished
             job.status = "succeeded"
             job.finished_at = finished
+            state = recompute_review_state(session, doc)
+            needs_review = bool(state["needs_review"])
+            providers = {
+                str((env.get("meta") or {}).get("provider") or "deterministic")
+                for env in envelopes
+            }
             record_event(
                 session,
                 doc.id,
                 "document.completed",
                 {
                     "version": version,
+                    "origin": origin,
+                    "provider": providers.pop() if len(providers) == 1 else "hybrid",
                     "findings": total_findings,
                     "needs_review": needs_review,
                     "records": len(envelopes),

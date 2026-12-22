@@ -7,6 +7,7 @@ registry turns the same signals into ``POSSIBLE_DUPLICATE`` / ``DUPLICATE_INVOIC
 from __future__ import annotations
 
 import io
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -65,6 +66,59 @@ def _decimal(value: Any) -> Decimal | None:
         return None
 
 
+_LEGAL_SUFFIX_RE = re.compile(
+    r"(?:limited|ltd|incorporated|inc|llc|llp|corporation|corp|company|gmbh|pvt|private|"
+    r"plc|pte|bhd|sdn|srl|kk|kg)$"
+)
+
+
+def normalize_key(value: str | None) -> str | None:
+    """Lowercase alphanumeric key used for invoice-number/supplier matching."""
+    if not value:
+        return None
+    return "".join(ch for ch in value.lower() if ch.isalnum()) or None
+
+
+def supplier_canonical(value: str | None) -> str:
+    """Normalize a supplier name, stripping trailing legal suffixes (Ltd/Limited/Inc/...)."""
+    key = normalize_key(value) or ""
+    for _ in range(2):
+        stripped = _LEGAL_SUFFIX_RE.sub("", key)
+        if stripped == key or len(stripped) < 3:
+            break
+        key = stripped
+    return key
+
+
+def trigram_similarity(a: str | None, b: str | None) -> float:
+    """Sørensen-Dice similarity over character trigrams (0..1)."""
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    padded_a = f" {a} "
+    padded_b = f" {b} "
+    grams_a = {padded_a[i : i + 3] for i in range(len(padded_a) - 2)}
+    grams_b = {padded_b[i : i + 3] for i in range(len(padded_b) - 2)}
+    if not grams_a or not grams_b:
+        return 0.0
+    common = len(grams_a & grams_b)
+    return (2.0 * common) / (len(grams_a) + len(grams_b))
+
+
+def supplier_names_match(
+    a: str | None, b: str | None, *, threshold: float = 0.85
+) -> bool:
+    """Exact canonical match or trigram similarity >= threshold."""
+    canon_a = supplier_canonical(a)
+    canon_b = supplier_canonical(b)
+    if not canon_a or not canon_b:
+        return False
+    if canon_a == canon_b:
+        return True
+    return trigram_similarity(canon_a, canon_b) >= threshold
+
+
 def fuzzy_invoice_match(record: dict[str, Any], existing: dict[str, Any]) -> bool:
     """Return True when ``existing`` is a near duplicate of ``record``.
 
@@ -73,7 +127,7 @@ def fuzzy_invoice_match(record: dict[str, Any], existing: dict[str, Any]) -> boo
     - same invoice date and total within tolerance (possible duplicate; 0.02 abs / 0.1% rel).
     """
     supplier = record.get("supplier_name_norm")
-    if not supplier or supplier != existing.get("supplier_name_norm"):
+    if not supplier or not supplier_names_match(supplier, existing.get("supplier_name_norm")):
         return False
     number = record.get("invoice_number_norm")
     other_number = existing.get("invoice_number_norm")
@@ -102,5 +156,9 @@ __all__ = [
     "fuzzy_invoice_match",
     "hamming_distance",
     "is_similar_hash",
+    "normalize_key",
     "perceptual_hash",
+    "supplier_canonical",
+    "supplier_names_match",
+    "trigram_similarity",
 ]

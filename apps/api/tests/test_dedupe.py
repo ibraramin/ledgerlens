@@ -6,7 +6,11 @@ from ledgerlens.pipeline.dedupe import (
     fuzzy_invoice_match,
     hamming_distance,
     is_similar_hash,
+    normalize_key,
     perceptual_hash,
+    supplier_canonical,
+    supplier_names_match,
+    trigram_similarity,
 )
 
 
@@ -62,3 +66,66 @@ def test_fuzzy_invoice_key_rules() -> None:
     assert fuzzy_invoice_match(base, different_supplier) is False
     missing_supplier = dict(base, supplier_name_norm=None)
     assert fuzzy_invoice_match(missing_supplier, same_fuzzy) is False
+
+
+def test_normalize_key_and_supplier_canonical() -> None:
+    assert normalize_key("ACME Supplies Ltd.") == "acmesuppliesltd"
+    assert normalize_key(None) is None
+    assert normalize_key("!!!") is None
+    assert supplier_canonical("ACME SUPPLIES LTD") == "acmesupplies"
+    assert supplier_canonical("Acme Supplies Limited") == "acmesupplies"
+    assert supplier_canonical("Acme Supplies, Inc.") == "acmesupplies"
+    assert supplier_canonical("Globex Corporation") == "globex"
+    # Does not mangle words that merely end in letters resembling a suffix.
+    assert supplier_canonical("Tobacco") == "tobacco"
+
+
+def test_trigram_similarity_and_supplier_matching() -> None:
+    assert trigram_similarity("acme", "acme") == 1.0
+    assert trigram_similarity("", "acme") == 0.0
+    assert trigram_similarity(None, "acme") == 0.0
+    assert trigram_similarity("acme supplies", "globex holdings") < 0.3
+    assert supplier_names_match("acmesuppliesltd", "acmesupplieslimited") is True
+    assert supplier_names_match("acmesupplies", "acme suplies") is True  # typo tolerated
+    assert supplier_names_match("acme", "globex") is False
+    assert supplier_names_match(None, "acme") is False
+    assert supplier_names_match("acme", "") is False
+
+
+def test_fuzzy_invoice_match_uses_canonical_supplier() -> None:
+    record = {
+        "supplier_name_norm": "acmesuppliesltd",
+        "invoice_number_norm": "inv1001",
+        "invoice_date": "2026-01-15",
+        "total": 1320.0,
+    }
+    # Same invoice number, suffix variant supplier name -> match.
+    assert fuzzy_invoice_match(
+        record,
+        {
+            "supplier_name_norm": "acmesupplieslimited",
+            "invoice_number_norm": "inv1001",
+            "invoice_date": None,
+            "total": None,
+        },
+    )
+    # Same date+total within tolerance, same supplier -> match.
+    assert fuzzy_invoice_match(
+        record,
+        {
+            "supplier_name_norm": "acmesuppliesltd",
+            "invoice_number_norm": "inv9999",
+            "invoice_date": "2026-01-15",
+            "total": 1320.01,
+        },
+    )
+    # Outside tolerance -> no match.
+    assert not fuzzy_invoice_match(
+        record,
+        {
+            "supplier_name_norm": "acmesuppliesltd",
+            "invoice_number_norm": "inv9999",
+            "invoice_date": "2026-01-15",
+            "total": 1322.0,
+        },
+    )

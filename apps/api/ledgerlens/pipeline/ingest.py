@@ -18,8 +18,9 @@ from ..formats import format_for_extension
 from .classify import classify_document
 from .content import Block, DocumentContent, PageContent
 from .dedupe import perceptual_hash
-from .deterministic import extract_invoice_v0
+from .deterministic import extract_invoice_deterministic
 from .errors import PipelineError
+from .fuse import ResultCache, fuse_extraction
 from .images import load_image_pages
 from .pdf import extract_pdf_pages, render_pdf_pages
 from .tabular import extract_tabular, parse_tabular
@@ -270,8 +271,22 @@ def sheet_pages(content: DocumentContent) -> list[PageContent]:
     return pages
 
 
-def extract_document(content: DocumentContent, settings: Settings) -> list[dict[str, Any]]:
-    """Turn parsed content into one canonical envelope per invoice record."""
+def extract_document(
+    content: DocumentContent,
+    settings: Settings,
+    *,
+    doc_sha: str = "",
+    cache: ResultCache | None = None,
+    provider: Any = None,
+    deadline: float | None = None,
+) -> list[dict[str, Any]]:
+    """Turn parsed content into one canonical envelope per invoice record.
+
+    Spreadsheets are fully deterministic (Tier A). PDFs/images run the deterministic
+    extractor, then the auto-policy fusion merges the local LLM tier when triggered
+    (``pipeline.fuse``). The LLM never fails the document: unavailable/timeout falls back
+    to the deterministic envelope with a warning.
+    """
     if content.kind == "spreadsheet":
         envelopes = extract_tabular(content, settings)
         doc_type = classify_document(content, envelopes[0]["data"])
@@ -280,9 +295,32 @@ def extract_document(content: DocumentContent, settings: Settings) -> list[dict[
             if content.warnings:
                 merged = list(dict.fromkeys([*envelope.get("warnings", []), *content.warnings]))
                 envelope["warnings"] = merged
+            envelope["meta"] = {
+                "llm_called": False,
+                "llm_ok": False,
+                "llm_error": None,
+                "llm_reason": "spreadsheet_deterministic",
+                "llm_chunks": 0,
+                "llm_cache_hits": 0,
+                "provider": "deterministic",
+                "model": None,
+                "prompt_version": None,
+                "runtime_ms": 0,
+                "llm_accepted_fields": 0,
+                "differences": {},
+            }
         return envelopes
 
-    envelope = extract_invoice_v0(content)
-    doc_type = classify_document(content, envelope["data"])
-    envelope["data"]["document_type"] = doc_type
-    return [envelope]
+    deterministic = extract_invoice_deterministic(content, settings)
+    doc_type = classify_document(content, deterministic["data"])
+    deterministic["data"]["document_type"] = doc_type
+    fused = fuse_extraction(
+        content,
+        deterministic,
+        settings,
+        doc_sha=doc_sha,
+        cache=cache,
+        provider=provider,
+        deadline=deadline,
+    )
+    return [fused]
