@@ -56,7 +56,9 @@ findings). **P4 search/reconcile/exports/stats/SSE next.**
 ## Blockers / holds
 - None blocking P4. Holds: no GitHub push until P8; never commit datasets/secrets/models; one plan
   per session.
-- P3 residuals tracked: "Net Total" maps to subtotal (generic total skips it); CROSS_DOC_MISMATCH
+- P3 residuals tracked: "Net Total" maps to subtotal (generic total skips it); deterministic
+  `_to_float/_to_quantity` unbounded quantize on pathological digit strings → route via bounded
+  normalize helpers in P6; CROSS_DOC_MISMATCH
   dormant until P4; LLM calls still in doc worker (concurrency 2, single-slot server); reprocess
   202 if broker enqueue fails (P6); fastembed integrity via HF hub checksums only.
 - P2 residuals tracked: phase-3 upload DB-failure orphan blob (P6 GC); stale PROCESSING claim

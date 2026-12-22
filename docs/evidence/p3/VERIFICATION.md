@@ -118,8 +118,13 @@ processing = server-side `documents.processing_ms`, LLM runtime = `extraction_ve
 - **Round 2:** R2 **APPROVED**, Q1 **APPROVED**, R1 CHANGES_REQUESTED (regression: digit-form
   cents `"and 50 cents"`) → fixed in `53aeed1`; R1 re-confirmed **APPROVED**. Zero unresolved
   blocking findings.
+- **Final confirmation (tip `53972ce`, docs-only after code tip `53aeed1`):** fresh R3 reviewer
+  **APPROVED**, fresh Q3 requirements-reviewer **APPROVED** (zero blocking; one 6 ms latency-range
+  doc fix in `538bb9e`). Code at `53aeed1` is exactly what the final gate log ran.
 - Residual non-blocking notes (tracked): "Net Total" ambiguity (maps to subtotal, generic total skips
   it); `CROSS_DOC_MISMATCH` context populated in P4; LLM queue is worker-concurrency 2 with a
   single-slot server (dedicated `worker-llm` queue in P4/P6); reprocess returns 202 even if broker
   enqueue fails (job stays queued; P6 recovery); fastembed model integrity relies on HF hub
-  checksums; full final confirmation lanes dispatched after the docs commit.
+  checksums; deterministic `_to_float/_to_quantity` (pipeline/deterministic.py) still quantize
+  regex-captured long digit strings unbounded — caught at the task boundary (structured
+  INTERNAL_ERROR, no crash); route through bounded normalize helpers in P6 hardening.

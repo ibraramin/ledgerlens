@@ -99,11 +99,15 @@ finding-resolve APIs, `line_items` migration — gate it, review via parallel pa
   → fixed in `55990cd`.
 - **Round 2:** R2 **APPROVED**, Q1 **APPROVED**, R1 CHANGES_REQUESTED (regression: `"and 50 cents"`
   parsed as 50.00) → fixed in `53aeed1`, R1 re-confirmed **APPROVED**. Zero unresolved blocking
-  findings; Q2 APPROVED. Fresh confirmation lanes (R3 + Q3) verify the final docs/state commit.
+  findings; Q2 APPROVED. Fresh confirmation lanes at the final close commit (tip `53972ce`,
+  docs-only after code tip `53aeed1`): R3 reviewer **APPROVED**, Q3 requirements-reviewer
+  **APPROVED** — zero blocking findings.
 - Residual non-blocking notes (tracked): "Net Total" maps to subtotal + generic total skips it;
   CROSS_DOC_MISMATCH dormant until P4; LLM requests run in doc worker (concurrency 2) against
   single-slot server — dedicated llm queue in P4/P6; reprocess 202 even if broker enqueue fails
-  (P6 recovery); fastembed integrity via HF hub checksums only.
+  (P6 recovery); fastembed integrity via HF hub checksums only; deterministic `_to_float`/
+  `_to_quantity` still quantize unbounded digit strings (boundary catches → INTERNAL_ERROR; route
+  through bounded normalize helpers in P6).
 
 ## Open risks / follow-ups
 - Qwen3-4B Q4 accuracy on real degraded scans measured in P7 (P3 smoke is a clean synthetic scan).
