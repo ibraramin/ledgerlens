@@ -212,6 +212,33 @@ def test_merged_cell_caps_and_range_limit(tmp_path: Path) -> None:
     assert cols.value.code == "SHEET_LIMIT"
 
 
+def test_merged_cell_cumulative_work_budget_and_deadline() -> None:
+    import time
+
+    from ledgerlens.pipeline.tabular import _apply_merged
+
+    base = get_settings()
+    # Three overlapping ranges each fit under max_cells_per_sheet (200k) and add no new
+    # cells, but their combined area exceeds the cumulative work budget (2x max cells).
+    with pytest.raises(PipelineError) as budget:
+        _apply_merged(
+            [["x"]],
+            [(1, 1, 256, 700), (1, 1, 256, 700), (1, 1, 256, 700)],
+            base,
+        )
+    assert budget.value.code == "SHEET_LIMIT"
+    assert "work budget" in budget.value.message
+
+    with pytest.raises(PipelineError) as expired:
+        _apply_merged(
+            [["x"]],
+            [(1, 1, 2, 1)],
+            base,
+            deadline=time.perf_counter() - 1.0,
+        )
+    assert expired.value.code == "TIMEOUT"
+
+
 def test_parse_tabular_deadline_raises_timeout() -> None:
     import time
 

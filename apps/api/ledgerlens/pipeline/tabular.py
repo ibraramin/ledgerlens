@@ -357,7 +357,10 @@ def _is_empty_row(row: list[Any]) -> bool:
 
 
 def _xlsx_merged_ranges(
-    path: Path, settings: Settings, max_bytes: int = 5 * 1024 * 1024
+    path: Path,
+    settings: Settings,
+    max_bytes: int = 5 * 1024 * 1024,
+    deadline: float | None = None,
 ) -> dict[str, list[tuple[int, int, int, int]]]:
     """Read merged-cell ranges from worksheet XML with streaming parse + caps."""
     result: dict[str, list[tuple[int, int, int, int]]] = {}
@@ -404,7 +407,10 @@ def _xlsx_merged_ranges(
                 except KeyError:
                     continue
                 with handle:
-                    for _event, el in ElementTree.iterparse(handle, events=("end",)):
+                    parser = ElementTree.iterparse(handle, events=("end",))
+                    for element_count, (_event, el) in enumerate(parser, start=1):
+                        if element_count % 5000 == 0:
+                            _check_deadline(deadline)
                         if el.tag.endswith("}mergeCell"):
                             ref = el.attrib.get("ref")
                             if ref:
@@ -443,9 +449,16 @@ def _apply_merged(
     ranges: list[tuple[int, int, int, int]],
     settings: Settings,
     existing_cells: int = 0,
+    deadline: float | None = None,
 ) -> None:
     added = 0
+    # Cumulative work budget across overlapping ranges bounds CPU even when every individual
+    # range fits under max_cells_per_sheet and adds no new cells.
+    visited = 0
+    work_budget = max(1, settings.max_cells_per_sheet * 2)
+    _check_deadline(deadline)
     for min_col, min_row, max_col, max_row in ranges:
+        _check_deadline(deadline)
         if max_col > settings.max_columns_per_sheet:
             raise PipelineError(
                 "SHEET_LIMIT",
@@ -456,6 +469,11 @@ def _apply_merged(
             raise PipelineError(
                 "SHEET_LIMIT", "Merged cell range exceeds the configured cell limit"
             )
+        visited += area
+        if visited > work_budget:
+            raise PipelineError(
+                "SHEET_LIMIT", "Merged cell ranges exceed the configured work budget"
+            )
         r0, c0 = min_row - 1, min_col - 1
         if r0 < 0 or r0 >= len(rows) or c0 < 0 or c0 >= len(rows[r0]):
             continue
@@ -463,6 +481,7 @@ def _apply_merged(
         if value is None:
             continue
         for r in range(r0, min(max_row, len(rows))):
+            _check_deadline(deadline)
             row = rows[r]
             for c in range(c0, max_col):
                 while len(row) <= c:
@@ -542,7 +561,7 @@ def _load_xlsx(
 ) -> list[Sheet]:
     _zip_guard(path, settings)
     _check_deadline(deadline)
-    merged = _xlsx_merged_ranges(path, settings)
+    merged = _xlsx_merged_ranges(path, settings, deadline=deadline)
     try:
         wb_values = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:  # noqa: BLE001 - corrupt workbook boundary
@@ -612,7 +631,13 @@ def _load_xlsx(
                     rows.pop()
                 sheet_ranges = merged.get(name, [])
                 if sheet_ranges:
-                    _apply_merged(rows, sheet_ranges, settings, existing_cells=cell_count)
+                    _apply_merged(
+                        rows,
+                        sheet_ranges,
+                        settings,
+                        existing_cells=cell_count,
+                        deadline=deadline,
+                    )
                 if formula_count > 20:
                     warnings.append(
                         f"formula_without_cached_value:+{formula_count - 20} more"

@@ -524,6 +524,9 @@ def _recognize_with_timeout(
     thread.start()
     thread.join(timeout=max(0.1, timeout))
     if thread.is_alive():
+        # The hung call may still hold the shared engine singleton; drop it so later tasks
+        # build a fresh engine instead of reusing one that is busy/possibly wedged.
+        reset_ocr_engine()
         raise PipelineError(
             "TIMEOUT", f"OCR exceeded the {settings.ocr_page_timeout_s:.0f}s per-page timeout"
         )
