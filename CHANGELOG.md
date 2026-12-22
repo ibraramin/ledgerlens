@@ -56,7 +56,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   InvoiceOCR-Synth (100), ConfBench (25 originals + 2 degradation variants = 75 PDFs; CC-BY-NC
   eval-only) downloaded via HF datasets-server rows API / resolve URLs into gitignored `eval/data/`
   with checksums, licenses and GT field-coverage inspection (`--subset all --inspect`, idempotent).
-- **Tests**: 92 backend tests now pass (64 new): OCR preprocessing/real degraded OCR/parallel
+- **Tests**: 93 backend tests now pass (65 new): OCR preprocessing/real degraded OCR/parallel
   pool/cache/timeout watchdog; PDF multi-page/selective OCR/page cap/encrypted/truncated/render/
   table hooks/progress; images incl. EXIF/TIFF per-frame & aggregate caps; tabular layouts/
   evidence/formula warning/BOM/EU decimals/caps/merged-cell caps/hostile/deadline; classification;
@@ -69,7 +69,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   parse-loop deadlines, evidence `source` (`ocr` vs `text_layer`), earliest-anchor sheet layout
   detection, EU decimal parsing, per-frame image caps, streamed/capped merged-cell handling,
   generic API error messages, two-phase upload validation (no orphan blobs), versioned/DPI-aware
-  OCR cache key, short-text-layer preservation when OCR returns empty.
+  OCR cache key, short-text-layer preservation when OCR returns empty; round-2 fix bounds
+  cumulative merged-cell work + deadline and resets the OCR engine after a watchdog timeout.
 
 ### Added (2026-12-22 — P1 walking skeleton)
 - **Backend** (`apps/api`, Python 3.12 / uv): FastAPI app, settings (`LL_` env prefix), SQLAlchemy 2

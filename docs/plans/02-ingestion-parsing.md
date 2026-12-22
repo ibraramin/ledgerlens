@@ -35,8 +35,8 @@ with expected fields), `scripts/smoke_formats.sh` (compose: upload one of each f
 status/failure codes), `eval/datasets/build.py --subset all --inspect` exits 0 and writes manifest.
 Expected exit code 0. Record OCR pages/s + 1000-page digital parse time in `state` evidence.
 
-**Observed (2026-12-22, commits `d8ffd6b` + `dc234af`):** GATE PASSED 3/3 — log
-`/var/tmp/opencode/gates/gate-20261222-202131.log` (ruff/mypy clean; **92 passed**;
+**Observed (2026-12-22, `d8ffd6b` + `dc234af` + round-2 fix):** GATE PASSED 3/3 — log
+`/var/tmp/opencode/gates/gate-20261222-202718.log` (ruff/mypy clean; **93 passed**;
 `SMOKE-FORMATS OK` on a clean volume; dataset build exit 0, 4 subsets / 375 files / 135.3 MB).
 Benchmarks: OCR 8-page batch cold pool 1.516 pages/s, warm pool 1.987 pages/s (earlier run 1.555 /
 2.002; 4 workers × 2 threads, 16-core CPU); 1,000-page digital PDF (1.12 MB) parse **1.198 s**
@@ -74,6 +74,8 @@ Benchmarks: OCR 8-page batch cold pool 1.516 pages/s, warm pool 1.987 pages/s (e
   caps; streamed merged-cell XML with range/column/cell caps; generic API-visible error messages;
   two-phase upload validation (no orphan blobs) + long-filename suffix preservation; OCR cache key
   includes engine/pipeline version + DPI bucket; OCR-empty fallback keeps short text layers.
+  Round 2 (`R2` NEW-1, `R1` notes): cumulative merged-cell work budget + per-row deadline in
+  `_apply_merged`/`_xlsx_merged_ranges`; OCR engine singleton reset after a watchdog timeout.
   Stale `processing` claim recovery remains explicitly P6 scope (plan 06).
 
 ## Acceptance

@@ -1,19 +1,19 @@
 # P2 verification evidence (ingestion & parsing)
 
-- **Commits:** `d8ffd6b` (P2 implementation), `dc234af` (review fixes), docs/evidence commit follows
-  (`git log --oneline -5`)
+- **Commits:** see `git log --oneline -8` — `d8ffd6b` (P2 implementation), `dc234af` + round-2
+  fix (review fixes), docs/evidence commits
 - **Date:** 2026-12-22 · **Hardware:** 16 vCPU, 14 GB RAM, RTX 3050 Laptop (4 GB) · Python 3.12.14
 - **Plan:** `docs/plans/02-ingestion-parsing.md` · **Spec:** FR-1.1 … FR-1.8, §11, §14
 
 ## DoD gate (three commands, all exit 0)
 
 Command: `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/smoke_formats.sh" "cd apps/api && uv run python ../../eval/datasets/build.py --subset all --inspect"`
-Log: `/var/tmp/opencode/gates/gate-20261222-202131.log` → **GATE PASSED (3/3)**
-(earlier run before review fixes: `/var/tmp/opencode/gates/gate-20261222-200636.log`)
+Log: `/var/tmp/opencode/gates/gate-20261222-202718.log` → **GATE PASSED (3/3)**
+(earlier runs: `gate-20261222-202131.log` after the first fixes, `gate-20261222-200636.log` before review)
 
 | Step | Command | Observed |
 |---|---|---|
-| 1 | `bash scripts/api_checks.sh` (starts db+redis, checks, stops) | ruff: All checks passed; mypy: Success, no issues in 29 files; pytest: **92 passed** in 14.8 s |
+| 1 | `bash scripts/api_checks.sh` (starts db+redis, checks, stops) | ruff: All checks passed; mypy: Success, no issues in 29 files; pytest: **93 passed** in 18.8 s |
 | 2 | `bash scripts/smoke_formats.sh` (clean volume `down -v` → `up --build --wait` → checks → `down`) | hostile corpus 11/11 structured failures; API boundary 415/415/422 checks; 11 valid format uploads asserted; duplicate returns existing doc; health/ready green → `SMOKE-FORMATS OK` |
 | 3 | `cd apps/api && uv run python ../../eval/datasets/build.py --subset all --inspect` | exit 0; files ready 100/100/100/75 (reused by sha256); manifest `eval/manifest.json` (4 subsets, 375 files, 135.3 MB); coverage tables printed |
 
@@ -79,8 +79,9 @@ Run on the rebuilt compose stack (`docker compose up -d --build --wait`, clean v
 - **Per-frame / aggregate image caps:** every TIFF/GIF frame is pixel-checked before decode and a
   cumulative pixel budget applies (`test_later_frame_pixel_cap_is_enforced`).
 - **Merged cells:** worksheet XML is parsed with `iterparse` (no full-file materialisation), merged
-  range count/area/column/cell caps raise `SHEET_LIMIT` before expansion
-  (`test_merged_cell_caps_and_range_limit`).
+  range count/area/column/cell caps raise `SHEET_LIMIT` before expansion; a cumulative work budget
+  across overlapping ranges and per-row deadline checks bound CPU
+  (`test_merged_cell_caps_and_range_limit`, `test_merged_cell_cumulative_work_budget_and_deadline`).
 - **EU decimal parsing:** `1.234,56`, `12,50`, `1,234.56`, `1,234` handled deterministically
   (`test_value_parsers`).
 - **OCR cache key:** includes OCR pipeline version, RapidOCR package version, preprocessing params
@@ -99,11 +100,14 @@ Run on the rebuilt compose stack (`docker compose up -d --build --wait`, clean v
   per phase bucket (≤43 updates per doc to avoid write amplification on 1,000-page files); asserted
   for multi-page PDF and 2-frame TIFF.
 - **OCR empty result:** keeps a usable short text layer instead of discarding it
-  (`test_pdf_ocr_empty_result_keeps_short_text_layer`).
+  (`test_pdf_ocr_empty_result_keeps_short_text_layer`); after a watchdog timeout the shared OCR
+  engine singleton is reset so the hung call cannot wedge later documents.
+- **Round-2 fix:** merged-cell cumulative work budget + deadline (R2 NEW-1); OCR engine reset after
+  watchdog timeout (R1 note).
 - **Deferred to Plan 6 (tracked, not P2 scope):** stale `processing` claim recovery after a worker
   crash (`docs/plans/06-security-reliability-perf.md` line 22–23, P1 handoff note).
 
-## Test coverage summary (92 tests)
+## Test coverage summary (93 tests)
 
 - `tests/test_format_matrix.py`: scanned PDF/PNG/JPG/EXIF JPG end-to-end (OCR fields, evidence
   `source="ocr"`, document_pages, processed_cache); 2-frame TIFF with per-page progress events;
