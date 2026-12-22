@@ -5,6 +5,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-22 — P3 extraction tiers, validation engine, corrections)
+- **Local AI models** `scripts/setup_models.sh` (idempotent, models stay in `~/models/ledgerlens`):
+  llama.cpp `b13604` CUDA 13.5 prebuilt `llama-server` + cudart (sha256 pinned), Qwen3-4B-Instruct-2507
+  Q4_K_M GGUF (sha256 pinned, 2.5 GB), fastembed `google/embeddinggemma-300m` + `BAAI/bge-reranker-base`;
+  `scripts/download_models.py`, `scripts/start_llm.sh` (start/stop, loopback bind, `-ngl 99 -c 4096
+  -fa on --jinja -np 1`).
+- **LLM layer** `ai/llm.py` (OpenAI-compatible provider, `response_format` json_schema strict, T=0,
+  deadline-bounded timeouts/retries, health probe, in-process serialization, never raises),
+  `ai/schema.py` (grammar schema + defensive canonicalization: type/format re-validation, caps,
+  huge-number bounds), `ai/prompting.py` (untrusted-data fence + sanitization, line refs → block bbox
+  mapping, token-budget chunking, evidence resolution), prompts `ai/prompts/extract_invoice.v1_*.md`.
+- **Deterministic v1** (`pipeline/deterministic.py`): label variants, due date, tax id, section/explicit
+  addresses, `@` line-item rows + optional tax %, receipt amount-only rows in source order,
+  totals-in-words cross-check (incl. tens-cents phrases), `Sub Total` safety, evidence only on real blocks.
+- **Fusion** `pipeline/fuse.py`: auto policy (OCR share, core coverage, line items, inconsistency,
+  ambiguous doc type, `LL_EXTRACTION_MODE`), truth-table merge, strict evidence-support gate,
+  source-preferring conflicts, LLM cache in `processed_cache` keyed `(sha256, prompt_version, model,
+  chunk, prompt digest)`, deterministic fallback with `llm_fallback:*` warning.
+- **Validation registry** `pipeline/validate.py`: all 18 §8 rules with spec severity/`blocks_auto_approval`,
+  configurable thresholds, trigram + canonical-supplier duplicate helpers, `needs_review` derived
+  strictly from open blocking findings.
+- **Findings** `pipeline/findings.py` + `pipeline/validation_service.py`: identity-key diff semantics
+  (keep open, keep manual-resolved/ignored, reopen auto-resolved, auto-resolve no-longer-firing, new
+  key → new row), cross-document duplicate candidates, near-duplicate detail.
+- **Schema** migration `7c1e2d3f4a5b`: `line_items`, `validation_findings.resolved_by`,
+  `invoice_records.due_date`, `extraction_versions.raw_response_digest`, `ix_invoice_records_total`.
+- **API**: `PATCH /api/v1/documents/{id}/extraction` (manual version + audit + revalidation),
+  `POST …/revalidate`, `POST …/reprocess` (new `reprocess` job), `POST …/approve` (409 while
+  blocking findings open), `GET …/history`, `POST …/findings/{fid}/resolve` (resolve/ignore + note);
+  extraction payloads expose `raw_response_digest`.
+- **Tests**: 208 total (+115): LLM provider/canonicalization (29), prompting (11), fusion (20),
+  deterministic v1 (19), full rule registry (26), dedupe helpers (5), corrections API (17).
+- **Smoke/scripts**: `scripts/smoke_extract.sh` (clean compose + host llama-server: digital→deterministic;
+  correction round-trip; scanned→hybrid with `via=llm` bbox evidence + duplicate rule; live
+  prompt-injection doc; latency log), `scripts/alembic_check.sh`; compose passes LLM env to the worker.
+
 ### Added (2026-12-22 — P2 ingestion & parsing)
 - **Dependencies** (`apps/api`): `rapidocr` 3.10.1 (bundled PP-OCRv6 small ONNX models, offline),
   `onnxruntime`, `opencv-python-headless`, `pillow`, `openpyxl`, `xlrd`, `charset-normalizer`,

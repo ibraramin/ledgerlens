@@ -232,6 +232,32 @@ guess). Money values are JSON numbers rounded to 2 dp, compared with tolerances 
 validation on the new version; previously resolved findings are kept in history and only re-opened
 if the rule fires again with the same key.
 
+> **Plan 3 refinement (as built):** all 18 rules live in `pipeline/validate.py` (`RULE_SPECS`:
+> severity + `blocks_auto_approval` as tabled above; thresholds configurable via `LL_VALIDATION_*`
+> and `LL_LOW_*`). Finding identity key = `(record_index, rule_code, field, expected, actual)`;
+> re-validation keeps open rows, keeps manual-resolved/ignored decisions for the same key, re-opens
+> auto-resolved rows when the rule fires again, auto-resolves open rows whose condition no longer
+> fires (`resolution_note = "Auto-resolved: condition no longer present"`, `resolved_by =
+> "system-auto"`), and creates a new open row for a new key. `NO_EXTRACTION` (doc_type not
+> invoice-like, or an invoice-like document with no extractable fields) short-circuits field rules.
+> Duplicates are cross-document: `DUPLICATE_INVOICE` = same normalized supplier (canonical legal
+> suffix stripped, trigram ≥ 0.85 accepted) + same normalized invoice number; `POSSIBLE_DUPLICATE` =
+> same supplier + date + total within tolerance with a different number, or the perceptual/fuzzy
+> near-duplicate flag without a key match; `DUPLICATE_LINE_ITEM` is within-record; `DUPLICATE_FILE`
+> fires only when `documents.duplicate_of` is set. `PATCH /documents/{id}/extraction` creates a new
+> `extraction_versions` row (origin/provider `manual`, edited fields confidence 1.0 + evidence
+> `{"source":"manual"}`), updates `invoice_records`/`line_items`, re-validates and audits
+> `extraction.updated`; approve requires zero open blocking findings (409 `OPEN_FINDINGS`); reprocess
+> creates a `reprocess` job and `origin="reprocess"` versions; `GET /documents/{id}/history` returns
+> versions, events and findings (including resolved/ignored).
+> **Extraction refinement (Plan 3):** version rows record `provider` (`deterministic` | `hybrid` |
+> `manual`), `model`, `prompt_version` (`extract-invoice-v1`), `runtime_ms` and
+> `raw_response_digest` (sha256 of the raw LLM response(s); null for deterministic/manual).
+> Evidence entries carry `via` (`deterministic` | `llm` | `manual`) and LLM entries carry `line`;
+> LLM values are accepted only when a cited line resolves to a real page/bbox and the snippet
+> supports the value. `line_items` and `invoice_records.due_date` are persisted; migration
+> `7c1e2d3f4a5b`.
+
 ## 9. API surface (summary; full OpenAPI generated)
 
 Auth: `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`; tokens `GET/POST /tokens`, `DELETE /tokens/{id}`.

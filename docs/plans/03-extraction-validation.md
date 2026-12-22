@@ -1,6 +1,6 @@
 # Plan 3 — Extraction tiers, evidence, validation engine, corrections
 
-- **Owner:** orchestrator · **Status:** draft (refine at session start) · **Est:** 5–6 h
+- **Owner:** orchestrator · **Status:** DONE (2026-12-22; gate PASS, panel round 2 APPROVE) · **Est:** 5–6 h
 - **North-star link:** brief Tasks 2 + 3 — structured extraction without invented values; validation
   for missing fields, numeric errors, duplicates, cross-field consistency; manual-review flags.
 - **Spec refs:** FR-2, FR-3, §7 canonical envelope, §8 rules, §15 AI stack.
@@ -39,3 +39,32 @@ evidence bbox + findings. Expected exit 0. Record extraction latency (digital vs
   + line items with evidence pointing to real page/bbox; nulls stay null.
 - All §8 rules implemented + tested; needs_review derives strictly from open blocking findings.
 - Version history correct: AI v1 → manual v2 → revalidate; audit events complete; reprocess new job.
+
+## Refinements (as built)
+
+- Prompt v1 is split into `ai/prompts/extract_invoice.v1_system.md` + `_user.md` (same versioned
+  `extract-invoice-v1` identifier); the system prompt carries the untrusted-data rules and currency
+  is only filled when a code/symbol appears (never inferred).
+- LLM evidence gate is strict: a non-null LLM value is accepted only when a cited line resolves to a
+  real page/bbox **and** the snippet supports the value (type-aware: parsed date candidates, numeric
+  tokens within tolerance, currency code/symbol, compact substring or difflib ≥ 0.85 for strings
+  ≥ 8 chars); otherwise the value is rejected and a warning recorded. `document_type` without a
+  resolvable citation is accepted only as a low-confidence classification hint (0.6).
+- Fusion source preference also covers both-present line-item fields on agreeing rows (text layer →
+  deterministic, OCR → LLM), with `conflict:line_items.N.field` warnings and `meta.differences`.
+- LLM calls receive an absolute deadline (min of `LL_LLM_TOTAL_BUDGET_S` and the document deadline);
+  the provider clamps every attempt timeout to the remaining budget and suppresses retries when
+  < 0.5 s remains. `raw_response_digest` (sha256 of raw LLM response(s), cache-reproducible) is
+  persisted on `extraction_versions` (FR-2.7); deterministic/manual versions leave it null.
+- Deterministic v1 also handles `Sub Total` / `Sub  Total` / `Sub-Total` without hijacking total,
+  English cents phrases with tens (`… and twenty five cents`), and keeps amount-only rows in source
+  order.
+- `PATCH` serializes concurrent corrections with a row lock; oversized numeric input is rejected as
+  422 (`to_money`/`to_quantity` bound magnitude before quantize). Migration `7c1e2d3f4a5b` adds
+  `line_items`, `validation_findings.resolved_by`, `invoice_records.due_date`,
+  `extraction_versions.raw_response_digest`, `ix_invoice_records_total`.
+- `CROSS_DOC_MISMATCH` is implemented in the registry and tested; its context is populated by the
+  reconciliation API in Plan 4. `NO_EXTRACTION` short-circuits field rules for non-invoice documents.
+- `scripts/smoke_extract.sh` starts/stops the host llama-server itself. On hosts whose firewall blocks
+  container → host traffic (this dev box), it runs the worker with host networking via a temporary
+  compose override; the shipped compose stack keeps bridge networking via `host.docker.internal`.
