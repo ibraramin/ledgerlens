@@ -1,0 +1,4 @@
+Invoice Number,Invoice Date,Supplier Name,Customer Name,Currency,Subtotal,Tax,Total
+INV-CSV-1001,2026-03-01,Alpha Parts Ltd,Beta Corp,USD,100.00,10.00,110.00
+INV-CSV-1002,2026-03-02,Alpha Parts Ltd,Gamma Inc,USD,200.00,20.00,220.00
+INV-CSV-1003,2026-03-03,Delta Supplies,Gamma Inc,EUR,300.00,30.00,330.00

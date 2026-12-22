@@ -110,10 +110,15 @@ export function StatusBadge({
 
   if (status) badges.push(statusMeta(status));
 
-  if (needsReview) {
-    badges.push({ key: "review", label: "Needs review", tone: "warning", icon: <Eye /> });
-  } else if (reviewStatus) {
-    badges.push(reviewMeta(reviewStatus));
+  // Review state only applies once processing finished: a queued/processing or
+  // failed document is not "Needs review" (failed items are reprocessed, not approved).
+  const statusKey = status ? normalize(status) : "";
+  if (!statusKey || statusKey === "completed") {
+    if (needsReview) {
+      badges.push({ key: "review", label: "Needs review", tone: "warning", icon: <Eye /> });
+    } else if (reviewStatus) {
+      badges.push(reviewMeta(reviewStatus));
+    }
   }
 
   if (isNearDuplicate) {
