@@ -296,7 +296,12 @@ def patch_extraction(
     body: ExtractionPatch,
     db: Session = Depends(get_db),
 ) -> DocumentDetail:
-    doc = _get_doc_or_404(db, document_id)
+    # Row lock serializes concurrent corrections on the same document (version numbering).
+    doc = db.scalars(
+        select(Document).where(Document.id == document_id).with_for_update()
+    ).first()
+    if doc is None:
+        raise ApiError(404, "NOT_FOUND", "Document not found")
     if doc.status != DocumentStatus.COMPLETED:
         raise ApiError(
             409,
@@ -355,6 +360,7 @@ def patch_extraction(
         model=None,
         prompt_version=None,
         runtime_ms=None,
+        raw_response_digest=None,
         data=data,
         confidence=confidence,
         evidence=evidence,
@@ -559,6 +565,7 @@ def document_history(
                 model=row.model,
                 prompt_version=row.prompt_version,
                 runtime_ms=row.runtime_ms,
+                raw_response_digest=row.raw_response_digest,
                 is_current=row.is_current,
                 created_at=row.created_at,
                 created_by=row.created_by,

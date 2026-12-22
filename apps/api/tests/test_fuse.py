@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from ledgerlens.ai.llm import LlmResult
@@ -55,10 +56,17 @@ class StubProvider:
         schema_name: str = "invoice_extraction",
         timeout_s: float = 60.0,
         max_tokens: int = 2048,
+        deadline: float | None = None,
     ) -> LlmResult:
         del timeout_s, max_tokens
         self.calls.append(
-            {"system": system, "user": user, "schema_name": schema_name, "schema": schema}
+            {
+                "system": system,
+                "user": user,
+                "schema_name": schema_name,
+                "schema": schema,
+                "deadline": deadline,
+            }
         )
         if self.error is not None:
             return LlmResult(ok=False, model=self.model, error=self.error, latency_ms=3)
@@ -66,7 +74,13 @@ class StubProvider:
         payload = self.payloads[index]
         if isinstance(payload, LlmResult):
             return payload
-        return LlmResult(ok=True, model=self.model, data=payload, latency_ms=5)
+        return LlmResult(
+            ok=True,
+            model=self.model,
+            data=payload,
+            raw_text=json.dumps(payload),
+            latency_ms=5,
+        )
 
 
 class DictCache:
@@ -276,6 +290,9 @@ def test_fusion_agree_boosts_confidence_and_keeps_both_trails() -> None:
     assert all("bbox" in entry for entry in total_evidence)
     assert not any(w.startswith("conflict:") for w in fused["warnings"])
     assert "llm_filled:currency" not in fused["warnings"]
+    digest = fused["meta"]["raw_response_digest"]
+    assert isinstance(digest, str) and len(digest) == 64
+    assert provider.calls[0]["deadline"] is not None
 
 
 def test_llm_null_never_erases_confident_deterministic() -> None:
@@ -388,34 +405,119 @@ def test_llm_amount_with_evidence_but_no_bbox_is_rejected() -> None:
     assert any("llm:total rejected" in w for w in fused["warnings"])
 
 
+def _conflict_content(*, source: str = "text_layer", ocr: bool = False) -> DocumentContent:
+    """Two total-like lines: deterministic picks the first (1400), LLM cites the second."""
+    lines = [
+        *DIGITAL_LINES[:-1],
+        "Total before discount: 1400.00",
+        "Total  $1320.00",
+    ]
+    return _content(lines, source=source, ocr=ocr)
+
+
+def _conflict_payload() -> dict[str, Any]:
+    payload = _payload(data_overrides={"total": 1320.0})
+    payload["field_refs"]["total"] = ["p1:L12"]
+    payload["field_refs"]["currency"] = ["p1:L12"]
+    return payload
+
+
 def test_conflict_prefers_deterministic_for_text_layer() -> None:
-    content = _content()
+    content = _conflict_content()
     det = extract_invoice_deterministic(content)
     det["data"]["document_type"] = "invoice"
-    payload = _payload(data_overrides={"total": 1400.0})
+    assert det["data"]["total"] == 1400.0  # deterministic matched the first total-like line
     fused = fuse_extraction(
-        content, det, _auto_settings(), doc_sha="abc", provider=StubProvider([payload])
+        content, det, _auto_settings(), doc_sha="abc", provider=StubProvider([_conflict_payload()])
     )
-    assert fused["data"]["total"] == 1320.0
+    assert fused["data"]["total"] == 1400.0
     assert fused["confidence"]["total"] == 0.81
     assert any(w.startswith("conflict:total:") for w in fused["warnings"])
     assert "preferred deterministic" in " ".join(fused["warnings"])
     assert fused["meta"]["differences"]["total"]["preferred"] == "deterministic"
-    assert fused["meta"]["differences"]["total"]["llm"] == 1400.0
+    assert fused["meta"]["differences"]["total"]["llm"] == 1320.0
 
 
 def test_conflict_prefers_llm_for_ocr_text() -> None:
-    content = _content(source="ocr", ocr=True)
+    content = _conflict_content(source="ocr", ocr=True)
     det = extract_invoice_deterministic(content)
     det["data"]["document_type"] = "invoice"
-    payload = _payload(data_overrides={"total": 1300.0})
+    assert det["data"]["total"] == 1400.0
+    fused = fuse_extraction(
+        content, det, _auto_settings(), doc_sha="abc", provider=StubProvider([_conflict_payload()])
+    )
+    assert fused["data"]["total"] == 1320.0
+    assert fused["confidence"]["total"] == 0.78
+    assert fused["meta"]["differences"]["total"]["preferred"] == "llm"
+    assert any("preferred llm" in w for w in fused["warnings"])
+
+
+def test_llm_value_cited_to_unrelated_line_is_rejected() -> None:
+    content = _content()
+    det = extract_invoice_deterministic(content)
+    det["data"]["document_type"] = "invoice"
+    # 9999 cites the invoice-number line (resolvable bbox, but the snippet has no 9999).
+    payload = _payload(
+        data_overrides={"total": 9999.0}, refs={**_payload()["field_refs"], "total": ["p1:L2"]}
+    )
     fused = fuse_extraction(
         content, det, _auto_settings(), doc_sha="abc", provider=StubProvider([payload])
     )
-    assert fused["data"]["total"] == 1300.0
-    assert fused["confidence"]["total"] == 0.72
-    assert fused["meta"]["differences"]["total"]["preferred"] == "llm"
-    assert any("preferred llm" in w for w in fused["warnings"])
+    assert fused["data"]["total"] == 1320.0  # deterministic value kept, invention rejected
+    assert any(
+        "llm:total rejected (evidence does not support value)" in w
+        for w in fused["warnings"]
+    )
+    # Even without a deterministic value, the unsupported LLM total stays null.
+    lines = ["INVOICE", "Invoice No: INV-2026-0042", "Invoice Date: 2026-01-15"]
+    bare = _content(lines)
+    det_bare = extract_invoice_deterministic(bare)
+    det_bare["data"]["document_type"] = "invoice"
+    payload_bare = _payload(
+        data_overrides={
+            "supplier_name": None, "customer_name": None, "subtotal": None, "tax": None,
+            "currency": None, "line_items": [], "total": 9999.0,
+        },
+        refs={"total": ["p1:L2"]},
+    )
+    fused_bare = fuse_extraction(
+        bare, det_bare, _auto_settings(), doc_sha="abc", provider=StubProvider([payload_bare])
+    )
+    assert fused_bare["data"]["total"] is None
+
+
+def test_line_item_field_conflict_follows_source_preference() -> None:
+    # LLM cites the same row but swaps quantity (100) and unit price (10): both numbers are
+    # literally present in the snippet, so the conflict is real and the policy must decide.
+    payload = _payload()
+    payload["data"]["line_items"][0]["quantity"] = 100
+    payload["data"]["line_items"][0]["unit_price"] = 10.0
+    payload["field_refs"]["line_items.0.quantity"] = ["p1:L7"]
+    payload["field_refs"]["line_items.0.unit_price"] = ["p1:L7"]
+
+    text_layer = _content()
+    det = extract_invoice_deterministic(text_layer)
+    det["data"]["document_type"] = "invoice"
+    fused = fuse_extraction(
+        text_layer, det, _auto_settings(), doc_sha="abc", provider=StubProvider([payload])
+    )
+    assert fused["data"]["line_items"][0]["quantity"] == 10.0
+    assert fused["data"]["line_items"][0]["unit_price"] == 100.0
+    assert fused["meta"]["differences"]["line_items.0.quantity"]["preferred"] == "deterministic"
+    assert any(
+        w.startswith("conflict:line_items.0.quantity:") for w in fused["warnings"]
+    )
+
+    ocr = _content(source="ocr", ocr=True)
+    det_ocr = extract_invoice_deterministic(ocr)
+    det_ocr["data"]["document_type"] = "invoice"
+    fused_ocr = fuse_extraction(
+        ocr, det_ocr, _auto_settings(), doc_sha="abc", provider=StubProvider([payload])
+    )
+    assert fused_ocr["data"]["line_items"][0]["quantity"] == 100.0
+    assert fused_ocr["data"]["line_items"][0]["unit_price"] == 10.0
+    assert fused_ocr["meta"]["differences"]["line_items.0.quantity"]["preferred"] == "llm"
+    assert fused_ocr["confidence"]["line_items"] > 0  # still a valid agreeing row
 
 
 def test_line_items_agree_merges_richer_fields() -> None:
@@ -557,6 +659,7 @@ def test_llm_unavailable_falls_back_to_deterministic() -> None:
     assert fused["meta"]["provider"] == "deterministic"
     assert fused["meta"]["llm_ok"] is False
     assert fused["meta"]["llm_error"] == "llm_timeout"
+    assert fused["meta"]["raw_response_digest"] is None
     assert "llm_fallback:llm_timeout" in fused["warnings"]
     assert fused["data"] == det["data"]
     assert fused["evidence"]["total"][0]["page"] == 1
@@ -605,6 +708,9 @@ def test_llm_cache_hit_skips_provider_and_changes_with_inputs() -> None:
     assert len(provider.calls) == 1  # served from cache
     assert second["meta"]["llm_cache_hits"] == 1
     assert second["data"]["total"] == 1320.0
+    assert second["meta"]["raw_response_digest"] == first["meta"]["raw_response_digest"]
+    assert isinstance(second["meta"]["raw_response_digest"], str)
+    assert len(second["meta"]["raw_response_digest"]) == 64
     # Different document -> new call.
     fuse_extraction(content, det, _auto_settings(), doc_sha="sha-2", cache=cache, provider=provider)
     assert len(provider.calls) == 2

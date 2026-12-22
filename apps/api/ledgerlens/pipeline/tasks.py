@@ -270,6 +270,9 @@ def _persist_extraction(
             evidence=extracted["evidence"],
             line_item_confidence=extracted.get("line_item_confidence"),
             warnings=extracted.get("warnings", []),
+            raw_response_digest=(
+                meta.get("raw_response_digest") if provider != "deterministic" else None
+            ),
         )
         session.add(version_row)
         session.flush()

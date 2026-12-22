@@ -192,6 +192,7 @@ class ExtractionVersion(Base):
     evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     line_item_confidence: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     warnings: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    raw_response_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

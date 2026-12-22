@@ -54,11 +54,16 @@ def upgrade() -> None:
     op.add_column(
         "invoice_records", sa.Column("due_date", sa.Date(), nullable=True)
     )
+    op.add_column(
+        "extraction_versions",
+        sa.Column("raw_response_digest", sa.String(64), nullable=True),
+    )
     op.create_index("ix_invoice_records_total", "invoice_records", ["total"])
 
 
 def downgrade() -> None:
     op.drop_index("ix_invoice_records_total", table_name="invoice_records")
+    op.drop_column("extraction_versions", "raw_response_digest")
     op.drop_column("invoice_records", "due_date")
     op.drop_column("validation_findings", "resolved_by")
     op.drop_index("ix_line_items_document_record", table_name="line_items")

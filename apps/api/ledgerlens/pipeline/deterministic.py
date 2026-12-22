@@ -89,19 +89,19 @@ _LABEL_LINE_RE = re.compile(
     r"email|fax|website|bank|iban|swift|account)\b"
 )
 _SUBTOTAL_RE = re.compile(
-    rf"(?i)\b(?:sub[\s\-]?total|net\s+(?:amount|total)|total\s+before\s+tax|taxable\s+amount)\b"
-    rf"[^\n]{{0,30}}?{_SYM}{_NUM}"
+    rf"(?i)\b(?:sub[\s\-]*total|net\s+(?:amount|total)|total\s+before\s+tax|"
+    rf"taxable\s+amount)\b[^\n]{{0,30}}?{_SYM}{_NUM}"
 )
 _TAX_RE = re.compile(
     rf"(?i)\b(?:tax|vat|gst|sales\s+tax|hst|pst|iva|mwst)\b[^\n]{{0,30}}?{_SYM}{_NUM}"
 )
-_TOTAL_RES = [
-    re.compile(
-        rf"(?i)\b(?:grand\s+total|total\s+due|amount\s+due|balance\s+due|invoice\s+total|"
-        rf"total\s+amount|amount\s+payable|net\s+payable|total\s+payable)\b[^\n]{{0,30}}?{_SYM}{_NUM}"
-    ),
-    re.compile(rf"(?i)(?<!sub)\btotal\b[^\n]{{0,30}}?{_SYM}{_NUM}"),
-]
+_TOTAL_STRONG_RE = re.compile(
+    rf"(?i)\b(?:grand\s+total|total\s+due|amount\s+due|balance\s+due|invoice\s+total|"
+    rf"total\s+amount|amount\s+payable|net\s+payable|total\s+payable)\b"
+    rf"[^\n]{{0,30}}?{_SYM}{_NUM}"
+)
+_TOTAL_GENERIC_RE = re.compile(rf"(?i)\btotal\b[^\n]{{0,30}}?{_SYM}{_NUM}")
+_SUBLABEL_PREFIX_RE = re.compile(r"(?i)\b(?:sub[\s\-]*|net\s+)\s*$")
 _TOTALS_WORDS_RE = re.compile(
     r"(?i)\b(?:total\s+(?:amount\s+)?in\s+words|amount\s+in\s+words|in\s+words)\b\s*[:\-]?\s*([^\n]{3,120})"
 )
@@ -137,6 +137,55 @@ _WORD_IGNORE = {
 }
 
 
+def _parse_int_words(tokens: list[str]) -> int | None:
+    """Parse integer number words (units, tens, hundred, thousand, million)."""
+    total = 0
+    current = 0
+    seen = False
+    for token in tokens:
+        if token in _WORD_UNITS:
+            current += _WORD_UNITS[token]
+            seen = True
+        elif token in _WORD_TENS:
+            current += _WORD_TENS[token]
+            seen = True
+        elif token in _WORD_SCALES:
+            scale = _WORD_SCALES[token]
+            seen = True
+            if scale == 100:
+                current = max(current, 1) * scale
+            else:
+                total += max(current, 1) * scale
+                current = 0
+    return total + current if seen else None
+
+
+def _strip_cents_clause(lowered: str) -> tuple[str, int]:
+    """Remove a ``<number words> cents`` clause; return (remaining text, cents)."""
+    tokens = lowered.split()
+    cents_idx = next(
+        (i for i, tok in enumerate(tokens) if tok.strip(".,;:") in ("cent", "cents")), None
+    )
+    if cents_idx is None:
+        return lowered, 0
+    start = cents_idx - 1
+    numeric: list[str] = []
+    while start >= 0:
+        tok = tokens[start].strip(".,;:")
+        if tok in _WORD_UNITS or tok in _WORD_TENS or tok in _WORD_SCALES:
+            numeric.insert(0, tok)
+            start -= 1
+        else:
+            break
+    value = _parse_int_words(numeric) if numeric else None
+    if value is None or not 0 <= value < 100:
+        # Not a numeric cents clause; drop just the word so parsing continues.
+        del tokens[cents_idx]
+        return " ".join(tokens), 0
+    del tokens[start + 1 : cents_idx + 1]
+    return " ".join(tokens), value
+
+
 def words_to_number(text: str) -> Decimal | None:
     """Parse an English amount-in-words phrase (e.g. "One Hundred Fifteen and 00/100")."""
     lowered = text.lower().replace("-", " ").replace(",", " ")
@@ -145,13 +194,8 @@ def words_to_number(text: str) -> Decimal | None:
     if frac:
         cents = int(frac.group(1))
         lowered = lowered[: frac.start()] + " " + lowered[frac.end() :]
-    cents_word = re.search(r"\b(\d{1,2}|[a-z]+)\s*cents?\b", lowered)
-    if cents_word and cents == 0:
-        token = cents_word.group(1)
-        cents = int(token) if token.isdigit() else _WORD_UNITS.get(token, 0)
-        if cents >= 100:
-            cents = 0
-        lowered = lowered[: cents_word.start()] + " " + lowered[cents_word.end() :]
+    else:
+        lowered, cents = _strip_cents_clause(lowered)
 
     total = 0
     current = 0
@@ -287,9 +331,8 @@ def _line_items(
     full_text: str,
     page_blocks: list[tuple[int, str, list[Block]]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, float]], dict[str, Any]]:
-    items: list[dict[str, Any]] = []
-    confidences: list[dict[str, float]] = []
-    evidence: dict[str, Any] = {}
+    """Extract line items from table rows and amount-only rows in source order."""
+    raw_entries: list[dict[str, Any]] = []
     matched_lines: set[int] = set()
     line_offsets = [0]
     for line in full_text.splitlines(keepends=True):
@@ -306,8 +349,6 @@ def _line_items(
         return lo
 
     for match in _LINE_ITEM_RE.finditer(full_text):
-        if len(items) >= _MAX_LINE_ITEMS:
-            break
         description = " ".join(match.group("desc").split())
         if not description or _LINE_ITEM_SKIP_RE.search(description):
             continue
@@ -318,31 +359,26 @@ def _line_items(
             continue
         tax_raw = match.group("tax")
         tax_rate = _to_quantity(tax_raw) if tax_raw is not None else None
-        line_no = len(items) + 1
-        items.append(
-            {
-                "line_no": line_no,
-                "description": description,
-                "quantity": quantity,
-                "unit_price": unit_price,
-                "tax_rate": tax_rate,
-                "amount": amount,
-            }
-        )
         conf = {"description": 0.85, "quantity": 0.85, "unit_price": 0.85, "amount": 0.9}
-        if tax_rate is not None:
-            conf["tax_rate"] = 0.85
-        else:
-            conf["tax_rate"] = 0.0
-        confidences.append(conf)
-        evidence[f"line_items.{line_no - 1}.amount"] = _evidence(
-            page_blocks, match.group("amount"), description
+        conf["tax_rate"] = 0.85 if tax_rate is not None else 0.0
+        raw_entries.append(
+            {
+                "offset": match.start(),
+                "item": {
+                    "description": description,
+                    "quantity": quantity,
+                    "unit_price": unit_price,
+                    "tax_rate": tax_rate,
+                    "amount": amount,
+                },
+                "confidence": conf,
+                "amount_raw": match.group("amount"),
+                "description": description,
+            }
         )
         matched_lines.add(_line_index(match.start()))
 
     for match in _LINE_ITEM_AMOUNT_ONLY_RE.finditer(full_text):
-        if len(items) >= _MAX_LINE_ITEMS:
-            break
         line_idx = _line_index(match.start())
         if line_idx in matched_lines:
             continue
@@ -352,30 +388,40 @@ def _line_items(
         amount = _to_float(match.group("amount"))
         if amount is None:
             continue
-        line_no = len(items) + 1
-        items.append(
+        raw_entries.append(
             {
-                "line_no": line_no,
+                "offset": match.start(),
+                "item": {
+                    "description": description,
+                    "quantity": None,
+                    "unit_price": None,
+                    "tax_rate": None,
+                    "amount": amount,
+                },
+                "confidence": {
+                    "description": 0.75,
+                    "quantity": 0.0,
+                    "unit_price": 0.0,
+                    "amount": 0.8,
+                    "tax_rate": 0.0,
+                },
+                "amount_raw": match.group("amount"),
                 "description": description,
-                "quantity": None,
-                "unit_price": None,
-                "tax_rate": None,
-                "amount": amount,
             }
-        )
-        confidences.append(
-            {
-                "description": 0.75,
-                "quantity": 0.0,
-                "unit_price": 0.0,
-                "amount": 0.8,
-                "tax_rate": 0.0,
-            }
-        )
-        evidence[f"line_items.{line_no - 1}.amount"] = _evidence(
-            page_blocks, match.group("amount"), description
         )
         matched_lines.add(line_idx)
+
+    raw_entries.sort(key=lambda entry: entry["offset"])
+    items: list[dict[str, Any]] = []
+    confidences: list[dict[str, float]] = []
+    evidence: dict[str, Any] = {}
+    for entry in raw_entries[:_MAX_LINE_ITEMS]:
+        line_no = len(items) + 1
+        items.append({"line_no": line_no, **entry["item"]})
+        confidences.append(entry["confidence"])
+        resolved = _evidence(page_blocks, entry["amount_raw"], entry["description"])
+        if resolved:
+            evidence[f"line_items.{line_no - 1}.amount"] = resolved
     return items, confidences, evidence
 
 
@@ -485,12 +531,29 @@ def extract_invoice_deterministic(
 
     subtotal, subtotal_raw = _first_amount(_SUBTOTAL_RE)
     tax, tax_raw = _first_amount(_TAX_RE)
-    total: float | None = None
-    total_raw: str | None = None
-    for pattern in _TOTAL_RES:
-        total, total_raw = _first_amount(pattern)
-        if total is not None:
-            break
+
+    def _first_total() -> tuple[float | None, str | None]:
+        strong: tuple[float | None, str | None] | None = None
+        generic: tuple[float | None, str | None] | None = None
+        for line in full_text.splitlines():
+            strong_match = _TOTAL_STRONG_RE.search(line)
+            if strong_match is not None:
+                value = _to_float(strong_match.group(1))
+                if value is not None:
+                    return value, strong_match.group(1)
+            if generic is None:
+                generic_match = _TOTAL_GENERIC_RE.search(line)
+                if generic_match is not None and not _SUBLABEL_PREFIX_RE.search(
+                    line[: generic_match.start()]
+                ):
+                    value = _to_float(generic_match.group(1))
+                    if value is not None:
+                        generic = (value, generic_match.group(1))
+        if strong is not None:
+            return strong
+        return generic if generic is not None else (None, None)
+
+    total, total_raw = _first_total()
 
     for key, value, raw in (
         ("subtotal", subtotal, subtotal_raw),

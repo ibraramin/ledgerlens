@@ -68,23 +68,25 @@ def to_decimal(raw: Any) -> Decimal | None:
     return dec if dec.is_finite() else None
 
 
-def to_money(raw: Any) -> float | None:
-    """Money value rounded to 2 decimal places as a JSON number, else None."""
-    dec = to_decimal(raw)
-    if dec is None:
+_MAX_MAGNITUDE = Decimal("1e12")
+
+
+def _quantize_bounded(dec: Decimal | None, places: str) -> float | None:
+    """Bound magnitude before quantize (huge exponents would raise InvalidOperation)."""
+    if dec is None or abs(dec) > _MAX_MAGNITUDE:
         return None
-    quantized = dec.quantize(Decimal("0.01"))
-    if abs(quantized) > Decimal("1e12"):
+    try:
+        quantized = dec.quantize(Decimal(places))
+    except InvalidOperation:
         return None
     return float(quantized)
+
+
+def to_money(raw: Any) -> float | None:
+    """Money value rounded to 2 decimal places as a JSON number, else None."""
+    return _quantize_bounded(to_decimal(raw), "0.01")
 
 
 def to_quantity(raw: Any) -> float | None:
     """Quantity / unit price / tax rate rounded to 4 decimal places, else None."""
-    dec = to_decimal(raw)
-    if dec is None:
-        return None
-    quantized = dec.quantize(Decimal("0.0001"))
-    if abs(quantized) > Decimal("1e12"):
-        return None
-    return float(quantized)
+    return _quantize_bounded(to_decimal(raw), "0.0001")

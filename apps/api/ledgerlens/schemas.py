@@ -61,6 +61,7 @@ class ExtractionOut(BaseModel):
     model: str | None = None
     prompt_version: str | None = None
     runtime_ms: int | None = None
+    raw_response_digest: str | None = None
     data: dict[str, Any]
     confidence: dict[str, Any]
     evidence: dict[str, Any]
@@ -148,6 +149,7 @@ class VersionOut(BaseModel):
     model: str | None = None
     prompt_version: str | None = None
     runtime_ms: int | None = None
+    raw_response_digest: str | None = None
     is_current: bool
     created_at: datetime
     created_by: str | None = None

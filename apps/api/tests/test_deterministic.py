@@ -260,6 +260,51 @@ def test_totals_in_words_match_boosts_and_mismatch_warns() -> None:
     assert any("totals_in_words_mismatch" in w for w in bad["warnings"])
 
 
+def test_sub_total_spacing_never_hijacks_total() -> None:
+    for label in ("Sub Total", "Sub  Total", "Sub-Total", "Subtotal"):
+        text = f"{label}  1000.00\nTax  150.00\nTotal  1150.00\n"
+        extracted = extract_invoice_deterministic(_content(text))
+        data = extracted["data"]
+        assert data["subtotal"] == 1000.0, label
+        assert data["total"] == 1150.0, label
+
+
+def test_words_with_cents_tens() -> None:
+    assert words_to_number("One hundred dollars and fifty cents") == Decimal("100.50")
+    assert words_to_number("one hundred dollars and twenty five cents") == Decimal("100.25")
+    assert words_to_number("Ninety nine dollars and ninety nine cents") == Decimal("99.99")
+    assert words_to_number("Five dollars and zero cents") == Decimal("5.00")
+    assert words_to_number("one hundred and 25/100") == Decimal("100.25")
+    # Cents clause matching a total line still cross-checks cleanly.
+    text = (
+        "Invoice No: INV-1\nInvoice Date: 2026-01-15\nBill From: Acme Ltd\n"
+        "Total  100.50\nTotal in words: One hundred dollars and fifty cents\n"
+    )
+    extracted = extract_invoice_deterministic(_content(text))
+    assert extracted["confidence"]["total"] == 0.95
+    assert extracted["warnings"] == []
+
+
+def test_line_items_keep_source_order_when_mixed() -> None:
+    text = (
+        "Receipt No: RCP-3\n"
+        "Widget A  2  5.00  10.00\n"
+        "Coffee  4.50\n"
+        "Widget B  1  7.00  7.00\n"
+        "Tea  3.25\n"
+        "Subtotal  24.75\n"
+        "Total  24.75\n"
+    )
+    items = extract_invoice_deterministic(_content(text))["data"]["line_items"]
+    assert [(i["line_no"], i["description"]) for i in items] == [
+        (1, "Widget A"),
+        (2, "Coffee"),
+        (3, "Widget B"),
+        (4, "Tea"),
+    ]
+    assert all(i["line_no"] == index for index, i in enumerate(items, start=1))
+
+
 def test_unlabeled_first_line_and_date_are_never_guessed() -> None:
     text = "ACME SUPPLIES LTD\n123 Market Street\nDate: 2026-01-15\nFrom the desk of: John\n"
     extracted = extract_invoice_deterministic(_content(text))

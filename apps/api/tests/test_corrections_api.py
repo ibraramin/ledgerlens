@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import re
 import uuid
 from typing import Any
@@ -117,6 +118,7 @@ def test_patch_creates_manual_version_and_revalidates(client: TestClient) -> Non
     assert detail["extraction"]["version"] == 1
     assert detail["extraction"]["origin"] == "ai"
     assert detail["extraction"]["provider"] == "deterministic"
+    assert detail["extraction"]["raw_response_digest"] is None
     assert detail["findings"] == []
 
     response = _patch(
@@ -128,6 +130,7 @@ def test_patch_creates_manual_version_and_revalidates(client: TestClient) -> Non
     assert extraction["version"] == 2
     assert extraction["origin"] == "manual"
     assert extraction["provider"] == "manual"
+    assert extraction["raw_response_digest"] is None
     assert extraction["data"]["total"] == 1400.0
     assert extraction["confidence"]["total"] == 1.0
     assert extraction["evidence"]["total"] == [{"source": "manual"}]
@@ -211,6 +214,16 @@ def test_patch_validation_errors(client: TestClient) -> None:
 
     bad_total = _patch(client, doc_id, {"fields": {"total": "abc"}})
     assert bad_total.status_code == 422
+
+    # Oversized magnitudes must be rejected as 422 (never a 500 from Decimal.quantize).
+    huge_total = _patch(client, doc_id, {"fields": {"total": 1e30}})
+    assert huge_total.status_code == 422
+    huge_str = _patch(client, doc_id, {"fields": {"total": "9" * 50}})
+    assert huge_str.status_code == 422
+    huge_item = _patch(
+        client, doc_id, {"line_items": [{"description": "X", "amount": "9" * 50}]}
+    )
+    assert huge_item.status_code == 422
 
     bad_item = _patch(client, doc_id, {"line_items": [{"description": "X", "quantity": "many"}]})
     assert bad_item.status_code == 422
@@ -635,8 +648,9 @@ class _DynamicStubProvider:
         schema_name: str = "invoice_extraction",
         timeout_s: float = 60.0,
         max_tokens: int = 2048,
+        deadline: float | None = None,
     ) -> LlmResult:
-        del system, schema, schema_name, timeout_s, max_tokens
+        del system, schema, schema_name, timeout_s, max_tokens, deadline
         self.calls += 1
         if self.error is not None:
             return LlmResult(ok=False, model=self.model, error=self.error, latency_ms=4)
@@ -719,7 +733,13 @@ class _DynamicStubProvider:
             },
             "warnings": [],
         }
-        return LlmResult(ok=True, model=self.model, data=payload, latency_ms=9)
+        return LlmResult(
+            ok=True,
+            model=self.model,
+            data=payload,
+            raw_text=json.dumps(payload),
+            latency_ms=9,
+        )
 
 
 def _patch_llm_settings(monkeypatch: Any, **overrides: Any) -> Any:
@@ -740,6 +760,9 @@ def test_llm_hybrid_pipeline_metadata_and_evidence(client: TestClient, monkeypat
     assert extraction["model"] == "stub-model"
     assert extraction["prompt_version"] == "extract-invoice-v1"
     assert isinstance(extraction["runtime_ms"], int)
+    digest = extraction["raw_response_digest"]
+    assert isinstance(digest, str) and len(digest) == 64
+    assert all(ch in "0123456789abcdef" for ch in digest)
     assert provider.calls == 1
     assert detail["needs_review"] is False
     total_evidence = extraction["evidence"]["total"]

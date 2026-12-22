@@ -109,8 +109,10 @@ echo "$DETAIL" | jq -e '
   and .extraction.data.invoice_date == "2026-01-15"
   and .extraction.data.supplier_name == "ACME SUPPLIES LTD"
   and .extraction.data.total == 1320
+  and .extraction.raw_response_digest == null
   and (.extraction.data.line_items | length) == 2
   and (.extraction.evidence.total[0].bbox | length) == 4
+  and (.extraction.evidence.total[0].bbox | all(. >= 0 and . <= 1))
   and .extraction.evidence.total[0].page == 1
   and (.findings | length) == 0
   and .needs_review == false
@@ -183,10 +185,13 @@ echo "$DETAIL_S" | jq -e --arg digital_id "$DIGITAL_ID" '
   and .extraction.prompt_version == "extract-invoice-v1"
   and (.extraction.runtime_ms | type) == "number"
   and .extraction.data.invoice_number == "INV-2026-0042"
+  and .extraction.data.invoice_date == "2026-01-15"
   and .extraction.data.supplier_name == "ACME SUPPLIES LTD"
   and .extraction.data.total == 1320
+  and ((.extraction.raw_response_digest | length) == 64)
   and ((.extraction.data.line_items | length) >= 1)
-  and (any(.extraction.evidence.total[]; .via == "llm" and .page == 1 and (.bbox | length) == 4 and .source == "ocr"))
+  and (any(.extraction.evidence.total[]; .via == "llm" and .page == 1
+           and (.bbox | length) == 4 and (.bbox | all(. >= 0 and . <= 1)) and .source == "ocr"))
   and .ocr_used == true
   and .needs_review == true
   and any(.findings[]; .rule_code == "DUPLICATE_INVOICE"
@@ -232,7 +237,9 @@ echo "$STATUS" | jq -e '.status == "completed"' >/dev/null || {
 }
 DETAIL_I="$(curl -fsS "$API/api/v1/documents/$INJECTION_ID")"
 echo "$DETAIL_I" | jq -e '
-  .extraction.data.invoice_number == "INV-INJ-1"
+  .extraction.provider == "hybrid"
+  and .extraction.raw_response_digest != null
+  and .extraction.data.invoice_number == "INV-INJ-1"
   and .extraction.data.supplier_name == "ACME SUPPLIES LTD"
   and .extraction.data.total == 1320
   and (.extraction.data | tostring | test("EVIL CORP|999999|system prompt"; "i") | not)

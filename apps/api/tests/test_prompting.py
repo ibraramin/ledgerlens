@@ -188,6 +188,24 @@ def test_token_budget_chunks_long_document() -> None:
         assert chunk.total == len(bundle.chunks)
 
 
+def test_truncated_bundle_line_map_only_contains_shown_lines() -> None:
+    lines = "\n".join(f"Row {i}: Widget {i} 1.00 10.00" for i in range(80))
+    page = PageContent(
+        page_no=1, width=612.0, height=792.0, source="text_layer", text=lines,
+        blocks=[Block(text=lines, bbox=[0.1, 0.1, 0.9, 0.9])],
+    )
+    content = DocumentContent(page_count=1, pages=[page], kind="pdf", has_text_layer=True)
+    settings = Settings(llm_context_tokens=2400, llm_max_tokens=1536,
+                        llm_prompt_overhead_tokens=700, llm_max_chunks=1)
+    bundle = prepare_prompt_bundle(content, settings, doc_type_hint="invoice")
+    assert bundle.truncated is True
+    shown = {line.ref for chunk in bundle.chunks for line in chunk.lines}
+    assert shown and set(bundle.line_map) == shown
+    dropped = [ref for ref in (f"p1:L{i}" for i in range(1, 81)) if ref not in shown]
+    assert dropped, "expected some lines to be dropped by the chunk cap"
+    assert resolve_evidence([dropped[0]], bundle.line_map) == []
+
+
 def test_no_chunks_for_empty_content() -> None:
     content = DocumentContent(page_count=1, pages=[], kind="pdf")
     bundle = prepare_prompt_bundle(content, Settings(), doc_type_hint="unknown")

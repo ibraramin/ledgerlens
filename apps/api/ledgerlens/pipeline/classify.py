@@ -1,6 +1,7 @@
-"""Document-type classification v0: invoice | receipt | spreadsheet_invoice | other | unknown.
+"""Document-type classification: invoice | receipt | spreadsheet_invoice | other | unknown.
 
-Deterministic signal heuristics; refined (LLM for ambiguous cases) in Plan 3.
+Deterministic signal heuristics. Ambiguous ("unknown") classifications are refined by the
+Tier-B LLM in ``pipeline/fuse.py`` (Plan 3); clear "other" signals stay deterministic.
 """
 
 from __future__ import annotations

@@ -44,6 +44,7 @@ def extraction_out(version_row: ExtractionVersion) -> ExtractionOut:
         model=version_row.model,
         prompt_version=version_row.prompt_version,
         runtime_ms=version_row.runtime_ms,
+        raw_response_digest=version_row.raw_response_digest,
         data=version_row.data,
         confidence=version_row.confidence,
         evidence=version_row.evidence,

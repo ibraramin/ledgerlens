@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 import httpx
@@ -74,6 +75,41 @@ def test_retries_transient_then_succeeds() -> None:
     provider = _provider(handler, max_retries=1)
     result = provider.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
     assert result.ok and calls["n"] == 2 and result.attempts == 2
+
+
+def test_attempt_timeout_clamped_to_deadline_and_retry_suppressed() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        raise httpx.ReadTimeout("slow", request=request)
+
+    provider = _provider(handler, max_retries=3)
+    started = time.perf_counter()
+    result = provider.extract_json(
+        system="s", user="u", schema={}, timeout_s=30, max_tokens=10,
+        deadline=started + 0.4,
+    )
+    elapsed = time.perf_counter() - started
+    assert not result.ok and result.error == "llm_timeout"
+    assert calls["n"] == 1  # deadline exhausted -> no further attempts
+    assert elapsed < 1.5
+
+
+def test_expired_deadline_skips_request() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(200, json=_ok_body("{}"))
+
+    provider = _provider(handler)
+    result = provider.extract_json(
+        system="s", user="u", schema={}, timeout_s=30, max_tokens=10,
+        deadline=time.perf_counter() - 1,
+    )
+    assert not result.ok and result.error == "llm_timeout"
+    assert calls["n"] == 0
 
 
 def test_retries_on_timeout_then_fails_cleanly() -> None:
@@ -260,6 +296,28 @@ def test_canonicalize_normalizes_lenient_date_and_currency() -> None:
 def test_canonicalize_negative_amount_preserved_for_validation() -> None:
     canon = canonicalize_llm_output(_valid_payload(total=-5.0))
     assert canon is not None and canon.data["total"] == -5.0
+
+
+def test_canonicalize_huge_numbers_do_not_crash() -> None:
+    canon = canonicalize_llm_output(
+        _valid_payload(total=1e30, subtotal="9" * 50, tax=2e12)
+    )
+    assert canon is not None
+    assert canon.data["total"] is None
+    assert canon.data["subtotal"] is None
+    assert canon.data["tax"] is None  # strictly out of range (> 1e12)
+    assert canon.rejected_values >= 3
+
+
+def test_normalizers_bound_magnitude_before_quantize() -> None:
+    from ledgerlens.pipeline.normalize import to_money, to_quantity
+
+    assert to_money(1e30) is None
+    assert to_money("9" * 50) is None
+    assert to_money("1320.005") == 1320.0
+    assert to_quantity(1e30) is None
+    assert to_quantity("9" * 50) is None
+    assert to_quantity(1.23456) == 1.2346
 
 
 def test_canonicalize_rounds_money_and_quantities() -> None:

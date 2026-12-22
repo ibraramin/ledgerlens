@@ -57,6 +57,7 @@ class LlmProvider(Protocol):
         schema_name: str = "invoice_extraction",
         timeout_s: float = 60.0,
         max_tokens: int = 2048,
+        deadline: float | None = None,
     ) -> LlmResult: ...
 
 
@@ -115,7 +116,13 @@ class OpenAICompatibleProvider:
         schema_name: str = "invoice_extraction",
         timeout_s: float = 60.0,
         max_tokens: int = 2048,
+        deadline: float | None = None,
     ) -> LlmResult:
+        """POST a schema-constrained chat completion.
+
+        ``deadline`` is an absolute ``time.perf_counter()`` timestamp; every attempt's
+        timeout is clamped to the remaining budget so retries can never exceed it.
+        """
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
@@ -134,29 +141,48 @@ class OpenAICompatibleProvider:
         last_error = "unknown error"
         attempts = 0
         for attempt in range(self.max_retries + 1):
+            if deadline is not None and deadline - time.perf_counter() <= 0.2:
+                last_error = "llm_timeout"
+                break
             attempts = attempt + 1
             try:
                 with _CALL_LOCK:
+                    attempt_timeout = timeout_s
+                    if deadline is not None:
+                        remaining = deadline - time.perf_counter()
+                        if remaining <= 0.2:
+                            last_error = "llm_timeout"
+                            break
+                        attempt_timeout = min(timeout_s, max(0.1, remaining))
                     response = self._client.post(
-                        "/chat/completions", json=payload, timeout=timeout_s
+                        "/chat/completions", json=payload, timeout=attempt_timeout
                     )
             except httpx.TimeoutException:
                 last_error = "llm_timeout"
-                if attempt < self.max_retries:
+                if attempt < self.max_retries and (
+                    deadline is None or deadline - time.perf_counter() > 0.5
+                ):
                     time.sleep(0.25 * (attempt + 1))
-                continue
+                    continue
+                break
             except httpx.HTTPError as exc:
                 last_error = f"llm_transport_error:{type(exc).__name__}"
-                if attempt < self.max_retries:
+                if attempt < self.max_retries and (
+                    deadline is None or deadline - time.perf_counter() > 0.5
+                ):
                     time.sleep(0.25 * (attempt + 1))
-                continue
+                    continue
+                break
 
             latency_ms = int((time.perf_counter() - started) * 1000)
             if response.status_code in _RETRYABLE_STATUS:
                 last_error = f"llm_http_{response.status_code}"
-                if attempt < self.max_retries:
+                if attempt < self.max_retries and (
+                    deadline is None or deadline - time.perf_counter() > 0.5
+                ):
                     time.sleep(0.25 * (attempt + 1))
-                continue
+                    continue
+                break
             if response.status_code != 200:
                 # Non-retryable client error (e.g. unsupported response_format).
                 return LlmResult(

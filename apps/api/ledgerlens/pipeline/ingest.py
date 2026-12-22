@@ -305,6 +305,7 @@ def extract_document(
                 "provider": "deterministic",
                 "model": None,
                 "prompt_version": None,
+                "raw_response_digest": None,
                 "runtime_ms": 0,
                 "llm_accepted_fields": 0,
                 "differences": {},

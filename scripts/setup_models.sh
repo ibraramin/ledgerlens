@@ -19,6 +19,9 @@ GGUF_NAME="Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
 GGUF_URL="https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/${GGUF_NAME}"
 GGUF_SHA256="3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
 RELEASE_BASE="https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}"
+# Pinned sha256 for the default tag/variant tarballs (verified when downloading).
+CUDART_SHA256_DEFAULT="ce2ffedcf2e1bb5d0f936e198960e7f165b071ee172af8adea4522472288bed1"
+LLAMA_SHA256_DEFAULT="21433fad56cbd6cc65d4e396473579cbc5c84b7595130823420ddd531b23638d"
 
 WITH_EMBEDDINGS=1
 for arg in "$@"; do
@@ -55,6 +58,17 @@ else
       curl -fL --retry 3 --retry-delay 2 -C - -o "$DL_DIR/$name" "$RELEASE_BASE/$name"
     fi
   done
+  if [ "$LLAMA_TAG" = "b13604" ] && [ "$LLAMA_CUDA_VARIANT" = "13.5" ]; then
+    echo "==> verifying tarball sha256"
+    for pair in "$CUDART_NAME:$CUDART_SHA256_DEFAULT" "$LLAMA_NAME:$LLAMA_SHA256_DEFAULT"; do
+      name="${pair%%:*}"; expected="${pair##*:}"
+      actual="$(sha256sum "$DL_DIR/$name" | awk '{print $1}')"
+      if [ "$actual" != "$expected" ]; then
+        echo "ERROR: sha256 mismatch for $name: expected $expected got $actual" >&2
+        exit 1
+      fi
+    done
+  fi
   echo "==> extracting llama.cpp binaries"
   tar -xzf "$DL_DIR/$CUDART_NAME" -C "$LLAMA_DIR"
   tar -xzf "$DL_DIR/$LLAMA_NAME" -C "$LLAMA_DIR"

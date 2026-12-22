@@ -213,7 +213,9 @@ def prepare_prompt_bundle(
     chunks_lines, truncated = chunk_lines(
         lines, max_tokens=input_budget, max_chunks=max(1, int(settings.llm_max_chunks))
     )
-    line_map = {line.ref: line for line in lines}
+    # Only lines actually shown to the model can be cited as evidence (a truncated
+    # tail line must not resolve to a bbox the model never saw).
+    line_map = {line.ref: line for chunk in chunks_lines for line in chunk}
     chunks: list[PromptChunk] = []
     total = len(chunks_lines)
     for index, chunk in enumerate(chunks_lines):

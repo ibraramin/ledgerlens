@@ -19,6 +19,7 @@ The LLM extraction is cached in ``processed_cache`` keyed by
 from __future__ import annotations
 
 import copy
+import difflib
 import hashlib
 import re
 import time
@@ -30,7 +31,7 @@ from ..ai.llm import LlmProvider, build_provider
 from ..ai.prompting import PromptBundle, prepare_prompt_bundle, resolve_evidence
 from ..ai.schema import INVOICE_JSON_SCHEMA, canonicalize_llm_output
 from ..config import Settings
-from .normalize import CURRENCY_CODES, CURRENCY_SYMBOLS, to_decimal
+from .normalize import CURRENCY_SYMBOLS, parse_date, to_decimal
 
 SCALAR_FIELDS = (
     "document_type",
@@ -51,8 +52,17 @@ LINE_ITEM_FIELDS = ("description", "quantity", "unit_price", "tax_rate", "amount
 CORE_FIELDS = ("invoice_number", "invoice_date", "supplier_name", "currency", "total")
 LLM_VERSION = "extract-invoice-v1"
 _LLM_FIELD_BASE = 0.82
-_LLM_FIELD_UNSUPPORTED = 0.76
+_LLM_DOC_TYPE_NO_EVIDENCE = 0.6
 LLM_CACHE_PREFIX = "llm:"
+_DATE_CAND_RE = re.compile(
+    r"(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}"
+    r"|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}"
+    r"|\d{1,2}-[A-Za-z]{3,9}-\d{2,4}"
+    r"|\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}"
+    r"|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})"
+)
+_NUM_TOKEN_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+_NUMERIC_FIELDS = {"subtotal", "tax", "total", "quantity", "unit_price", "tax_rate", "amount"}
 
 
 class ResultCache(Protocol):
@@ -67,6 +77,7 @@ class LlmTierResult:
     error: str | None = None
     model: str | None = None
     prompt_version: str | None = None
+    raw_digest: str | None = None
     latency_ms: int = 0
     chunks: int = 0
     cache_hits: int = 0
@@ -174,27 +185,61 @@ def _compact(value: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
-def _evidence_supports_value(value: Any, evidence: list[dict[str, Any]]) -> bool:
+def _snippet_numbers(snippet: str) -> list[Decimal]:
+    numbers: list[Decimal] = []
+    for match in _NUM_TOKEN_RE.finditer(snippet):
+        dec = to_decimal(match.group(0))
+        if dec is not None:
+            numbers.append(dec)
+    return numbers
+
+
+def _snippet_supports(field_name: str, value: Any, snippet: str) -> bool:
+    """Does ``snippet`` literally (or OCR-fuzzily) support this value?"""
+    if field_name in ("invoice_date", "due_date"):
+        iso = value if isinstance(value, str) else None
+        if iso is None:
+            return False
+        return any(
+            parse_date(match.group(0).strip(" .,;")) == iso
+            for match in _DATE_CAND_RE.finditer(snippet)
+        )
+    if field_name == "currency":
+        code = str(value).upper()
+        if code in snippet.upper():
+            return True
+        return any(
+            symbol in snippet and mapped == code for symbol, mapped in CURRENCY_SYMBOLS.items()
+        )
+    if field_name in _NUMERIC_FIELDS or isinstance(value, (int, float)):
+        val = to_decimal(value)
+        if val is None:
+            return False
+        tol = max(Decimal("0.02"), abs(val) * Decimal("0.001"))
+        return any(abs(num - val) <= tol for num in _snippet_numbers(snippet))
     compact = _compact(value)
-    if not compact or not evidence:
-        return len(compact) == 0
-    if isinstance(value, str) and value.upper() in CURRENCY_CODES:
-        code = value.upper()
-        for item in evidence:
-            snippet = str(item.get("snippet", ""))
-            if code in snippet.upper():
-                return True
-            if any(
-                symbol in snippet and mapped == code
-                for symbol, mapped in CURRENCY_SYMBOLS.items()
-            ):
-                return True
+    snippet_compact = _compact(snippet)
+    if not compact:
         return False
-    return any(compact in _compact(item.get("snippet", "")) for item in evidence)
+    if compact in snippet_compact:
+        return True
+    # OCR-noise tolerance for longer strings (short IDs must match exactly).
+    if len(compact) >= 8:
+        ratio = difflib.SequenceMatcher(None, compact, snippet_compact).ratio()
+        return ratio >= 0.85
+    return False
 
 
-def _llm_field_confidence(value: Any, evidence: list[dict[str, Any]]) -> float:
-    return _LLM_FIELD_BASE if _evidence_supports_value(value, evidence) else _LLM_FIELD_UNSUPPORTED
+def _value_supported(field_name: str, value: Any, evidence: list[dict[str, Any]]) -> bool:
+    """True when at least one cited evidence snippet supports the value."""
+    if value in (None, ""):
+        return True
+    if not evidence:
+        return False
+    return any(
+        _snippet_supports(field_name, value, str(item.get("snippet", "")))
+        for item in evidence
+    )
 
 
 def _build_llm_part(
@@ -220,7 +265,11 @@ def _build_llm_part(
                 ev = resolve_evidence(refs, line_map) if refs else []
                 if ev:
                     evidence[name] = ev
-                confidence[name] = 0.8
+                    confidence[name] = 0.8
+                else:
+                    # Classification hint without a resolvable citation: accepted at
+                    # reduced confidence (never treated as a page-extracted value).
+                    confidence[name] = _LLM_DOC_TYPE_NO_EVIDENCE
             else:
                 value = value or "unknown"
                 confidence[name] = 0.0
@@ -236,9 +285,14 @@ def _build_llm_part(
             confidence[name] = 0.0
             warnings.append(f"llm:{name} rejected (no resolvable evidence)")
             continue
+        if not _value_supported(name, value, ev):
+            data[name] = None
+            confidence[name] = 0.0
+            warnings.append(f"llm:{name} rejected (evidence does not support value)")
+            continue
         data[name] = value
         evidence[name] = ev
-        confidence[name] = _llm_field_confidence(value, ev)
+        confidence[name] = _LLM_FIELD_BASE
 
     items: list[dict[str, Any]] = []
     item_confidences: list[dict[str, float]] = []
@@ -258,21 +312,35 @@ def _build_llm_part(
         if not row_ev or (description is None and amount is None):
             warnings.append("llm: line item rejected (no resolvable evidence)")
             continue
-        out: dict[str, Any] = {"line_no": len(items) + 1}
-        item_conf: dict[str, float] = {}
+        candidate: dict[str, Any] = {"line_no": len(items) + 1}
+        candidate_conf: dict[str, float] = {}
+        candidate_evidence: dict[str, list[dict[str, Any]]] = {}
         for field_name in LINE_ITEM_FIELDS:
             value = raw_item.get(field_name)
             if value in (None, ""):
-                out[field_name] = None
-                item_conf[field_name] = 0.0
+                candidate[field_name] = None
+                candidate_conf[field_name] = 0.0
                 continue
             field_ev = resolve_evidence(refs_map.get(field_name, []), line_map) or row_ev
-            out[field_name] = value
-            item_conf[field_name] = _llm_field_confidence(value, field_ev)
+            if not _value_supported(field_name, value, field_ev):
+                candidate[field_name] = None
+                candidate_conf[field_name] = 0.0
+                warnings.append(
+                    f"llm: line_items.{index}.{field_name} rejected "
+                    "(evidence does not support value)"
+                )
+                continue
+            candidate[field_name] = value
+            candidate_conf[field_name] = _LLM_FIELD_BASE
             if field_name in ("description", "amount") or refs_map.get(field_name):
-                evidence[f"line_items.{len(items)}.{field_name}"] = field_ev
-        items.append(out)
-        item_confidences.append(item_conf)
+                candidate_evidence[field_name] = field_ev
+        if candidate.get("description") is None and candidate.get("amount") is None:
+            warnings.append("llm: line item rejected (no supported description/amount)")
+            continue
+        for field_name, field_ev in candidate_evidence.items():
+            evidence[f"line_items.{len(items)}.{field_name}"] = field_ev
+        items.append(candidate)
+        item_confidences.append(candidate_conf)
 
     if bundle.truncated:
         warnings.append("llm: document truncated at chunk limit")
@@ -326,6 +394,7 @@ def run_llm_tier(
     chunks_ok = 0
     cache_hits = 0
     latency_ms = 0
+    raw_digests: list[str] = []
 
     for chunk in bundle.chunks:
         remaining = budget_deadline - time.perf_counter()
@@ -339,6 +408,9 @@ def run_llm_tier(
             parsed = cached["data"]
             cache_hits += 1
             latency_ms += int(cached.get("latency_ms") or 0)
+            cached_digest = cached.get("raw_response_digest")
+            if isinstance(cached_digest, str) and cached_digest:
+                raw_digests.append(cached_digest)
         else:
             timeout_s = max(1.0, min(float(settings.llm_timeout_s), remaining))
             result = actual_provider.extract_json(
@@ -348,6 +420,7 @@ def run_llm_tier(
                 schema_name="invoice_extraction",
                 timeout_s=timeout_s,
                 max_tokens=int(settings.llm_max_tokens),
+                deadline=budget_deadline,
             )
             latency_ms += result.latency_ms
             if not result.ok:
@@ -357,6 +430,13 @@ def run_llm_tier(
                     break  # schema/format unsupported — no point retrying other chunks
                 continue
             parsed = result.data
+            raw_digest = (
+                hashlib.sha256(result.raw_text.encode("utf-8")).hexdigest()
+                if isinstance(result.raw_text, str) and result.raw_text
+                else None
+            )
+            if raw_digest:
+                raw_digests.append(raw_digest)
             if cache is not None and isinstance(parsed, dict):
                 cache.put(
                     key,
@@ -365,6 +445,7 @@ def run_llm_tier(
                         "model": result.model,
                         "latency_ms": result.latency_ms,
                         "prompt_version": bundle.version,
+                        "raw_response_digest": raw_digest,
                     },
                 )
         if parsed is None:
@@ -407,6 +488,11 @@ def run_llm_tier(
                         refs_map[name] = list(ref)
 
     wall_ms = int((time.perf_counter() - started) * 1000)
+    combined_digest = (
+        hashlib.sha256("|".join(raw_digests).encode("utf-8")).hexdigest()
+        if raw_digests
+        else None
+    )
     if not any_ok:
         joined = ",".join(dict.fromkeys(errors))[:180] or "llm_error"
         return LlmTierResult(
@@ -415,6 +501,7 @@ def run_llm_tier(
             error=joined,
             model=actual_provider.model,
             prompt_version=bundle.version,
+            raw_digest=combined_digest,
             latency_ms=wall_ms,
             chunks=len(bundle.chunks),
             cache_hits=cache_hits,
@@ -438,6 +525,7 @@ def run_llm_tier(
         ok=True,
         model=actual_provider.model,
         prompt_version=bundle.version,
+        raw_digest=combined_digest,
         latency_ms=wall_ms,
         chunks=len(bundle.chunks),
         cache_hits=cache_hits,
@@ -467,6 +555,22 @@ def _values_equal(field_name: str, det_value: Any, llm_value: Any, settings: Set
     if field_name in ("supplier_name", "customer_name", "supplier_address", "customer_address"):
         return _compact(det_value) == _compact(llm_value)
     return str(det_value).strip().lower() == str(llm_value).strip().lower()
+
+
+def _line_value_equal(
+    field_name: str, det_value: Any, llm_value: Any, settings: Settings
+) -> bool:
+    if field_name == "description":
+        return _compact(det_value) == _compact(llm_value)
+    a = to_decimal(det_value)
+    b = to_decimal(llm_value)
+    if a is None or b is None:
+        return False
+    tol = max(
+        Decimal(str(settings.validation_abs_tol)),
+        abs(a) * Decimal(str(settings.validation_rel_tol)),
+    )
+    return abs(a - b) <= tol
 
 
 def _items_equivalent(
@@ -701,12 +805,36 @@ def _merge_envelopes(
                     if l_ev or d_ev:
                         evidence[path] = _merge_evidence(l_ev, d_ev)
                     accepted += 1
-                else:
-                    out[field_name] = l_val
+                elif _line_value_equal(field_name, d_val, l_val, settings):
+                    out[field_name] = l_val if prefer_llm else d_val
                     item_conf[field_name] = round(min(0.95, max(d_c, l_c) + 0.04), 3)
-                    if d_ev or l_ev:
+                    if prefer_llm:
+                        evidence[path] = _merge_evidence(l_ev, d_ev)
+                    else:
                         evidence[path] = _merge_evidence(d_ev, l_ev)
                     accepted += 1
+                else:
+                    # Both sources state different values on an otherwise agreeing row:
+                    # apply the same source-preference policy as scalar fields.
+                    diff_key = f"line_items.{index}.{field_name}"
+                    differences[diff_key] = {
+                        "deterministic": d_val,
+                        "llm": l_val,
+                        "preferred": "llm" if prefer_llm else "deterministic",
+                    }
+                    if prefer_llm:
+                        out[field_name] = l_val
+                        item_conf[field_name] = round(max(0.0, l_c - 0.04), 3)
+                        evidence[path] = _merge_evidence(l_ev, d_ev)
+                    else:
+                        out[field_name] = d_val
+                        item_conf[field_name] = round(min(0.97, d_c * 0.9), 3)
+                        evidence[path] = _merge_evidence(d_ev, l_ev)
+                    warnings.append(
+                        f"conflict:{diff_key}: deterministic={_short(d_val)} "
+                        f"llm={_short(l_val)} "
+                        f"(preferred {'llm' if prefer_llm else 'deterministic'})"
+                    )
             merged_items.append(out)
             merged_item_conf.append(item_conf)
         data["line_items"] = merged_items
@@ -791,6 +919,7 @@ def fuse_extraction(
         "provider": "deterministic",
         "model": None,
         "prompt_version": None,
+        "raw_response_digest": None,
         "runtime_ms": 0,
         "llm_accepted_fields": 0,
         "differences": {},
@@ -816,6 +945,7 @@ def fuse_extraction(
     meta["llm_cache_hits"] = tier.cache_hits
     meta["model"] = tier.model
     meta["prompt_version"] = tier.prompt_version
+    meta["raw_response_digest"] = tier.raw_digest
     meta["runtime_ms"] = tier.latency_ms
 
     if not tier.ok or tier.part is None:
