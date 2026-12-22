@@ -6,8 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "VITE_DEMO=true tsc --noEmit && VITE_DEMO=true vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "preview:demo": "VITE_DEMO=true vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "clean": "rm -rf dist dist-demo"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

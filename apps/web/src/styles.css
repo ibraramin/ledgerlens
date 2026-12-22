@@ -1,347 +1,475 @@
-:root {
-  --bg: #f4f6fb;
-  --surface: #ffffff;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --muted: #64748b;
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --ok-bg: #dcfce7;
-  --ok-fg: #166534;
-  --warn-bg: #fef3c7;
-  --warn-fg: #92400e;
-  --err-bg: #fee2e2;
-  --err-fg: #991b1b;
-  --info-bg: #dbeafe;
-  --info-fg: #1e40af;
-  --radius: 12px;
+/* ==========================================================================
+   LedgerLens design system — Tailwind v4, CSS-first.
+   Direction: calm AP/finance review console — cool neutral slate surfaces,
+   indigo accent, emerald success, amber warning, red danger, crisp 1px borders.
+   Every contrast pair below is checked against WCAG 2.2 AA (see comments).
+   ========================================================================== */
+
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* --------------------------------------------------------------------------
+   1. Theme tokens exposed to Tailwind utilities (bg-surface, text-muted, …).
+      `inline` keeps utilities pointing at the runtime CSS variables so the
+      `.dark` class swaps the whole palette without regenerating utilities.
+   -------------------------------------------------------------------------- */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-skeleton: var(--skeleton);
+  --color-border: var(--border);
+  --color-control: var(--control);
+
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-strong: var(--accent-strong);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-strong: var(--success-strong);
+
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-strong: var(--danger-strong);
+
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-strong: var(--info-strong);
+
+  --color-focus: var(--focus);
+  --color-scrim: var(--scrim);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-fg-active: var(--sidebar-fg-active);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-accent: var(--sidebar-accent);
 }
 
-* {
-  box-sizing: border-box;
-}
+/* --------------------------------------------------------------------------
+   2. Static design tokens: type, radius, shadows, motion.
+      Fonts are system-only (strict CSP, offline). The display face is a
+      system serif reserved for brand + editorial moments; UI stays sans.
+   -------------------------------------------------------------------------- */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji";
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
+    ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
+    "Liberation Mono", "Courier New", monospace;
 
-body {
-  margin: 0;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial,
-    sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-}
+  --radius-card: 1rem;
 
-.app {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
+  --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.05);
+  --shadow-pop: 0 12px 32px -12px rgb(8 13 25 / 0.32), 0 4px 10px -4px rgb(8 13 25 / 0.16);
+  --shadow-lift: 0 28px 70px -28px rgb(8 13 25 / 0.42), 0 10px 24px -14px rgb(8 13 25 / 0.2);
 
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24px 0 18px;
-  gap: 16px;
-}
+  --animate-fade-in: fade-in 180ms ease-out both;
+  --animate-scale-in: scale-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-slide-in-left: slide-in-left 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-toast-in: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
-.topbar h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.subtitle {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.upload-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--primary);
-  color: #fff;
-  font-weight: 600;
-  padding: 10px 18px;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: background 0.15s ease;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
-}
-
-.upload-btn:hover {
-  background: var(--primary-dark);
-}
-
-.upload-btn.disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-.upload-btn input {
-  display: none;
-}
-
-.error-banner {
-  background: var(--err-bg);
-  color: var(--err-fg);
-  border: 1px solid #fecaca;
-  border-radius: 10px;
-  padding: 10px 14px;
-  margin-bottom: 16px;
-  font-weight: 500;
-}
-
-.layout {
-  display: grid;
-  grid-template-columns: minmax(360px, 1fr) minmax(420px, 1.25fr);
-  gap: 18px;
-  flex: 1;
-  align-items: start;
-}
-
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-.card h2 {
-  margin: 0 0 12px;
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.detail-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.detail-header h2 {
-  margin: 0;
-}
-
-.docs-table,
-.items-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.docs-table th,
-.items-table th {
-  text-align: left;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  font-weight: 600;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-.docs-table td,
-.items-table td {
-  padding: 10px 8px;
-  border-bottom: 1px solid #f1f5f9;
-  vertical-align: middle;
-}
-
-.docs-table tbody tr {
-  cursor: pointer;
-  transition: background 0.12s ease;
-}
-
-.docs-table tbody tr:hover {
-  background: #f8fafc;
-}
-
-.docs-table tbody tr.selected {
-  background: #eff6ff;
-  box-shadow: inset 3px 0 0 var(--primary);
-}
-
-.doc-name {
-  font-weight: 600;
-  word-break: break-all;
-}
-
-.doc-sub {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12.5px;
-}
-
-.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.badge-queued,
-.badge-processing {
-  background: var(--info-bg);
-  color: var(--info-fg);
-}
-
-.badge-completed {
-  background: var(--ok-bg);
-  color: var(--ok-fg);
-}
-
-.badge-review {
-  background: var(--warn-bg);
-  color: var(--warn-fg);
-}
-
-.badge-failed {
-  background: var(--err-bg);
-  color: var(--err-fg);
-}
-
-.doc-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  color: var(--muted);
-  font-size: 12px;
-  padding: 8px 10px;
-  background: #f8fafc;
-  border-radius: 8px;
-  margin-bottom: 14px;
-}
-
-.fields-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 18px;
-  margin: 0 0 16px;
-}
-
-.field {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: #fcfdff;
-}
-
-.field dt {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-
-.field dd {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  word-break: break-word;
-}
-
-.section-title {
-  margin: 4px 0 8px;
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.items-table th.num,
-.items-table td.num {
-  text-align: right;
-}
-
-.items-table td:first-child {
-  color: var(--muted);
-  width: 24px;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.findings {
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 10px;
-}
-
-.findings h3 {
-  margin: 0 0 6px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--warn-fg);
-}
-
-.findings ul {
-  margin: 0;
-  padding-left: 18px;
-}
-
-.finding {
-  margin: 2px 0;
-}
-
-.finding-error {
-  color: var(--err-fg);
-}
-
-.finding-warning {
-  color: var(--warn-fg);
-}
-
-.panel-empty {
-  padding: 28px 8px;
-  text-align: center;
-  color: var(--muted);
-}
-
-.panel-empty h2,
-.panel-empty h3 {
-  color: var(--text);
-  margin: 0 0 6px;
-}
-
-.error-text {
-  color: var(--err-fg);
-}
-
-.footer {
-  padding: 18px 0 24px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-@media (max-width: 1000px) {
-  .layout {
-    grid-template-columns: 1fr;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes slide-in-left {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. Palette — light (default) and `.dark` (class-based, set by src/theme.ts).
+      Text pairs meet >= 4.5:1; control borders & focus rings meet >= 3:1.
+   -------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  --bg: #f2f4f8;
+  --surface: #ffffff;
+  --raised: #f7f8fb;
+  --skeleton: #e3e8f0;
+  --border: #dfe4ec; /* decorative hairline */
+  --control: #7b889c; /* control boundary: 3.59:1 on surface, 3.26:1 on bg */
+
+  --text: #0f172a; /* 16.6:1 on surface */
+  --muted: #51607a; /* 6.3:1 on surface, 5.7:1 on bg */
+
+  --accent: #4338ca; /* 8.6:1 on surface */
+  --accent-hover: #3730a3;
+  --accent-fg: #ffffff; /* 8.6:1 on accent */
+  --accent-soft: #eef1ff;
+  --accent-strong: #3a33b8; /* 7.1:1 on accent-soft */
+
+  --success: #047857;
+  --success-soft: #e6f5ee;
+  --success-strong: #065f46;
+
+  --warning: #b45309;
+  --warning-soft: #fdf2dd;
+  --warning-strong: #92400e;
+
+  --danger: #b91c1c;
+  --danger-hover: #991b1b;
+  --danger-fg: #ffffff;
+  --danger-soft: #fdeceb;
+  --danger-strong: #991b1b;
+
+  --info: #0369a1;
+  --info-soft: #e4f2fb;
+  --info-strong: #075985;
+
+  --focus: #4338ca;
+  --scrim: rgb(8 13 25 / 0.56);
+
+  /* Ink surface (sidebar, brand panel) — dark in both themes. */
+  --sidebar: #0e1526;
+  --sidebar-fg: #e6ebf5;
+  --sidebar-fg-active: #ffffff;
+  --sidebar-muted: #94a3bd;
+  --sidebar-border: #1d2840;
+  --sidebar-hover: #17213a;
+  --sidebar-active: #1e2a52;
+  --sidebar-accent: #a5b4fc;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: #080d19;
+  --surface: #0f1626;
+  --raised: #151e31;
+  --skeleton: #1b2740;
+  --border: #223049;
+  --control: #56688a; /* 3.22:1 on surface, 3.46:1 on bg */
+
+  --text: #e9edf5;
+  --muted: #9ca9c0;
+
+  --accent: #8b96ff;
+  --accent-hover: #a2abff;
+  --accent-fg: #0a1020;
+  --accent-soft: #1a2148;
+  --accent-strong: #b9c1ff;
+
+  --success: #34d399;
+  --success-soft: #0d2b25;
+  --success-strong: #6ee7b7;
+
+  --warning: #fbbf24;
+  --warning-soft: #33250c;
+  --warning-strong: #fcd34d;
+
+  --danger: #f87171;
+  --danger-hover: #fb8a8a;
+  --danger-fg: #1a0a0a;
+  --danger-soft: #37161a;
+  --danger-strong: #fca5a5;
+
+  --info: #38bdf8;
+  --info-soft: #0b2a3d;
+  --info-strong: #7dd3fc;
+
+  --focus: #a5b4fc;
+  --scrim: rgb(2 5 12 / 0.72);
+
+  --sidebar: #060a14;
+  --sidebar-fg: #e9edf5;
+  --sidebar-fg-active: #ffffff;
+  --sidebar-muted: #8e9bb5;
+  --sidebar-border: #182136;
+  --sidebar-hover: #0f1728;
+  --sidebar-active: #182449;
+  --sidebar-accent: #a5b4fc;
+}
+
+/* --------------------------------------------------------------------------
+   4. Base layer
+   -------------------------------------------------------------------------- */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scrollbar-color: var(--control) transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--text);
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-fg);
+  }
+
+  /* One consistent focus indicator for every interactive element. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* Elements on the ink surface use the lighter focus color. */
+  [data-surface="ink"] :focus-visible {
+    outline-color: var(--sidebar-accent);
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+
+  /* Table base rhythm — pages add their own layout utilities. */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  th {
+    font-weight: 600;
+    text-align: left;
+  }
+
+  th,
+  td {
+    vertical-align: middle;
+  }
+
+  caption {
+    text-align: left;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  /* Subtle motion everywhere; remap everything to instant for users who ask. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Reusable utilities
+   -------------------------------------------------------------------------- */
+
+/* Tabular numerals for money, quantities and IDs in tables. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* For non-button interactive surfaces that need the same ring as controls. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* For containers focused programmatically (e.g. the error summary) where
+   :focus-visible may not match after a pointer submit. */
+@utility focus-ring-always {
+  &:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--control) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--control);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* Decorative backgrounds built from pure CSS (no external images). */
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+@utility bg-grid-ink {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+@utility bg-dots {
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 12%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* --------------------------------------------------------------------------
+   6. Small component-level styles that are awkward as utilities
+   -------------------------------------------------------------------------- */
+
+/* Native checkbox with an indeterminate-capable custom box (Checkbox.tsx).
+   The wrapper is a 1×1 grid: the input and both icons share cell 1/1 so the
+   icon paints centred on top of the box. */
+.ll-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  grid-area: 1 / 1;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  margin: 0;
+  border: 1.5px solid var(--control);
+  border-radius: 0.3125rem;
+  background-color: var(--surface);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.ll-checkbox:hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+.ll-checkbox:checked,
+.ll-checkbox:indeterminate {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ll-checkbox:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ll-checkbox-icon {
+  grid-area: 1 / 1;
+  align-self: center;
+  justify-self: center;
+  color: var(--accent-fg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease;
+}
+
+.ll-checkbox:checked ~ .ll-checkbox-icon--check,
+.ll-checkbox:indeterminate ~ .ll-checkbox-icon--minus {
+  opacity: 1;
+}
+
+/* Subtle visual lift for the primary brand mark. */
+.ll-mark-shadow {
+  filter: drop-shadow(0 6px 14px rgb(79 70 229 / 0.35));
 }

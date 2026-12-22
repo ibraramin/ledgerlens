@@ -1,8 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   base: "./",
   server: {
     port: 5173,
@@ -10,5 +11,9 @@ export default defineConfig({
       "/api": "http://localhost:8000",
       "/health": "http://localhost:8000",
     },
+  },
+  build: {
+    outDir: process.env.VITE_DEMO === "true" ? "dist-demo" : "dist",
+    sourcemap: false,
   },
 });
