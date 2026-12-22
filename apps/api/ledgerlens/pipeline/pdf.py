@@ -5,7 +5,10 @@ rendering and table-extraction hooks (PyMuPDF find_tables, pdfplumber fallback).
 
 from __future__ import annotations
 
+import logging
 import math
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,9 +18,16 @@ from ..config import Settings, get_settings
 from .content import Block, DocumentContent, PageContent
 from .errors import PipelineError
 
+logger = logging.getLogger(__name__)
+
 # Words further apart than this (PDF points) are separated by a space run wide enough
 # for column-aware regexes (tables, label ... value rows).
 _COLUMN_GAP_PT = 10.0
+
+
+def _check_deadline(deadline: float | None) -> None:
+    if deadline is not None and time.perf_counter() > deadline:
+        raise PipelineError("TIMEOUT", "Document processing exceeded the configured timeout")
 
 
 def _reconstruct_lines(page: Any) -> list[str]:
@@ -54,14 +64,19 @@ def _reconstruct_lines(page: Any) -> list[str]:
 
 
 def extract_pdf_pages(
-    path: Path | str, *, settings: Settings | None = None
+    path: Path | str,
+    *,
+    settings: Settings | None = None,
+    on_page: Callable[[int, int], None] | None = None,
+    deadline: float | None = None,
 ) -> DocumentContent:
     """Extract digital text + blocks for every page and flag pages that need OCR."""
     settings = settings or get_settings()
     try:
         doc = pymupdf.open(str(path))
     except Exception as exc:
-        raise PipelineError("UNREADABLE_PDF", f"Could not open PDF: {exc}") from exc
+        logger.debug("Could not open PDF %s: %s", path, exc)
+        raise PipelineError("UNREADABLE_PDF", "Could not open PDF file") from exc
 
     try:
         if doc.needs_pass:
@@ -79,6 +94,7 @@ def extract_pdf_pages(
 
         pages: list[PageContent] = []
         for index in range(page_count):
+            _check_deadline(deadline)
             page = doc.load_page(index)
             width = float(page.rect.width) or 1.0
             height = float(page.rect.height) or 1.0
@@ -116,6 +132,8 @@ def extract_pdf_pages(
                     quality={"needs_ocr": needs_ocr, "text_chars": len(stripped)},
                 )
             )
+            if on_page is not None:
+                on_page(index + 1, page_count)
         return DocumentContent(
             page_count=page_count,
             pages=pages,
@@ -126,7 +144,8 @@ def extract_pdf_pages(
     except PipelineError:
         raise
     except Exception as exc:
-        raise PipelineError("UNREADABLE_PDF", f"Could not read PDF pages: {exc}") from exc
+        logger.debug("Could not read PDF pages from %s: %s", path, exc)
+        raise PipelineError("UNREADABLE_PDF", "Could not read PDF pages") from exc
     finally:
         doc.close()
 
@@ -137,6 +156,7 @@ def render_pdf_pages(
     *,
     dpi: int = 150,
     max_pixels: int = 20_000_000,
+    deadline: float | None = None,
 ) -> dict[int, tuple[bytes, int, int]]:
     """Render 1-based PDF pages to PNG bytes at a capped DPI (pixel-budget aware)."""
     if not page_nos:
@@ -144,12 +164,14 @@ def render_pdf_pages(
     try:
         doc = pymupdf.open(str(path))
     except Exception as exc:
-        raise PipelineError("UNREADABLE_PDF", f"Could not open PDF: {exc}") from exc
+        logger.debug("Could not open PDF %s for rendering: %s", path, exc)
+        raise PipelineError("UNREADABLE_PDF", "Could not open PDF file") from exc
     try:
         if doc.needs_pass:
             raise PipelineError("ENCRYPTED_PDF", "PDF is password protected")
         rendered: dict[int, tuple[bytes, int, int]] = {}
         for page_no in page_nos:
+            _check_deadline(deadline)
             page = doc.load_page(page_no - 1)
             width_pt = float(page.rect.width) or 1.0
             height_pt = float(page.rect.height) or 1.0
@@ -163,7 +185,8 @@ def render_pdf_pages(
     except PipelineError:
         raise
     except Exception as exc:
-        raise PipelineError("UNREADABLE_PDF", f"Could not render PDF page: {exc}") from exc
+        logger.debug("Could not render PDF page from %s: %s", path, exc)
+        raise PipelineError("UNREADABLE_PDF", "Could not render PDF page") from exc
     finally:
         doc.close()
 

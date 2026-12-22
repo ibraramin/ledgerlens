@@ -27,9 +27,12 @@ class Settings(BaseSettings):
     max_pdf_pages: int = 1000
     max_image_pixels: int = 80_000_000
     max_image_frames: int = 100
+    max_columns_per_sheet: int = 256
     max_sheets: int = 50
     max_rows_per_sheet: int = 10_000
     max_cells_per_sheet: int = 200_000
+    max_merged_ranges: int = 5_000
+    max_total_image_pixels: int = 160_000_000
     max_xlsx_uncompressed_mb: int = 100
     max_zip_entries: int = 5_000
     max_zip_ratio: int = 200
@@ -45,7 +48,6 @@ class Settings(BaseSettings):
     ocr_preprocess: bool = True
     ocr_min_text_chars: int = 25
     ocr_min_width_px: int = 1000
-    ocr_min_dpi: int = 120
     ocr_engine: str = "rapidocr"
 
 

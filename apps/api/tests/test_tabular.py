@@ -132,6 +132,99 @@ def test_kv_table_csv_semicolon_delimiter() -> None:
     ] == [("Item One", 3.0, 20.0, 60.0), ("Item Two", 1.0, 40.0, 40.0)]
 
 
+def test_kv_sheet_with_summary_label_row_is_not_hijacked_by_flat_scan(tmp_path: Path) -> None:
+    # Regression: horizontal summary label row + values row below must not make a key/value
+    # invoice sheet look like a flat table (previously invoice fields and line items vanished).
+    csv_text = "\n".join(
+        [
+            "Invoice No:,INV-KV-9",
+            "Invoice Date:,2026-04-02",
+            "Supplier:,KV Supplies Ltd",
+            "Customer:,KV Buyer GmbH",
+            "Currency:,EUR",
+            "",
+            "Description,Qty,Unit Price,Amount",
+            "Widget,2,50.00,100.00",
+            "Service,1,20.00,20.00",
+            "",
+            "Subtotal:,Tax:,Total:",
+            "120.00,12.00,132.00",
+        ]
+    ) + "\n"
+    path = tmp_path / "kv_with_summary.csv"
+    path.write_text(csv_text, encoding="utf-8")
+    settings = get_settings()
+    content = parse_tabular(path, ".csv", settings)
+    envelopes = extract_document(content, settings)
+    assert len(envelopes) == 1
+    data = envelopes[0]["data"]
+    assert data["invoice_number"] == "INV-KV-9"
+    assert data["invoice_date"] == "2026-04-02"
+    assert data["supplier_name"] == "KV Supplies Ltd"
+    assert data["customer_name"] == "KV Buyer GmbH"
+    assert data["currency"] == "EUR"
+    assert data["subtotal"] == 120.0
+    assert data["tax"] == 12.0
+    assert data["total"] == 132.0
+    assert [(i["description"], i["amount"]) for i in data["line_items"]] == [
+        ("Widget", 100.0),
+        ("Service", 20.0),
+    ]
+    # Evidence cells for paired summary labels point at the values row below.
+    assert envelopes[0]["evidence"]["total"][0]["cell"] == "C12"
+
+
+def test_merged_cell_caps_and_range_limit(tmp_path: Path) -> None:
+    from ledgerlens.pipeline.tabular import _apply_merged, _xlsx_merged_ranges
+
+    base = get_settings()
+    # Merge area exceeding the cell budget is rejected before allocation.
+    with pytest.raises(PipelineError) as huge:
+        _apply_merged(
+            [["x"]],
+            [(1, 1, 16384, 10000)],
+            base.model_copy(update={"max_columns_per_sheet": 16384}),
+        )
+    assert huge.value.code == "SHEET_LIMIT"
+
+    # Merge adding cells past max_cells_per_sheet is rejected.
+    with pytest.raises(PipelineError) as cells:
+        _apply_merged(
+            [["x"]],
+            [(1, 1, 10, 20)],
+            base.model_copy(update={"max_cells_per_sheet": 100}),
+            existing_cells=1,
+        )
+    assert cells.value.code == "SHEET_LIMIT"
+
+    # Too many merged ranges in the workbook XML -> SHEET_LIMIT.
+    with pytest.raises(PipelineError) as many:
+        _xlsx_merged_ranges(
+            FIXTURE_XLSX, base.model_copy(update={"max_merged_ranges": 0})
+        )
+    assert many.value.code == "SHEET_LIMIT"
+
+    # Column cap applies to CSV rows too.
+    wide = tmp_path / "wide.csv"
+    wide.write_text("a,b,c,d\n1,2,3,4\n", encoding="utf-8")
+    with pytest.raises(PipelineError) as cols:
+        parse_tabular(wide, ".csv", base.model_copy(update={"max_columns_per_sheet": 3}))
+    assert cols.value.code == "SHEET_LIMIT"
+
+
+def test_parse_tabular_deadline_raises_timeout() -> None:
+    import time
+
+    with pytest.raises(PipelineError) as expired:
+        parse_tabular(
+            FIXTURE_XLSX,
+            ".xlsx",
+            get_settings(),
+            deadline=time.perf_counter() - 1.0,
+        )
+    assert expired.value.code == "TIMEOUT"
+
+
 def test_formula_without_cached_value_warns_not_executed(tmp_path: Path) -> None:
     path = tmp_path / "formula.xlsx"
     wb = openpyxl.Workbook()
@@ -251,6 +344,13 @@ def test_value_parsers() -> None:
     assert _parse_amount("EUR 300") == 300.0
     assert _parse_amount("not money") is None
     assert _parse_amount(12.345) == 12.35
+    # European formatting (dot thousands, comma decimal) must not be silently misparsed.
+    assert _parse_amount("1.234,56") == 1234.56
+    assert _parse_amount("1.234,56 EUR") == 1234.56
+    assert _parse_amount("(1.234,56)") == -1234.56
+    assert _parse_amount("12,50") == 12.5
+    assert _parse_amount("1,234") == 1234.0
+    assert _parse_amount("1,234,567.89") == 1234567.89
     assert _parse_currency("USD") == "USD"
     assert _parse_currency("$") == "USD"
     assert _parse_currency("€") == "EUR"

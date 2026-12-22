@@ -31,6 +31,7 @@ class DocumentSummary(BaseModel):
     ocr_used: bool = False
     ocr_pages: int | None = None
     quality_score: float | None = None
+    is_near_duplicate: bool = False
     duplicate_of: uuid.UUID | None = None
     error_code: str | None = None
     error_message: str | None = None

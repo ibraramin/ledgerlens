@@ -25,6 +25,7 @@ from ledgerlens.config import get_settings
 from ledgerlens.db import get_sessionmaker
 from ledgerlens.models import (
     Document,
+    DocumentEvent,
     DocumentPage,
     ExtractionVersion,
     InvoiceRecord,
@@ -117,10 +118,12 @@ def test_scanned_documents_ocr_end_to_end(client: TestClient, fixture: Path) -> 
     assert detail["findings"] == []
     extraction = detail["extraction"]
     assert extraction is not None
+    assert summary["is_near_duplicate"] is False
     _assert_invoice_fields(extraction["data"])
     assert extraction["data"]["document_type"] == "invoice"
     evidence = extraction["evidence"]["invoice_number"]
     assert evidence and evidence[0]["page"] == 1
+    assert evidence[0]["source"] == "ocr"
     assert evidence[0]["bbox"][0] < evidence[0]["bbox"][2]
 
     session = get_sessionmaker()()
@@ -159,6 +162,12 @@ def test_multi_page_scanned_tiff_completes_with_two_ocr_pages(client: TestClient
         assert all(p.source == "ocr" for p in pages)
         assert "INV-2026-0042" in pages[0].text
         assert "PAYMENT TERMS" in pages[1].text.upper()
+        events = session.scalars(
+            select(DocumentEvent).where(DocumentEvent.document_id == doc_id)
+        ).all()
+        progress = [e.detail for e in events if e.event_type == "stage.extracting_text.progress"]
+        assert any(d["phase"] == "ocr" and d["done"] == 1 and d["total"] == 2 for d in progress)
+        assert any(d["phase"] == "ocr" and d["done"] == 2 and d["total"] == 2 for d in progress)
     finally:
         session.close()
 
@@ -180,6 +189,12 @@ def test_multi_page_digital_pdf_no_ocr(client: TestClient) -> None:
         ).all()
         assert [p.source for p in pages] == ["text_layer", "text_layer"]
         assert "Payment Terms" in pages[1].text
+        events = session.scalars(
+            select(DocumentEvent).where(DocumentEvent.document_id == doc_id)
+        ).all()
+        progress = [e.detail for e in events if e.event_type == "stage.extracting_text.progress"]
+        assert any(d["phase"] == "text" and d["done"] == 1 and d["total"] == 2 for d in progress)
+        assert any(d["phase"] == "text" and d["done"] == 2 and d["total"] == 2 for d in progress)
     finally:
         session.close()
 
@@ -188,6 +203,7 @@ def test_xlsx_two_sheet_end_to_end(client: TestClient) -> None:
     doc_id, summary, detail = _upload_completed(client, FIXTURE_XLSX)
     assert summary["status"] == "completed"
     assert summary["doc_type"] == "spreadsheet_invoice"
+    assert summary["is_near_duplicate"] is False
     assert summary["sheet_count"] == 2
     assert summary["page_count"] is None
     assert summary["ocr_used"] is False
@@ -416,3 +432,108 @@ def test_document_timeout_marks_failed(client: TestClient, monkeypatch: Any) -> 
     assert detail["status"] == "failed"
     assert detail["error_code"] == "TIMEOUT"
     assert _count(ExtractionVersion) == 0
+
+
+def _upload_bytes(
+    client: TestClient, name: str, content: bytes, content_type: str = "text/csv"
+) -> Any:
+    return client.post(
+        "/api/v1/documents", files=[("files", (name, content, content_type))]
+    )
+
+
+def test_near_duplicate_image_is_flagged(client: TestClient) -> None:
+    import io
+
+    from PIL import Image
+
+    first = _post(client, FIXTURE_SCANNED_PNG)
+    assert first.status_code == 202
+    first_doc = first.json()["documents"][0]
+    assert first_doc["is_near_duplicate"] is False
+
+    # Re-encode the same scan as JPEG: different sha256 (not an exact duplicate) but visually
+    # identical -> perceptual-hash near-duplicate flag.
+    buffer = io.BytesIO()
+    with Image.open(FIXTURE_SCANNED_PNG) as image:
+        image.convert("L").save(buffer, format="JPEG", quality=82)
+    second = _upload_bytes(client, "rescan.jpg", buffer.getvalue(), "image/jpeg")
+    assert second.status_code == 202
+    second_doc = second.json()["documents"][0]
+    assert second_doc["status"] == "completed"
+    assert second_doc["is_near_duplicate"] is True
+    assert _count(Document) == 2
+    assert _count(Job) == 2
+
+
+def test_near_duplicate_fuzzy_invoice_key_is_flagged(client: TestClient) -> None:
+    header = "Invoice Number,Invoice Date,Supplier Name,Currency,Subtotal,Tax,Total\n"
+    first_csv = header + "INV-ND-100,2026-06-01,Repeat Supplier Ltd,USD,100.00,10.00,110.00\n"
+    second_csv = header + "INV-ND-999,2026-06-01,Repeat Supplier Ltd,USD,100.00,10.00,110.00\n"
+    third_csv = header + "INV-ND-777,2026-06-01,Other Vendor Inc,USD,100.00,10.00,110.00\n"
+
+    first = _upload_bytes(client, "first.csv", first_csv.encode())
+    assert first.status_code == 202
+    assert first.json()["documents"][0]["is_near_duplicate"] is False
+
+    # Same supplier + same date + same total, different invoice number -> fuzzy near duplicate.
+    second = _upload_bytes(client, "second.csv", second_csv.encode())
+    assert second.status_code == 202
+    assert second.json()["documents"][0]["is_near_duplicate"] is True
+
+    # Different supplier -> not flagged.
+    third = _upload_bytes(client, "third.csv", third_csv.encode())
+    assert third.status_code == 202
+    assert third.json()["documents"][0]["is_near_duplicate"] is False
+
+
+def test_over_length_fields_are_truncated_not_crashing(client: TestClient) -> None:
+    long_supplier = "S" * 300
+    long_invoice = "N" * 180
+    csv_text = (
+        "Invoice Number,Invoice Date,Supplier Name,Currency,Subtotal,Tax,Total\n"
+        f"{long_invoice},2026-07-01,{long_supplier},USD,10.00,1.00,11.00\n"
+    )
+    response = _upload_bytes(client, "long_fields.csv", csv_text.encode())
+    assert response.status_code == 202
+    summary = response.json()["documents"][0]
+    assert summary["status"] == "completed"
+    assert summary["error_code"] is None
+    assert len(summary["invoice_number"]) == 128
+    assert len(summary["supplier_name"]) == 255
+    detail = client.get(f"/api/v1/documents/{summary['id']}").json()
+    assert len(detail["extraction"]["data"]["invoice_number"]) == 128
+    assert len(detail["extraction"]["data"]["supplier_name"]) == 255
+    session = get_sessionmaker()()
+    try:
+        record = session.scalars(select(InvoiceRecord)).one()
+        assert len(record.invoice_number or "") == 128
+        assert len(record.supplier_name or "") == 255
+    finally:
+        session.close()
+
+
+def test_long_filename_is_sanitized_and_accepted(client: TestClient) -> None:
+    long_name = ("a" * 300) + ".pdf"
+    response = _upload_bytes(client, long_name, FIXTURE_PDF.read_bytes(), "application/pdf")
+    assert response.status_code == 202
+    doc = response.json()["documents"][0]
+    assert doc["status"] == "completed"
+    assert len(doc["filename"]) <= 255
+    assert doc["filename"].endswith(".pdf")
+
+
+def test_invalid_second_file_leaves_no_orphan_blobs(client: TestClient) -> None:
+    blob_root = get_settings().storage_dir / "blobs"
+    response = client.post(
+        "/api/v1/documents",
+        files=[
+            ("files", ("good.pdf", FIXTURE_PDF.read_bytes(), "application/pdf")),
+            ("files", ("bad.pdf", b"not a pdf at all", "application/pdf")),
+        ],
+    )
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "MAGIC_MISMATCH"
+    assert _count(Document) == 0
+    committed = list(blob_root.glob("*/*")) if blob_root.exists() else []
+    assert committed == [], f"orphan blobs committed: {committed}"

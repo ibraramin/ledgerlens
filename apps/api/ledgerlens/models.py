@@ -73,6 +73,7 @@ class Document(Base):
     ocr_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     ocr_pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
     quality_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    is_near_duplicate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     doc_metadata: Mapped[dict[str, Any] | None] = mapped_column(
         "metadata", JSONB, nullable=True
     )

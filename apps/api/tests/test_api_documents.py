@@ -322,7 +322,9 @@ def test_unexpected_error_marks_document_failed(client: TestClient, monkeypatch:
     detail = client.get(f"/api/v1/documents/{doc_id}").json()
     assert detail["status"] == "failed"
     assert detail["error_code"] == "INTERNAL_ERROR"
-    assert "synthetic boom" in detail["error_message"]
+    # Raw exception text must never leak through the API-visible error message.
+    assert detail["error_message"] == "Internal error while processing document"
+    assert "synthetic boom" not in detail["error_message"]
 
     session = get_sessionmaker()()
     try:

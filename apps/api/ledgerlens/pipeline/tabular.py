@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import posixpath
 import re
+import time
 import zipfile
 from collections.abc import Callable
-from datetime import date, datetime, time
+from datetime import date, datetime
+from datetime import time as dt_time
 from decimal import Decimal
 from itertools import zip_longest
 from pathlib import Path
@@ -38,6 +41,13 @@ from ..config import Settings
 from .content import DocumentContent, Sheet
 from .deterministic import CURRENCY_CODES, CURRENCY_SYMBOLS, parse_date
 from .errors import PipelineError
+
+logger = logging.getLogger(__name__)
+
+
+def _check_deadline(deadline: float | None) -> None:
+    if deadline is not None and time.perf_counter() > deadline:
+        raise PipelineError("TIMEOUT", "Document processing exceeded the configured timeout")
 
 # --------------------------------------------------------------------------- synonyms
 
@@ -166,6 +176,44 @@ def _parse_text(value: Any) -> str | None:
     return text or None
 
 
+_CURRENCY_TOKENS = ("US$", "CA$", "AU$", "USD", "EUR", "GBP", "INR", "BDT", "CAD", "AUD",
+                    "JPY", "CNY", "CHF", "SGD", "$", "€", "£", "₹", "৳", "¥")
+
+
+def _normalize_numeric_text(text: str) -> str | None:
+    """Normalize US and European grouping/decimal separators to a plain decimal string.
+
+    - "1,234.56" -> "1234.56" (comma thousands)
+    - "1.234,56" -> "1234.56" (dot thousands, comma decimal)
+    - "12,50" -> "12.50" (comma decimal, no dot)
+    - "1,234" -> "1234" (grouped thousands, no dot/decimal part)
+    Returns None when the text is not a valid number.
+    """
+    cleaned = text
+    for token in _CURRENCY_TOKENS:
+        cleaned = cleaned.replace(token, " ")
+    cleaned = re.sub(r"\s+", "", cleaned).replace("\u00a0", "")
+    if not cleaned:
+        return None
+    has_dot = "." in cleaned
+    has_comma = "," in cleaned
+    if has_dot and has_comma:
+        if cleaned.rfind(",") > cleaned.rfind("."):
+            cleaned = cleaned.replace(".", "").replace(",", ".")  # European
+        else:
+            cleaned = cleaned.replace(",", "")  # US
+    elif has_comma:
+        if re.fullmatch(r"[-+]?\d{1,3}(?:,\d{3})+", cleaned):
+            cleaned = cleaned.replace(",", "")  # grouped thousands
+        elif re.fullmatch(r"[-+]?\d+,\d+", cleaned) and cleaned.count(",") == 1:
+            cleaned = cleaned.replace(",", ".")  # decimal comma
+        else:
+            return None
+    if not re.fullmatch(r"[-+]?\d+(?:\.\d+)?", cleaned):
+        return None
+    return cleaned
+
+
 def _parse_amount(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None
@@ -183,15 +231,13 @@ def _parse_amount(value: Any) -> float | None:
     negative = text.startswith("(") and text.endswith(")")
     if negative:
         text = text[1:-1].strip()
-    cleaned = text
-    for token in ("US$", "CA$", "AU$", "USD", "EUR", "GBP", "INR", "BDT", "CAD", "AUD", "JPY",
-                  "CNY", "CHF", "SGD", "$", "€", "£", "₹", "৳", "¥"):
-        cleaned = cleaned.replace(token, " ")
-    cleaned = cleaned.replace(",", "").strip()
-    match = re.fullmatch(r"[-+]?\d+(?:\.\d+)?", cleaned)
-    if not match:
+    normalized = _normalize_numeric_text(text)
+    if normalized is None:
         return None
-    number = float(cleaned)
+    try:
+        number = float(normalized)
+    except ValueError:
+        return None
     if negative:
         number = -abs(number)
     return round(number, 2)
@@ -205,10 +251,13 @@ def _parse_qty(value: Any) -> float | None:
             return round(float(value), 4)
         except (TypeError, ValueError):
             return None
-    text = str(value).strip().replace(",", "")
-    if re.fullmatch(r"[-+]?\d+(?:\.\d+)?", text):
-        return round(float(text), 4)
-    return None
+    normalized = _normalize_numeric_text(str(value).strip())
+    if normalized is None:
+        return None
+    try:
+        return round(float(normalized), 4)
+    except ValueError:
+        return None
 
 
 def _parse_rate(value: Any) -> float | None:
@@ -216,10 +265,13 @@ def _parse_rate(value: Any) -> float | None:
         return None
     if isinstance(value, (int, float, Decimal)):
         return round(float(value), 4)
-    text = str(value).strip().replace("%", "").replace(",", "")
-    if re.fullmatch(r"[-+]?\d+(?:\.\d+)?", text):
-        return round(float(text), 4)
-    return None
+    normalized = _normalize_numeric_text(str(value).strip().replace("%", ""))
+    if normalized is None:
+        return None
+    try:
+        return round(float(normalized), 4)
+    except ValueError:
+        return None
 
 
 def _parse_date_value(value: Any) -> str | None:
@@ -305,14 +357,21 @@ def _is_empty_row(row: list[Any]) -> bool:
 
 
 def _xlsx_merged_ranges(
-    path: Path, max_bytes: int = 5 * 1024 * 1024
+    path: Path, settings: Settings, max_bytes: int = 5 * 1024 * 1024
 ) -> dict[str, list[tuple[int, int, int, int]]]:
-    """Read merged-cell ranges from the worksheet XML (read-only mode hides them)."""
+    """Read merged-cell ranges from worksheet XML with streaming parse + caps."""
     result: dict[str, list[tuple[int, int, int, int]]] = {}
     try:
         if path.stat().st_size > max_bytes:
             return result
         with zipfile.ZipFile(path) as zf:
+            for required in ("xl/workbook.xml", "xl/_rels/workbook.xml.rels"):
+                try:
+                    info = zf.getinfo(required)
+                except KeyError:
+                    return result
+                if info.file_size > 2 * 1024 * 1024:
+                    raise PipelineError("SHEET_LIMIT", "Workbook metadata is too large")
             workbook_root = ElementTree.fromstring(zf.read("xl/workbook.xml"))
             rels_root = ElementTree.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
             rel_map: dict[str, str] = {}
@@ -330,6 +389,7 @@ def _xlsx_merged_ranges(
                             break
                     if name and rid:
                         entries.append((name, rid))
+            total_ranges = 0
             for name, rid in entries:
                 target = rel_map.get(rid, "")
                 if not target:
@@ -338,31 +398,64 @@ def _xlsx_merged_ranges(
                     target.lstrip("/") if target.startswith("/") else posixpath.join("xl", target)
                 )
                 part = posixpath.normpath(part)
+                ranges: list[tuple[int, int, int, int]] = []
                 try:
-                    sheet_root = ElementTree.fromstring(zf.read(part))
+                    handle = zf.open(part)
                 except KeyError:
                     continue
-                ranges: list[tuple[int, int, int, int]] = []
-                for el in sheet_root.iter():
-                    if el.tag.endswith("}mergeCell") and el.attrib.get("ref"):
-                        try:
-                            bounds = openpyxl.utils.cell.range_boundaries(el.attrib["ref"])
-                        except Exception:  # noqa: BLE001 - ignore malformed range refs
-                            continue
-                        if bounds is not None:
-                            min_col, min_row, max_col, max_row = bounds
-                            ranges.append(
-                                (int(min_col), int(min_row), int(max_col), int(max_row))
-                            )
+                with handle:
+                    for _event, el in ElementTree.iterparse(handle, events=("end",)):
+                        if el.tag.endswith("}mergeCell"):
+                            ref = el.attrib.get("ref")
+                            if ref:
+                                try:
+                                    bounds = openpyxl.utils.cell.range_boundaries(ref)
+                                except Exception:  # noqa: BLE001 - malformed ref ignored
+                                    bounds = None
+                                if bounds is not None:
+                                    min_col, min_row, max_col, max_row = bounds
+                                    total_ranges += 1
+                                    if total_ranges > settings.max_merged_ranges:
+                                        raise PipelineError(
+                                            "SHEET_LIMIT",
+                                            "Workbook has too many merged cell ranges",
+                                        )
+                                    ranges.append(
+                                        (
+                                            int(min_col),
+                                            int(min_row),
+                                            int(max_col),
+                                            int(max_row),
+                                        )
+                                    )
+                        el.clear()
                 if ranges:
                     result[name] = ranges
-    except Exception:  # noqa: BLE001 - merged cells are best effort
+    except PipelineError:
+        raise
+    except Exception:  # noqa: BLE001 - merged cells are best effort for odd XML
         return {}
     return result
 
 
-def _apply_merged(rows: list[list[Any]], ranges: list[tuple[int, int, int, int]]) -> None:
+def _apply_merged(
+    rows: list[list[Any]],
+    ranges: list[tuple[int, int, int, int]],
+    settings: Settings,
+    existing_cells: int = 0,
+) -> None:
+    added = 0
     for min_col, min_row, max_col, max_row in ranges:
+        if max_col > settings.max_columns_per_sheet:
+            raise PipelineError(
+                "SHEET_LIMIT",
+                f"Sheet exceeds {settings.max_columns_per_sheet} columns",
+            )
+        area = (max_row - min_row + 1) * (max_col - min_col + 1)
+        if area > settings.max_cells_per_sheet:
+            raise PipelineError(
+                "SHEET_LIMIT", "Merged cell range exceeds the configured cell limit"
+            )
         r0, c0 = min_row - 1, min_col - 1
         if r0 < 0 or r0 >= len(rows) or c0 < 0 or c0 >= len(rows[r0]):
             continue
@@ -373,9 +466,20 @@ def _apply_merged(rows: list[list[Any]], ranges: list[tuple[int, int, int, int]]
             row = rows[r]
             for c in range(c0, max_col):
                 while len(row) <= c:
+                    if c + 1 > settings.max_columns_per_sheet:
+                        raise PipelineError(
+                            "SHEET_LIMIT",
+                            f"Sheet exceeds {settings.max_columns_per_sheet} columns",
+                        )
                     row.append(None)
                 if row[c] is None:
                     row[c] = value
+                    added += 1
+                    if existing_cells + added > settings.max_cells_per_sheet:
+                        raise PipelineError(
+                            "SHEET_LIMIT",
+                            f"Sheet exceeds {settings.max_cells_per_sheet} cells",
+                        )
 
 
 def _xlsx_value(value: Any) -> Any:
@@ -385,7 +489,7 @@ def _xlsx_value(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, date):
         return value.isoformat()
-    if isinstance(value, time):
+    if isinstance(value, dt_time):
         return value.isoformat()
     if isinstance(value, Decimal):
         return float(value)
@@ -421,20 +525,29 @@ def _zip_guard(path: Path, settings: Settings) -> None:
             if "xl/workbook.xml" not in set(zf.namelist()):
                 raise PipelineError("CORRUPT_FILE", "XLSX archive has no workbook part")
     except zipfile.BadZipFile as exc:
-        raise PipelineError("CORRUPT_FILE", f"Corrupt XLSX archive: {exc}") from exc
+        logger.debug("Corrupt XLSX archive: %s", exc)
+        raise PipelineError("CORRUPT_FILE", "Corrupt XLSX archive") from exc
     except PipelineError:
         raise
     except OSError as exc:
-        raise PipelineError("CORRUPT_FILE", f"Could not read XLSX archive: {exc}") from exc
+        logger.debug("Could not read XLSX archive: %s", exc)
+        raise PipelineError("CORRUPT_FILE", "Could not read XLSX archive") from exc
 
 
-def _load_xlsx(path: Path, settings: Settings) -> list[Sheet]:
+def _load_xlsx(
+    path: Path,
+    settings: Settings,
+    deadline: float | None = None,
+    on_sheet: Callable[[int, int], None] | None = None,
+) -> list[Sheet]:
     _zip_guard(path, settings)
-    merged = _xlsx_merged_ranges(path)
+    _check_deadline(deadline)
+    merged = _xlsx_merged_ranges(path, settings)
     try:
         wb_values = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:  # noqa: BLE001 - corrupt workbook boundary
-        raise PipelineError("CORRUPT_FILE", f"Could not open XLSX workbook: {exc}") from exc
+        logger.debug("Could not open XLSX workbook: %s", exc)
+        raise PipelineError("CORRUPT_FILE", "Could not open XLSX workbook") from exc
     try:
         names = list(wb_values.sheetnames)
         if len(names) > settings.max_sheets:
@@ -445,6 +558,7 @@ def _load_xlsx(path: Path, settings: Settings) -> list[Sheet]:
         try:
             sheets: list[Sheet] = []
             for name in names:
+                _check_deadline(deadline)
                 ws_values = wb_values[name]
                 ws_formulas = wb_formulas[name]
                 rows: list[list[Any]] = []
@@ -457,6 +571,8 @@ def _load_xlsx(path: Path, settings: Settings) -> list[Sheet]:
                 for row_idx, (vrow, frow) in enumerate(
                     zip_longest(value_iter, formula_iter), start=1
                 ):
+                    if row_idx % 128 == 0:
+                        _check_deadline(deadline)
                     if row_idx > settings.max_rows_per_sheet:
                         raise PipelineError(
                             "SHEET_LIMIT",
@@ -479,6 +595,11 @@ def _load_xlsx(path: Path, settings: Settings) -> list[Sheet]:
                     cells = [_xlsx_value(v) for v in vrow]
                     while cells and cells[-1] is None:
                         cells.pop()
+                    if len(cells) > settings.max_columns_per_sheet:
+                        raise PipelineError(
+                            "SHEET_LIMIT",
+                            f"Sheet '{name}' exceeds {settings.max_columns_per_sheet} columns",
+                        )
                     cell_count += sum(1 for cell in cells if cell is not None)
                     if cell_count > settings.max_cells_per_sheet:
                         raise PipelineError(
@@ -491,7 +612,7 @@ def _load_xlsx(path: Path, settings: Settings) -> list[Sheet]:
                     rows.pop()
                 sheet_ranges = merged.get(name, [])
                 if sheet_ranges:
-                    _apply_merged(rows, sheet_ranges)
+                    _apply_merged(rows, sheet_ranges, settings, existing_cells=cell_count)
                 if formula_count > 20:
                     warnings.append(
                         f"formula_without_cached_value:+{formula_count - 20} more"
@@ -509,13 +630,16 @@ def _load_xlsx(path: Path, settings: Settings) -> list[Sheet]:
                         },
                     )
                 )
+                if on_sheet is not None:
+                    on_sheet(len(sheets), len(names))
             return sheets
         finally:
             wb_formulas.close()
     except PipelineError:
         raise
     except Exception as exc:  # noqa: BLE001 - corrupt/unsupported workbook structure
-        raise PipelineError("CORRUPT_FILE", f"Could not read XLSX workbook: {exc}") from exc
+        logger.debug("Could not read XLSX workbook: %s", exc)
+        raise PipelineError("CORRUPT_FILE", "Could not read XLSX workbook") from exc
     finally:
         wb_values.close()
 
@@ -549,11 +673,17 @@ def _xls_value(cell: Any, datemode: int) -> Any:
     return str(cell.value) if cell.value is not None else None
 
 
-def _load_xls(path: Path, settings: Settings) -> list[Sheet]:
+def _load_xls(
+    path: Path,
+    settings: Settings,
+    deadline: float | None = None,
+    on_sheet: Callable[[int, int], None] | None = None,
+) -> list[Sheet]:
     try:
         book = xlrd.open_workbook(str(path), on_demand=True)
     except Exception as exc:  # noqa: BLE001 - corrupt/encrypted OLE workbook
-        raise PipelineError("CORRUPT_FILE", f"Could not open XLS workbook: {exc}") from exc
+        logger.debug("Could not open XLS workbook: %s", exc)
+        raise PipelineError("CORRUPT_FILE", "Could not open XLS workbook") from exc
     try:
         if book.nsheets > settings.max_sheets:
             raise PipelineError(
@@ -561,15 +691,23 @@ def _load_xls(path: Path, settings: Settings) -> list[Sheet]:
             )
         sheets: list[Sheet] = []
         for sheet_index in range(book.nsheets):
+            _check_deadline(deadline)
             sheet = book.sheet_by_index(sheet_index)
             if sheet.nrows > settings.max_rows_per_sheet:
                 raise PipelineError(
                     "SHEET_LIMIT",
                     f"Sheet '{sheet.name}' exceeds {settings.max_rows_per_sheet} rows",
                 )
+            if sheet.ncols > settings.max_columns_per_sheet:
+                raise PipelineError(
+                    "SHEET_LIMIT",
+                    f"Sheet '{sheet.name}' exceeds {settings.max_columns_per_sheet} columns",
+                )
             rows: list[list[Any]] = []
             cell_count = 0
             for r in range(sheet.nrows):
+                if r % 128 == 0:
+                    _check_deadline(deadline)
                 row = [_xls_value(sheet.cell(r, c), book.datemode) for c in range(sheet.ncols)]
                 while row and row[-1] is None:
                     row.pop()
@@ -584,11 +722,14 @@ def _load_xls(path: Path, settings: Settings) -> list[Sheet]:
                 rows.pop()
             # merged_cells is available when formatting_info=True; not loaded (on_demand caps RAM)
             sheets.append(Sheet(name=str(sheet.name), rows=rows))
+            if on_sheet is not None:
+                on_sheet(len(sheets), book.nsheets)
         return sheets
     except PipelineError:
         raise
     except Exception as exc:  # noqa: BLE001 - corrupt sheet data
-        raise PipelineError("CORRUPT_FILE", f"Could not read XLS workbook: {exc}") from exc
+        logger.debug("Could not read XLS workbook: %s", exc)
+        raise PipelineError("CORRUPT_FILE", "Could not read XLS workbook") from exc
     finally:
         book.release_resources()
 
@@ -629,7 +770,13 @@ def _decode_csv_bytes(raw: bytes) -> str | None:
         return None
 
 
-def _load_csv(path: Path, settings: Settings) -> list[Sheet]:
+def _load_csv(
+    path: Path,
+    settings: Settings,
+    deadline: float | None = None,
+    on_sheet: Callable[[int, int], None] | None = None,
+) -> list[Sheet]:
+    _check_deadline(deadline)
     raw = path.read_bytes()
     if not raw.strip():
         raise PipelineError("NO_TEXT_FOUND", "CSV file has no content")
@@ -648,9 +795,15 @@ def _load_csv(path: Path, settings: Settings) -> list[Sheet]:
     cell_count = 0
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
     for row_count, raw_row in enumerate(reader, start=1):
+        if row_count % 256 == 0:
+            _check_deadline(deadline)
         if row_count > settings.max_rows_per_sheet:
             raise PipelineError(
                 "SHEET_LIMIT", f"CSV exceeds {settings.max_rows_per_sheet} rows"
+            )
+        if len(raw_row) > settings.max_columns_per_sheet:
+            raise PipelineError(
+                "SHEET_LIMIT", f"CSV exceeds {settings.max_columns_per_sheet} columns"
             )
         row: list[Any] = [cell.strip() if isinstance(cell, str) and cell.strip() else None
                           for cell in raw_row]
@@ -671,6 +824,8 @@ def _load_csv(path: Path, settings: Settings) -> list[Sheet]:
     encoding = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else (
         "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "charset-normalizer"
     )
+    if on_sheet is not None:
+        on_sheet(1, 1)
     return [
         Sheet(
             name=path.stem or "csv",
@@ -684,16 +839,23 @@ def _load_csv(path: Path, settings: Settings) -> list[Sheet]:
     ]
 
 
-def parse_tabular(path: Path | str, extension: str, settings: Settings) -> DocumentContent:
+def parse_tabular(
+    path: Path | str,
+    extension: str,
+    settings: Settings,
+    *,
+    deadline: float | None = None,
+    on_sheet: Callable[[int, int], None] | None = None,
+) -> DocumentContent:
     """Parse an XLSX/XLS/CSV file into a spreadsheet ``DocumentContent``."""
     path = Path(path)
     ext = extension.lower().lstrip(".")
     if ext == "xlsx":
-        sheets = _load_xlsx(path, settings)
+        sheets = _load_xlsx(path, settings, deadline, on_sheet)
     elif ext == "xls":
-        sheets = _load_xls(path, settings)
+        sheets = _load_xls(path, settings, deadline, on_sheet)
     elif ext == "csv":
-        sheets = _load_csv(path, settings)
+        sheets = _load_csv(path, settings, deadline, on_sheet)
     else:
         raise PipelineError("UNSUPPORTED_TYPE", f"Unsupported spreadsheet type '.{ext}'")
 
@@ -818,6 +980,8 @@ def _flat_header(row: list[Any]) -> tuple[dict[str, int], dict[str, int]] | None
         if cell is None or (isinstance(cell, str) and not cell.strip()):
             continue
         non_empty += 1
+        if isinstance(cell, str) and cell.strip().endswith(":"):
+            return None  # "Label:" style cells belong to key/value rows, not flat headers
         canon, inline = _split_label_value(cell)
         if canon is not None:
             if inline is not None:
@@ -845,20 +1009,23 @@ def _flat_header(row: list[Any]) -> tuple[dict[str, int], dict[str, int]] | None
 
 
 def _parse_flat_sheet(
-    sheet: Sheet, settings: Settings
+    sheet: Sheet, settings: Settings, header_idx: int | None = None
 ) -> list[_RecordBuilder]:
     rows = sheet.rows
-    header_idx: int | None = None
     canonical_cols: dict[str, int] = {}
     line_cols: dict[str, int] = {}
-    for idx, row in enumerate(rows):
-        header = _flat_header(row)
-        if header is not None:
-            header_idx = idx
-            canonical_cols, line_cols = header
-            break
+    if header_idx is None:
+        for idx, row in enumerate(rows):
+            header = _flat_header(row)
+            if header is not None:
+                header_idx = idx
+                break
     if header_idx is None:
         return []
+    header = _flat_header(rows[header_idx])
+    if header is None:
+        return []
+    canonical_cols, line_cols = header
 
     records: list[_RecordBuilder] = []
     desc_col = line_cols.get("description")
@@ -1028,12 +1195,17 @@ def _parse_kv_sheet(sheet: Sheet) -> _RecordBuilder | None:
         table_end = r
 
     record = _RecordBuilder()
+    skip_rows: set[int] = set()
     for r, row in enumerate(rows):
         if (
             table_header_idx is not None
             and table_end is not None
             and table_header_idx <= r < table_end
         ):
+            continue
+        if r in skip_rows:
+            continue
+        if _pair_label_row_with_values(record, rows, r, skip_rows, sheet.name):
             continue
         _scan_kv_row(record, row, r, sheet.name)
     for item, evidence_cells, confidence in items:
@@ -1044,14 +1216,100 @@ def _parse_kv_sheet(sheet: Sheet) -> _RecordBuilder | None:
     return record
 
 
+def _kv_pair_in_row(row: list[Any]) -> bool:
+    """True when the row contains at least one canonical label paired with a value."""
+    if _flat_header(row) is not None:
+        return False
+    for col, cell in enumerate(row):
+        canon, inline = _split_label_value(cell)
+        if canon is None:
+            continue
+        if inline is not None:
+            return True
+        probe = col + 1
+        while probe < len(row):
+            nxt = row[probe]
+            if nxt is None or (isinstance(nxt, str) and not nxt.strip()):
+                probe += 1
+                continue
+            next_canon, _ = _split_label_value(nxt)
+            if next_canon is None:
+                return True
+            break
+    return False
+
+
+def _detect_sheet_layout(rows: list[list[Any]]) -> tuple[str, int] | None:
+    """Find the earliest layout anchor: flat header, line-item header or key/value row.
+
+    Deciding by anchor order prevents a horizontal summary label row near the bottom of a
+    key/value sheet from being mistaken for a flat-table header.
+    """
+    for idx, row in enumerate(rows):
+        if _flat_header(row) is not None:
+            return ("flat", idx)
+        if _line_item_header(row) is not None:
+            return ("kv", idx)
+        if _kv_pair_in_row(row):
+            return ("kv", idx)
+    return None
+
+
+def _pair_label_row_with_values(
+    record: _RecordBuilder,
+    rows: list[list[Any]],
+    r: int,
+    skip_rows: set[int],
+    sheet_name: str,
+) -> bool:
+    """Pair a label-only row (e.g. ``Subtotal: | Tax: | Total:``) with the numeric row below."""
+    row = rows[r]
+    labels: list[tuple[int, str]] = []
+    has_inline = False
+    for col, cell in enumerate(row):
+        canon, inline = _split_label_value(cell)
+        if canon is None:
+            continue
+        if inline is not None:
+            has_inline = True
+            break
+        labels.append((col, canon))
+    if has_inline or len(labels) < 2 or r + 1 >= len(rows):
+        return False
+    next_row = rows[r + 1]
+    if _is_empty_row(next_row):
+        return False
+    paired: list[tuple[str, int, Any]] = []
+    for col, canon in labels:
+        value_col: int | None = None
+        if col < len(next_row) and next_row[col] is not None:
+            value_col = col
+        elif col + 1 < len(next_row) and next_row[col + 1] is not None:
+            value_col = col + 1
+        if value_col is None:
+            continue
+        raw = next_row[value_col]
+        if _FIELD_PARSERS[canon](raw) is None:
+            continue
+        paired.append((canon, value_col, raw))
+    if len(paired) < 2:
+        return False
+    for canon, value_col, raw in paired:
+        record.set_parsed(canon, raw, sheet_name, _cell_ref(r + 1, value_col))
+    skip_rows.add(r + 1)
+    return True
+
+
 def extract_tabular(content: DocumentContent, settings: Settings) -> list[dict[str, Any]]:
     """Extract canonical invoice envelope(s) from parsed sheets (flat or key/value+table)."""
     records: list[_RecordBuilder] = []
     for sheet in content.sheets:
-        flat_records = _parse_flat_sheet(sheet, settings)
-        if flat_records:
-            records.extend(flat_records)
-            continue
+        layout = _detect_sheet_layout(sheet.rows)
+        if layout is not None and layout[0] == "flat":
+            flat_records = _parse_flat_sheet(sheet, settings, header_idx=layout[1])
+            if flat_records:
+                records.extend(flat_records)
+                continue
         kv_record = _parse_kv_sheet(sheet)
         if kv_record is not None:
             records.append(kv_record)

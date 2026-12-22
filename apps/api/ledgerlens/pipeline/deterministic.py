@@ -120,13 +120,13 @@ def _detect_currency(text: str) -> str | None:
 
 
 def _evidence(
-    pages_blocks: list[tuple[int, list[Block]]], *needles: str
+    pages_blocks: list[tuple[int, str, list[Block]]], *needles: str
 ) -> list[dict[str, Any]]:
     for needle in needles:
         normalized = " ".join(needle.split()).lower()
         if not normalized:
             continue
-        for page_no, blocks in pages_blocks:
+        for page_no, source, blocks in pages_blocks:
             for block in blocks:
                 haystack = " ".join(block.text.split()).lower()
                 if normalized in haystack:
@@ -135,7 +135,7 @@ def _evidence(
                             "page": page_no,
                             "bbox": block.bbox,
                             "snippet": " ".join(block.text.split())[:160],
-                            "source": "text_layer",
+                            "source": source,
                         }
                     ]
     return []
@@ -143,7 +143,9 @@ def _evidence(
 
 def extract_invoice_v0(content: PdfContent) -> dict[str, Any]:
     full_text = "\n".join(page.text for page in content.pages)
-    pages_blocks = [(page.page_no, page.blocks) for page in content.pages]
+    pages_blocks = [
+        (page.page_no, page.source or "text_layer", page.blocks) for page in content.pages
+    ]
     evidence: dict[str, Any] = {}
     confidence: dict[str, float] = {}
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 import pytest
 from conftest import (
@@ -61,6 +62,18 @@ def test_pixel_bomb_and_corrupt_images() -> None:
     with pytest.raises(PipelineError) as capped:
         load_image_pages(FIXTURE_SCANNED_PNG, tiny)
     assert capped.value.code == "IMAGE_TOO_LARGE"
+
+
+def test_later_frame_pixel_cap_is_enforced(tmp_path: Path) -> None:
+    first = Image.new("L", (300, 300), 255)
+    second = Image.new("L", (1500, 1400), 200)
+    tiff_path = tmp_path / "two_frames.tiff"
+    first.save(tiff_path, save_all=True, append_images=[second], format="TIFF")
+    settings = get_settings().model_copy(update={"max_image_pixels": 1_000_000})
+    with pytest.raises(PipelineError) as capped:
+        load_image_pages(tiff_path, settings)
+    assert capped.value.code == "IMAGE_TOO_LARGE"
+    assert "frame 2" in capped.value.message
 
 
 def test_frame_cap() -> None:

@@ -14,11 +14,14 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import importlib.metadata
 import logging
+import math
 import multiprocessing as mp
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -30,8 +33,18 @@ from ..pipeline.errors import PipelineError
 
 logger = logging.getLogger(__name__)
 
-OCR_PIPELINE_VERSION = "ocr-v1"
+OCR_PIPELINE_VERSION = "ocr-v2"
 ENGINE_NAME = "rapidocr"
+
+
+def _engine_version() -> str:
+    try:
+        return str(importlib.metadata.version("rapidocr"))
+    except Exception:  # noqa: BLE001 - metadata unavailable in some packaged contexts
+        return "unknown"
+
+
+ENGINE_VERSION = _engine_version()
 
 
 class OcrEngine(Protocol):
@@ -114,9 +127,7 @@ def get_ocr_engine(settings: Settings | None = None) -> OcrEngine:
                 settings = settings or get_settings()
                 engine_name = settings.ocr_engine.lower()
                 if engine_name not in ("rapidocr", ENGINE_NAME):
-                    raise PipelineError(
-                        "OCR_ENGINE_UNAVAILABLE", f"Unknown OCR engine '{engine_name}'"
-                    )
+                    raise RuntimeError(f"OCR engine '{engine_name}' is not available")
                 _engine = RapidOcrEngine()
     return _engine
 
@@ -200,7 +211,6 @@ def preprocess_for_ocr(
     dpi_hint: float | None = None,
     enabled: bool = True,
     min_width_px: int = 1000,
-    min_dpi: int = 120,
 ) -> tuple[np.ndarray, dict[str, Any]]:
     """Light, deterministic preprocessing + page quality metrics."""
     if image_bgr.ndim == 2:
@@ -354,7 +364,6 @@ def _recognize_bgr(
         dpi_hint=dpi_hint,
         enabled=settings.ocr_preprocess,
         min_width_px=settings.ocr_min_width_px,
-        min_dpi=settings.ocr_min_dpi,
     )
     lines = engine.recognize(processed)
     height, width = processed.shape[:2]
@@ -416,7 +425,6 @@ def _settings_to_dict(settings: Settings) -> dict[str, Any]:
     return {
         "ocr_preprocess": settings.ocr_preprocess,
         "ocr_min_width_px": settings.ocr_min_width_px,
-        "ocr_min_dpi": settings.ocr_min_dpi,
     }
 
 
@@ -470,15 +478,25 @@ def _atexit_shutdown() -> None:
 atexit.register(_atexit_shutdown)
 
 
-def make_cache_key(png_bytes: bytes, settings: Settings) -> str:
+def make_cache_key(
+    png_bytes: bytes, settings: Settings, dpi_hint: float | None = None
+) -> str:
+    """Cache key: page image + OCR pipeline/engine versions + preprocessing params + DPI bucket.
+
+    The DPI hint affects only quality metrics today, but it is part of the result payload, so it
+    is bucketed into the key to keep cached results faithful.
+    """
     digest = hashlib.sha256()
     digest.update(OCR_PIPELINE_VERSION.encode())
     digest.update(b"|")
-    digest.update(ENGINE_NAME.encode())
+    digest.update(f"{ENGINE_NAME}:{ENGINE_VERSION}".encode())
     digest.update(b"|")
     digest.update(b"preprocess=1" if settings.ocr_preprocess else b"preprocess=0")
     digest.update(b"|")
-    digest.update(f"w={settings.ocr_min_width_px}|dpi={settings.ocr_min_dpi}".encode())
+    digest.update(f"w={settings.ocr_min_width_px}".encode())
+    digest.update(b"|")
+    dpi_bucket = int(round((dpi_hint or 0.0) / 25.0))
+    digest.update(f"dpi_bucket={dpi_bucket}".encode())
     digest.update(b"|")
     digest.update(png_bytes)
     return "ocr:" + digest.hexdigest()
@@ -489,14 +507,44 @@ def _check_deadline(deadline: float | None) -> None:
         raise PipelineError("TIMEOUT", "Document processing exceeded the configured timeout")
 
 
+def _recognize_with_timeout(
+    png_bytes: bytes, dpi_hint: float | None, settings: Settings, timeout: float
+) -> dict[str, Any]:
+    """Run in-process OCR in a daemon thread so a hung engine cannot block the worker."""
+    box: dict[str, Any] = {}
+    errors: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            box["result"] = recognize_page(png_bytes, dpi_hint=dpi_hint, settings=settings)
+        except BaseException as exc:  # noqa: BLE001 - re-raised in the caller thread
+            errors.append(exc)
+
+    thread = threading.Thread(target=target, daemon=True, name="ledgerlens-ocr-page")
+    thread.start()
+    thread.join(timeout=max(0.1, timeout))
+    if thread.is_alive():
+        raise PipelineError(
+            "TIMEOUT", f"OCR exceeded the {settings.ocr_page_timeout_s:.0f}s per-page timeout"
+        )
+    if errors:
+        raise errors[0]
+    return dict(box["result"])
+
+
 def run_ocr_pages(
     pages: list[OcrPageInput],
     *,
     settings: Settings | None = None,
     cache: OcrPageCache | None = None,
     deadline: float | None = None,
+    on_page_done: Callable[[int], None] | None = None,
 ) -> dict[int, dict[str, Any]]:
-    """OCR pages (cached by page-image hash), page-parallel when multiple misses remain."""
+    """OCR pages (cached by page-image hash), page-parallel when multiple misses remain.
+
+    Every miss is bounded by ``ocr_page_timeout_s`` and the optional document ``deadline``:
+    pool workers are terminated on timeout, and in-process calls run behind a watchdog thread.
+    """
     settings = settings or get_settings()
     results: dict[int, dict[str, Any]] = {}
     misses: list[OcrPageInput] = []
@@ -504,11 +552,13 @@ def run_ocr_pages(
 
     for page in pages:
         _check_deadline(deadline)
-        cache_key = make_cache_key(page.png_bytes, settings)
+        cache_key = make_cache_key(page.png_bytes, settings, page.dpi)
         miss_keys[page.page_no] = cache_key
         cached = cache.get(cache_key) if cache is not None else None
         if cached is not None:
             results[page.page_no] = cached
+            if on_page_done is not None:
+                on_page_done(page.page_no)
         else:
             misses.append(page)
 
@@ -521,9 +571,18 @@ def run_ocr_pages(
     if not use_pool:
         for page in misses:
             _check_deadline(deadline)
-            processed[page.page_no] = recognize_page(
-                page.png_bytes, dpi_hint=page.dpi, settings=settings
+            remaining = settings.ocr_page_timeout_s
+            if deadline is not None:
+                remaining = min(remaining, deadline - time.perf_counter())
+            if remaining <= 0:
+                raise PipelineError(
+                    "TIMEOUT", "Document processing exceeded the configured timeout"
+                )
+            processed[page.page_no] = _recognize_with_timeout(
+                page.png_bytes, page.dpi, settings, remaining
             )
+            if on_page_done is not None:
+                on_page_done(page.page_no)
     else:
         _check_deadline(deadline)
         settings_dict = _settings_to_dict(settings)
@@ -534,26 +593,30 @@ def run_ocr_pages(
         for page in misses:
             payload = (page.png_bytes, page.dpi, settings_dict)
             pending[page.page_no] = pool.apply_async(_worker_task, (payload,))
+        # Batch budget scales with worker waves; the document deadline always caps it.
+        waves = math.ceil(len(misses) / max(1, pool_processes))
+        batch_deadline = time.perf_counter() + settings.ocr_page_timeout_s * max(1, waves)
         for page in misses:
-            remaining = None
-            if deadline is not None:
-                remaining = deadline - time.perf_counter()
-                if remaining <= 0:
-                    shutdown_ocr_pool()
-                    raise PipelineError(
-                        "TIMEOUT", "Document processing exceeded the configured timeout"
-                    )
-            timeout = settings.ocr_page_timeout_s
-            if remaining is not None:
-                timeout = min(timeout, remaining)
+            now = time.perf_counter()
+            effective_deadline = (
+                batch_deadline if deadline is None else min(batch_deadline, deadline)
+            )
+            if now >= effective_deadline:
+                shutdown_ocr_pool()
+                raise PipelineError(
+                    "TIMEOUT", "OCR exceeded the configured per-page timeout budget"
+                )
             try:
-                processed[page.page_no] = pending[page.page_no].get(timeout=max(0.1, timeout))
+                result = pending[page.page_no].get(timeout=max(0.1, effective_deadline - now))
             except mp.TimeoutError as exc:
                 shutdown_ocr_pool()
                 raise PipelineError(
                     "TIMEOUT",
                     f"OCR exceeded the {settings.ocr_page_timeout_s:.0f}s per-page timeout",
                 ) from exc
+            processed[page.page_no] = result
+            if on_page_done is not None:
+                on_page_done(page.page_no)
 
     for page in misses:
         result = processed[page.page_no]

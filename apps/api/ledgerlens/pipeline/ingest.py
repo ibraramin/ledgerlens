@@ -1,8 +1,14 @@
-"""Pipeline orchestration: parse (PDF/image/spreadsheet + OCR) → extract envelopes."""
+"""Pipeline orchestration: parse (PDF/image/spreadsheet + OCR) → extract envelopes.
+
+Emits progress callbacks ``(done, total, phase)`` with phases ``text`` (PDF text extraction),
+``ocr`` (OCR pages/images) and ``sheets`` (spreadsheet sheets) so the worker can surface
+per-page progress without coupling parsing code to the database.
+"""
 
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -11,11 +17,16 @@ from ..config import Settings
 from ..formats import format_for_extension
 from .classify import classify_document
 from .content import Block, DocumentContent, PageContent
+from .dedupe import perceptual_hash
 from .deterministic import extract_invoice_v0
 from .errors import PipelineError
 from .images import load_image_pages
 from .pdf import extract_pdf_pages, render_pdf_pages
 from .tabular import extract_tabular, parse_tabular
+
+ProgressCallback = Callable[[int, int, str], None]
+# Pages rendered per OCR batch: bounds peak memory on long scanned PDFs.
+OCR_RENDER_BATCH = 16
 
 
 def check_deadline(deadline: float | None) -> None:
@@ -44,17 +55,40 @@ def _parse_pdf(
     settings: Settings,
     cache: OcrPageCache | None,
     deadline: float | None,
+    on_progress: ProgressCallback | None,
 ) -> DocumentContent:
-    content = extract_pdf_pages(path, settings=settings)
+    def text_progress(done: int, total: int) -> None:
+        if on_progress is not None:
+            on_progress(done, total, "text")
+
+    content = extract_pdf_pages(
+        path, settings=settings, on_page=text_progress, deadline=deadline
+    )
     check_deadline(deadline)
     ocr_page_nos = [page.page_no for page in content.pages if page.quality.get("needs_ocr")]
-    if ocr_page_nos:
+    by_no = {page.page_no: page for page in content.pages}
+    total_ocr = len(ocr_page_nos)
+    ocr_done = 0
+
+    def page_done(_page_no: int) -> None:
+        nonlocal ocr_done
+        ocr_done += 1
+        if on_progress is not None and total_ocr:
+            on_progress(ocr_done, total_ocr, "ocr")
+
+    for start in range(0, total_ocr, OCR_RENDER_BATCH):
+        batch = ocr_page_nos[start : start + OCR_RENDER_BATCH]
         rendered = render_pdf_pages(
             path,
-            ocr_page_nos,
+            batch,
             dpi=settings.ocr_render_dpi,
             max_pixels=settings.ocr_max_render_pixels,
+            deadline=deadline,
         )
+        if 1 in rendered and not content.metadata.get("perceptual_hash"):
+            phash = perceptual_hash(rendered[1][0])
+            if phash:
+                content.metadata["perceptual_hash"] = phash
         inputs = [
             OcrPageInput(
                 page_no=page_no,
@@ -63,14 +97,25 @@ def _parse_pdf(
                 height=rendered[page_no][2],
                 dpi=float(settings.ocr_render_dpi),
             )
-            for page_no in ocr_page_nos
+            for page_no in batch
         ]
-        results = run_ocr_pages(inputs, settings=settings, cache=cache, deadline=deadline)
-        by_no = {page.page_no: page for page in content.pages}
-        for page_no in ocr_page_nos:
+        results = run_ocr_pages(
+            inputs, settings=settings, cache=cache, deadline=deadline, on_page_done=page_done
+        )
+        check_deadline(deadline)
+        for page_no in batch:
             page = by_no[page_no]
             result = results[page_no]
             text_layer_chars = int(page.quality.get("text_chars", 0))
+            if not result["text"].strip() and page.text.strip():
+                # OCR came back empty on a page that still had a short text layer: keep the
+                # layer rather than discarding usable text.
+                page.quality = {
+                    **page.quality,
+                    "ocr_empty": True,
+                    "ocr_mean_conf": result.get("mean_conf"),
+                }
+                continue
             page.text = result["text"]
             page.blocks = _blocks_from_ocr(result)
             page.source = "ocr"
@@ -99,9 +144,14 @@ def _parse_image(
     settings: Settings,
     cache: OcrPageCache | None,
     deadline: float | None,
+    on_progress: ProgressCallback | None,
 ) -> DocumentContent:
-    image_pages, meta = load_image_pages(path, settings)
+    image_pages, meta = load_image_pages(path, settings, deadline=deadline)
     check_deadline(deadline)
+    if image_pages:
+        first_hash = perceptual_hash(image_pages[0].png_bytes)
+        if first_hash:
+            meta["perceptual_hash"] = first_hash
     inputs = [
         OcrPageInput(
             page_no=page.page_no,
@@ -112,7 +162,17 @@ def _parse_image(
         )
         for page in image_pages
     ]
-    results = run_ocr_pages(inputs, settings=settings, cache=cache, deadline=deadline)
+    total = len(image_pages)
+    done = {"count": 0}
+
+    def page_done(_page_no: int) -> None:
+        done["count"] += 1
+        if on_progress is not None and total:
+            on_progress(done["count"], total, "ocr")
+
+    results = run_ocr_pages(
+        inputs, settings=settings, cache=cache, deadline=deadline, on_page_done=page_done
+    )
     check_deadline(deadline)
     pages: list[PageContent] = []
     for page in image_pages:
@@ -151,6 +211,7 @@ def parse_document(
     *,
     cache: OcrPageCache | None = None,
     deadline: float | None = None,
+    on_progress: ProgressCallback | None = None,
 ) -> DocumentContent:
     """Parse any supported upload into the unified page/sheet content model."""
     check_deadline(deadline)
@@ -162,10 +223,18 @@ def parse_document(
         raise PipelineError("UNSUPPORTED_TYPE", f"Unsupported file type '{ext}'")
     file_path = Path(path)
     if kind == "pdf":
-        return _parse_pdf(file_path, settings, cache, deadline)
+        return _parse_pdf(file_path, settings, cache, deadline, on_progress)
     if kind == "image":
-        return _parse_image(file_path, settings, cache, deadline)
-    return parse_tabular(file_path, ext, settings)
+        return _parse_image(file_path, settings, cache, deadline, on_progress)
+    check_deadline(deadline)
+
+    def sheet_progress(done: int, total: int) -> None:
+        if on_progress is not None:
+            on_progress(done, total, "sheets")
+
+    return parse_tabular(
+        file_path, ext, settings, deadline=deadline, on_sheet=sheet_progress
+    )
 
 
 def sheet_pages(content: DocumentContent) -> list[PageContent]:

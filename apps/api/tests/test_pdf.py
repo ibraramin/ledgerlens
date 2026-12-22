@@ -48,6 +48,15 @@ def test_selective_ocr_flag_for_image_only_pdf() -> None:
     assert content.has_text_layer is False
 
 
+def test_extract_pdf_pages_reports_per_page_progress() -> None:
+    seen: list[tuple[int, int]] = []
+    content = extract_pdf_pages(
+        FIXTURE_MULTI_PAGE_PDF, on_page=lambda done, total: seen.append((done, total))
+    )
+    assert content.page_count == 2
+    assert seen == [(1, 2), (2, 2)]
+
+
 def test_page_cap_raises_file_too_large() -> None:
     settings = get_settings().model_copy(update={"max_pdf_pages": 1})
     with pytest.raises(PipelineError) as excinfo:

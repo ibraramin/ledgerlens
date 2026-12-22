@@ -77,9 +77,25 @@ def _get_doc_or_404(db: Session, document_id: uuid.UUID) -> Document:
     return doc
 
 
+def _sanitize_upload_name(original: str | None) -> tuple[str, str]:
+    """Return (display_name <= 255 chars, lowercased extension) preserving the suffix."""
+    base = Path((original or "").strip().replace("\\", "/")).name.strip() or "upload.bin"
+    ext = Path(base).suffix.lower()
+    if len(base) > 255:
+        if 0 < len(ext) <= 16:
+            base = base[: 255 - len(ext)] + ext
+        else:
+            base = base[:255]
+            ext = Path(base).suffix.lower()
+    return base, ext
+
+
 @router.post("/documents", response_model=UploadResponse, status_code=202)
 def upload_documents(
-    files: Annotated[list[UploadFile], File(description="One or more PDF files")],
+    files: Annotated[
+        list[UploadFile],
+        File(description="One or more documents: PDF, JPG/PNG/TIFF, XLSX/XLS, CSV"),
+    ],
     batch_name: Annotated[str | None, Form()] = None,  # noqa: ARG001 - batch grouping arrives in Plan 4
     db: Session = Depends(get_db),
 ) -> JSONResponse:
@@ -97,9 +113,7 @@ def upload_documents(
     plan: list[tuple[UploadFile, str, str, str]] = []
     supported = ", ".join(SUPPORTED_EXTENSIONS)
     for upload in files:
-        original = (upload.filename or "").strip() or "upload.bin"
-        raw_name = Path(original.replace("\\", "/")).name.strip()[:255] or "upload.bin"
-        ext = Path(raw_name).suffix.lower()
+        raw_name, ext = _sanitize_upload_name(upload.filename)
         if ext not in EXTENSION_FORMAT:
             raise ApiError(
                 415,
@@ -116,6 +130,9 @@ def upload_documents(
     duplicates: list[Document] = []
 
     try:
+        # Phase 2: stage every file and validate emptiness + magic bytes BEFORE committing
+        # any blob or row, so a later invalid file leaves no orphan blobs in storage.
+        staged_plan: list[tuple[StagedFile, str, str, str]] = []
         for upload, raw_name, ext, mime_type in plan:
             try:
                 staged = store.stage(upload.file, max_bytes)
@@ -136,7 +153,10 @@ def upload_documents(
                     "MAGIC_MISMATCH",
                     f"'{raw_name}' content does not match extension '{ext}'",
                 )
+            staged_plan.append((staged, raw_name, ext, mime_type))
 
+        # Phase 3: dedupe, commit blobs and persist rows.
+        for staged, raw_name, ext, mime_type in staged_plan:
             existing = db.scalars(
                 select(Document).where(Document.sha256 == staged.sha256)
             ).first()

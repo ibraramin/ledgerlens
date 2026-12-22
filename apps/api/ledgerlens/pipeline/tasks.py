@@ -4,6 +4,8 @@ Concurrency: the task claims a document atomically (queued → processing) befor
 work, so overlapping/redelivered messages are safe no-ops. Failures roll back the session
 before recording terminal state. Pages, records and findings are persisted in the final
 transaction; OCR page results are cached in ``processed_cache`` keyed by page-image hash.
+Progress is reported per page during parsing (throttled to progress-bucket changes to avoid
+write amplification on 1,000-page files) and per stage afterwards.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from ..ai.ocr import OcrPageCache
 from ..config import Settings, get_settings
 from ..db import get_sessionmaker
 from ..events import publish_event, record_event
@@ -36,6 +39,7 @@ from ..models import (
     ValidationFinding,
 )
 from ..storage import get_blob_store
+from .dedupe import fuzzy_invoice_match, is_similar_hash
 from .errors import PipelineError
 from .ingest import extract_document, parse_document, sheet_pages
 from .validate import FindingDraft, validate_invoice
@@ -52,6 +56,11 @@ celery_app.conf.update(
     task_default_queue="doc",
     broker_connection_retry_on_startup=True,
 )
+
+# DB column limits for persisted invoice record summaries.
+INVOICE_NUMBER_MAX = 128
+NAME_MAX = 255
+CURRENCY_MAX = 3
 
 
 class _DbOcrCache:
@@ -86,6 +95,12 @@ def _norm(value: str | None) -> str | None:
     return "".join(ch for ch in value.lower() if ch.isalnum()) or None
 
 
+def _truncate(value: str | None, limit: int) -> str | None:
+    if value is None:
+        return None
+    return value[:limit]
+
+
 def _dec_or_none(value: Any) -> Decimal | None:
     if value is None:
         return None
@@ -106,6 +121,27 @@ def _set_stage(session: Session, doc: Document, stage: str, progress: int) -> No
         str(doc.id),
         "document.progress",
         {"status": doc.status, "stage": stage, "progress": progress},
+    )
+
+
+def _progress_update(
+    session: Session, doc: Document, progress: int, detail: dict[str, Any]
+) -> None:
+    doc.status = DocumentStatus.PROCESSING
+    doc.stage = "extracting_text"
+    doc.progress = progress
+    doc.updated_at = _now()
+    record_event(session, doc.id, "stage.extracting_text.progress", detail)
+    session.commit()
+    publish_event(
+        str(doc.id),
+        "document.progress",
+        {
+            "status": doc.status,
+            "stage": doc.stage,
+            "progress": progress,
+            "phase": detail.get("phase"),
+        },
     )
 
 
@@ -148,6 +184,81 @@ def _persist_pages(session: Session, doc: Document, content: Any) -> None:
     rows = [DocumentPage(document_id=doc.id, **row) for row in _page_rows(content)]
     if rows:
         session.add_all(rows)
+
+
+def _cap_envelope(envelope: dict[str, Any]) -> None:
+    """Keep canonical string fields within the persisted column limits."""
+    data = envelope["data"]
+    for field, limit in (
+        ("invoice_number", INVOICE_NUMBER_MAX),
+        ("supplier_name", NAME_MAX),
+        ("customer_name", NAME_MAX),
+        ("currency", CURRENCY_MAX),
+    ):
+        value = data.get(field)
+        if isinstance(value, str) and len(value) > limit:
+            data[field] = value[:limit]
+
+
+def _detect_near_duplicate(
+    session: Session,
+    document_id: uuid.UUID,
+    content: Any,
+    envelopes: list[dict[str, Any]],
+) -> bool:
+    """FR-1.7 near-duplicate flag: perceptual image hash and/or fuzzy invoice key."""
+    my_hash = (
+        content.metadata.get("perceptual_hash") if isinstance(content.metadata, dict) else None
+    )
+    if isinstance(my_hash, str) and my_hash:
+        meta_rows = session.execute(
+            select(Document.doc_metadata).where(
+                Document.id != document_id, Document.doc_metadata.is_not(None)
+            )
+        ).all()
+        for (meta,) in meta_rows:
+            if isinstance(meta, dict) and is_similar_hash(my_hash, meta.get("perceptual_hash")):
+                return True
+
+    candidates: list[dict[str, Any]] = []
+    for envelope in envelopes:
+        data = envelope["data"]
+        supplier = _norm(data.get("supplier_name"))
+        if not supplier:
+            continue
+        candidates.append(
+            {
+                "supplier_name_norm": supplier[:NAME_MAX],
+                "invoice_number_norm": _truncate(
+                    _norm(data.get("invoice_number")), INVOICE_NUMBER_MAX
+                ),
+                "invoice_date": data.get("invoice_date"),
+                "total": data.get("total"),
+            }
+        )
+    if not candidates:
+        return False
+    existing_rows = session.execute(
+        select(
+            InvoiceRecord.supplier_name_norm,
+            InvoiceRecord.invoice_number_norm,
+            InvoiceRecord.invoice_date,
+            InvoiceRecord.total,
+        ).where(
+            InvoiceRecord.document_id != document_id,
+            InvoiceRecord.supplier_name_norm.is_not(None),
+        )
+    ).all()
+    for supplier_norm, number_norm, invoice_date, total in existing_rows:
+        existing = {
+            "supplier_name_norm": supplier_norm,
+            "invoice_number_norm": number_norm,
+            "invoice_date": invoice_date.isoformat() if isinstance(invoice_date, date) else None,
+            "total": total,
+        }
+        if any(fuzzy_invoice_match(candidate, existing) for candidate in candidates):
+            return True
+    return False
 
 
 def _persist_extraction(
@@ -205,17 +316,21 @@ def _persist_extraction(
 
         line_items = data.get("line_items") or []
         overall = confidence.get("overall")
+        invoice_number = _truncate(data.get("invoice_number"), INVOICE_NUMBER_MAX)
+        supplier_name = _truncate(data.get("supplier_name"), NAME_MAX)
+        customer_name = _truncate(data.get("customer_name"), NAME_MAX)
+        currency = _truncate(data.get("currency"), CURRENCY_MAX)
         record = InvoiceRecord(
             document_id=doc.id,
             record_index=record_index,
             extraction_version_id=version_row.id,
-            invoice_number=data.get("invoice_number"),
-            invoice_number_norm=_norm(data.get("invoice_number")),
+            invoice_number=invoice_number,
+            invoice_number_norm=_truncate(_norm(invoice_number), INVOICE_NUMBER_MAX),
             invoice_date=invoice_date,
-            supplier_name=data.get("supplier_name"),
-            supplier_name_norm=_norm(data.get("supplier_name")),
-            customer_name=data.get("customer_name"),
-            currency=data.get("currency"),
+            supplier_name=supplier_name,
+            supplier_name_norm=_truncate(_norm(supplier_name), NAME_MAX),
+            customer_name=customer_name,
+            currency=currency,
             subtotal=_dec_or_none(data.get("subtotal")),
             tax=_dec_or_none(data.get("tax")),
             total=_dec_or_none(data.get("total")),
@@ -345,9 +460,36 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
         try:
             deadline = started + float(settings.document_timeout_s)
             blob_path = get_blob_store().resolve(doc.storage_path)
-            cache = _DbOcrCache(session, doc_uuid)
+            cache: OcrPageCache = _DbOcrCache(session, doc_uuid)
+            last_progress = {"value": 5}
+
+            def on_progress(done: int, total: int, phase: str) -> None:
+                if total <= 0:
+                    return
+                clamped = max(0, min(done, total))
+                if phase == "text":
+                    progress = 5 + int(25 * clamped / total)
+                elif phase == "ocr":
+                    progress = 30 + int(18 * clamped / total)
+                else:  # sheets
+                    progress = 5 + int(43 * clamped / total)
+                progress = max(5, min(49, progress))
+                if progress > last_progress["value"]:
+                    last_progress["value"] = progress
+                    _progress_update(
+                        session,
+                        doc,
+                        progress,
+                        {"phase": phase, "done": clamped, "total": total},
+                    )
+
             content = parse_document(
-                blob_path, doc.extension, settings, cache=cache, deadline=deadline
+                blob_path,
+                doc.extension,
+                settings,
+                cache=cache,
+                deadline=deadline,
+                on_progress=on_progress,
             )
 
             doc.page_count = None if content.kind == "spreadsheet" else content.page_count
@@ -360,15 +502,18 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
             _set_stage(session, doc, "extracting_fields", 50)
 
             envelopes = extract_document(content, settings)
+            for envelope in envelopes:
+                _cap_envelope(envelope)
 
             _set_stage(session, doc, "validating", 80)
             findings_by_record = [
                 validate_invoice(envelope["data"], envelope["confidence"])
                 for envelope in envelopes
             ]
-            version = _persist_extraction(
-                session, doc, content, envelopes, findings_by_record
+            doc.is_near_duplicate = _detect_near_duplicate(
+                session, doc_uuid, content, envelopes
             )
+            version = _persist_extraction(session, doc, content, envelopes, findings_by_record)
             needs_review = any(
                 finding.blocks_auto_approval
                 for record_findings in findings_by_record
@@ -398,6 +543,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                     "findings": total_findings,
                     "needs_review": needs_review,
                     "records": len(envelopes),
+                    "near_duplicate": bool(doc.is_near_duplicate),
                     "processing_ms": doc.processing_ms,
                 },
             )
@@ -415,6 +561,14 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
         except PipelineError as exc:
             logger.warning("Pipeline error for %s: %s (%s)", document_id, exc.code, exc.message)
             _fail(session, doc_uuid, job_id, exc.code, exc.message, started)
-        except Exception as exc:  # noqa: BLE001 - boundary: any unexpected error fails the doc
+        except Exception:  # noqa: BLE001 - boundary: any unexpected error fails the doc
             logger.exception("Unexpected error processing %s", document_id)
-            _fail(session, doc_uuid, job_id, "INTERNAL_ERROR", str(exc), started)
+            # Never expose raw exception text through the API-visible error message.
+            _fail(
+                session,
+                doc_uuid,
+                job_id,
+                "INTERNAL_ERROR",
+                "Internal error while processing document",
+                started,
+            )

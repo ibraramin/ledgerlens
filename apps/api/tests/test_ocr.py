@@ -128,7 +128,7 @@ def test_run_ocr_pages_uses_cache_and_fake_engine(monkeypatch: Any) -> None:
     assert engine.calls == 1
     assert first[1]["text"] == "Invoice No: FAKE-1"
     assert cache.puts == 1
-    key = make_cache_key(png, settings)
+    key = make_cache_key(png, settings, 150.0)
     assert key.startswith("ocr:")
     assert key in cache.store
 
@@ -169,11 +169,69 @@ def test_ocr_deadline_raises_timeout(monkeypatch: Any) -> None:
     png = _png_from_file(FIXTURE_SCANNED_JPG)
     pages = [
         OcrPageInput(page_no=1, png_bytes=png, width=100, height=100, dpi=150),
-        OcrPageInput(page_no=2, png_bytes=png[: len(png) // 2] + b"\\x00", width=100, height=100),
+        OcrPageInput(
+            page_no=2,
+            png_bytes=png[: len(png) // 2] + b"\x00",
+            width=100,
+            height=100,
+        ),
     ]
     with pytest.raises(PipelineError) as excinfo:
         run_ocr_pages(pages, settings=settings, deadline=time.perf_counter() + 0.01)
     assert excinfo.value.code == "TIMEOUT"
+
+
+def test_single_page_in_process_ocr_enforces_page_timeout(monkeypatch: Any) -> None:
+    # A hung engine on a single-page document must not block the worker forever: the
+    # in-process path runs behind a watchdog and raises TIMEOUT after ocr_page_timeout_s.
+    engine = _FakeEngine(delay=0.3)
+    monkeypatch.setattr(ocr, "get_ocr_engine", lambda settings=None: engine)
+    settings = get_settings().model_copy(
+        update={"ocr_workers": 1, "ocr_page_timeout_s": 0.05}
+    )
+    png = _png_from_file(FIXTURE_SCANNED_JPG)
+    page = OcrPageInput(page_no=1, png_bytes=png, width=100, height=100, dpi=150)
+    start = time.perf_counter()
+    with pytest.raises(PipelineError) as excinfo:
+        run_ocr_pages([page], settings=settings)
+    elapsed = time.perf_counter() - start
+    assert excinfo.value.code == "TIMEOUT"
+    assert elapsed < 0.25
+
+
+def test_cache_key_depends_on_dpi_bucket() -> None:
+    png = _png_from_file(FIXTURE_SCANNED_JPG)
+    settings = get_settings()
+    assert make_cache_key(png, settings, 150.0) != make_cache_key(png, settings, 72.0)
+    assert make_cache_key(png, settings, 150.0) == make_cache_key(png, settings, 148.0)
+
+
+def test_pdf_ocr_empty_result_keeps_short_text_layer(tmp_path: Any, monkeypatch: Any) -> None:
+    from reportlab.pdfgen import canvas as rl_canvas
+
+    from ledgerlens.pipeline.ingest import parse_document
+
+    class _EmptyEngine:
+        name = "rapidocr"
+
+        def recognize(self, image_bgr: np.ndarray) -> list[dict[str, Any]]:
+            return []
+
+    pdf_path = tmp_path / "short_text.pdf"
+    c = rl_canvas.Canvas(str(pdf_path))
+    c.drawString(72, 720, "XY")
+    c.showPage()
+    c.save()
+
+    monkeypatch.setattr(ocr, "get_ocr_engine", lambda settings=None: _EmptyEngine())
+    settings = get_settings().model_copy(update={"ocr_workers": 1})
+    content = parse_document(pdf_path, ".pdf", settings)
+    assert content.page_count == 1
+    page = content.pages[0]
+    assert page.text.strip() == "XY"  # usable short text layer kept
+    assert page.source == "text_layer"
+    assert page.quality.get("ocr_empty") is True
+    assert content.ocr_used is False
 
 
 def test_parse_document_deadline_raises_timeout() -> None:
