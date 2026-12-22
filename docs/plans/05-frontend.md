@@ -1,6 +1,6 @@
 # Plan 5 — Frontend product (UI/UX, viewer + evidence overlay, demo snapshot)
 
-- **Owner:** orchestrator · **Status:** draft (refine at session start) · **Est:** 8–10 h
+- **Owner:** orchestrator · **Status:** **done** (2026-12-23) · **Est:** 8–10 h
 - **North-star link:** brief Task 6 + the “AMAZING, deliver a punch” bar — polished, fast, usable UI
   and a public demo that makes the project tangible for a hiring manager.
 - **Spec refs:** FR-6, ADR-0004, §10 web security, screenshot gate.
@@ -71,3 +71,35 @@ was observed by orchestrator (`@observer` on key screens); bundle size report re
      build demo + `vite preview` Playwright demo project, capture screenshots in
      `/var/tmp/opencode/shots/p5/`, tear down; exit 0.
   3. Screenshot observation via `@observer`/`@vision` recorded in evidence.
+
+## Close-out (2026-12-23)
+
+- **Status: DONE.** Final gate `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/web_checks.sh" "bash scripts/e2e.sh"` → PASS 3/3, log `/var/tmp/opencode/gates/gate-20261223-015420.log` (console copy `/var/tmp/opencode/p5-final-gate-console.log`):
+  - backend: ruff clean, mypy 53 files, **242 tests** (P4 236 + 6 seam tests);
+  - web: `tsc --noEmit` clean, Vitest **22 files / 309 tests**, live + demo builds, bundle report
+    `/var/tmp/opencode/p5-bundle.txt` (live gzip total **472,222 B**; main 85.1 KB gz + CSS 11.7 KB gz,
+    lazy PDF.js chunk 149.7 KB gz; demo dist 6.3 MB incl. 3.5 MB snapshot);
+  - E2E: Playwright live **10 passed** (23.4 s) on clean compose, demo snapshot **1 passed** (16.2 s)
+    on static `vite preview`; **24 screenshots** in `/var/tmp/opencode/shots/p5/`; logs
+    `/var/tmp/opencode/p5-e2e-live.log`, `p5-e2e-demo.log`.
+- **Research-first gate:** `docs/evidence/p5/RESEARCH.md` (committed before UI copy) — viewer types,
+  terminology, density, microcopy, WCAG 2.2 AA, anti-patterns, sources.
+- **Screenshot gate:** `@observer` reviewed all 24 screenshots twice (round 1 FAIL → fixes commit
+  `6a36be0` → round 2 **PASS**, only P2 nits); record `docs/evidence/p5/SCREENSHOT-REVIEW.md`
+  (overlay pixel check: 1633 exact-accent px in viewer region of 05 & demo-02).
+- **Panel:** R1 `CHANGES_REQUESTED` (2 blockers: demo-reset cache invalidation, history invalidation
+  after approve/reprocess) → fixed in `b51d9cf` with regression tests (303 → 309) → R1 re-review
+  `APPROVED` + fresh R3 `APPROVED`; R2 `APPROVED`; Q1 `APPROVED`; Q2 evidence-text corrections
+  applied → confirm `APPROVED`. Details in `docs/evidence/p5/VERIFICATION.md`.
+- **Delivered:** design system + AppShell + Login (P5 stub auth / P6 Bearer seam), Dashboard,
+  Upload (SSE + polling), Documents, Document detail (lazy PDF.js/image/table viewer + bbox overlay,
+  editing, line items, findings, history, raw text, actions), Review queue (keyboard), Search
+  (keyword/semantic/hybrid), Reconcile (diff), Jobs, Settings, 404; Option A backend seams
+  (`DELETE /documents/{id}`, extended list filters/sort, `/system/info`, OpenAPI); static demo
+  snapshot mode (`public/demo` + in-browser `LedgerApi` + builder scripts); nginx CSP + `/ready`
+  proxy + demo meta-CSP; tests/scripts (`web_checks.sh`, `e2e.sh`).
+- **Residuals (non-blocking, from panel/observer):** stub auth until P6; demo mini re-validator
+  covers 5 rules and XLSX export is live-only; SSE/PDF-lifecycle unit tests; filter debounce; virtual
+  scroll preservation; Bearer seam for asset URLs before P6 auth; demo assets copied into live dist;
+  canvas screenshot P2 framing nits; P2/P4 residuals unchanged.
+- **Next:** Plan 6 (`docs/plans/06-security-reliability-perf.md`) in a fresh session.

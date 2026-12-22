@@ -1,139 +1,128 @@
-# Session handoff — 2026-12-22 (P4 data/search/reconcile/exports/stats/jobs/SSE)
+# Session handoff — 2026-12-23 (P5 frontend product + static demo snapshot)
 
 ## Objective (this session)
-Execute Plan 4: full schema migration, document chunking + embeddings, hybrid search
-(keyword BM25 + canonical `search_vector`, semantic pgvector, RRF, optional rerank, filters,
-keyset/rank pagination), reconciliation engine + auto-match + source `CROSS_DOC_MISMATCH`,
-exports (JSON/CSV/XLSX), stats + Redis cache, jobs/DLQ APIs, SSE, page/text/image endpoints,
-OpenAPI export, smoke + tests — gate, parallel review panel, fixes, commit.
+Execute Plan 5 (founder approved Option A): full React/Tailwind product UI on the live P4 API
+(Dashboard, Upload+SSE, Documents, Document detail with PDF.js/image viewer + bbox evidence overlay
++ editing/findings/history/raw text, Review queue, Search, Reconcile, Jobs, Settings, login with P6
+seam), thin backend seams (`DELETE /documents/{id}`, extended list filters/sort, `/system/info`),
+static demo-snapshot mode (`public/demo` + in-browser `LedgerApi`), CSP/ready hardening, Playwright
+live+demo E2E, screenshot gate, parallel review panel, evidence — commit.
 
 ## Phase / plan
-- Phase: **P4 data/search/reconcile/exports/stats/jobs/SSE — DONE** (final gate PASS 3/3 at
-  `/var/tmp/opencode/gates/gate-20261222-231520.log`; parallel panel R1/R2/R3/Q3 **APPROVED**
-  after 2 fix rounds; code commit `c4adb79`; this docs/state close commit at tip).
-- Plan: `docs/plans/04-data-search-reconcile.md` (done) · Next: `docs/plans/05-frontend.md`
-- Spec: `docs/specs/001-ledgerlens.md` FR-3.2/3.3, FR-4, FR-5, §6, §9, §11 · ADRs 0001-0005
-- Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main`.
+- Phase: **P5 frontend — DONE**; final gate **PASS 3/3** at
+  `/var/tmp/opencode/gates/gate-20261223-015420.log` (console copy
+  `/var/tmp/opencode/p5-final-gate-console.log`); panel **R1/R2/R3/Q1/Q2 APPROVED** after fixes;
+  commits `e716796` → `d8c05ee` → `355160b` → `6b4e43c` → `134ed46` → `6a36be0` → `b51d9cf` + this
+  close commit at tip.
+- Plan: `docs/plans/05-frontend.md` (done) · **Next: `docs/plans/06-security-reliability-perf.md`**
+- Spec: `docs/specs/001-ledgerlens.md` FR-6, §10 · ADR-0004 · Research record
+  `docs/evidence/p5/RESEARCH.md` (committed before UI copy)
+- Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main`, no remote.
 
 ## What shipped
-- **Schema migration `b3c4d5e6f7a8`:** `document_chunks` (`embedding vector(768)`, HNSW cosine
-  m=16/ef_construction=64, computed `tsv` + GIN, conditional ParadeDB `USING paradedb (id, content)`
-  BM25 index), `batches`, `reconciliations` (+ source/target record indexes), `users` + `api_tokens`
-  tables only, `documents.{batch_id,uploaded_by,language,search_vector}` generated from
-  `metadata->>'search_text'` + GIN, trigram/currency/status indexes; `pg_trgm`, `vector`; alembic
-  check clean (env.py ignores BM25 index).
-- **Indexing (`pipeline/indexing.py`, `ai/embeddings.py`):** page-aligned `chunk-v1` (~400 tokens,
-  60 overlap), fastembed `google/embeddinggemma-300m` 768d batched/cached per content hash, hash-768
-  fallback when model files absent, per-chunk `embedding_model`, `document.indexed` event/
-  metadata, chunks + `search_vector` refreshed on pipeline and PATCH corrections.
-- **Search (`GET /api/v1/search`):** keyword = chunk BM25/tsvector + canonical document
-  `search_vector` leg (PATCH-corrected fields findable); semantic = pgvector `<=>`; hybrid =
-  document-level RRF k=60; optional top-25 cross-encoder rerank (`bge-reranker-base`, lexical
-  fallback); plain-text snippets centered on query terms; matched page + `score_breakdown`
-  `{bm25,vector,rrf,rerank}`; all FR-5 filters (doc_type/status/needs_review/supplier/currency/
-  invoice date range/total range/created range/batch/validation_rule/has_findings); score keyset
-  cursors for non-rerank + context-bound rank cursors for reranked lists; cursor context binds
-  q/mode/rerank/filters; `took_ms`; `degraded`/`lexical_backend`.
-- **Reconciliation (`pipeline/reconcile.py`, routes):** tolerance/fuzzy field comparison + greedy
-  line-item multiset matching; `POST /reconciliations` (pair, optional record indexes/batch),
-  `POST /reconciliations/auto` (spreadsheets ↔ invoices by normalized number or canonical
-  supplier+total), `GET /reconciliations`; same pair replaces prior row; source-doc
-  `CROSS_DOC_MISMATCH` findings via `validation_service`; re-reconcile after correction auto-
-  resolves stale finding.
-- **Exports (`POST /export`):** nested JSON, streaming CSV, XLSX; shared 26-col flattened header;
-  formula-leading string cells (`= + - @` / tab / CR) prefixed `'` in CSV & XLSX; numeric cells
-  remain numeric.
-- **Stats:** `/stats/overview` (status/type/review counts, needs_review, pages, OCR pages, queue
-  depth/job statuses, processing p50/p95, open findings by rule/severity, top suppliers, 14-day
-  volume) + `/stats/timeseries` (1–90 days); Redis TTL cache (`LL_STATS_CACHE_TTL_S`, 0 disables).
-- **Jobs/DLQ:** `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/reprocess` (202, new `reprocess`
-  job, original failed kept), `POST /jobs/reprocess-failed` (one retry per failed doc); 409
-  `JOB_NOT_FAILED`; simulated transient failure retries to completed/succeeded.
-- **SSE/pages/text/image:** `GET /events/stream` (Redis pub/sub `doc-events`, document filter,
-  heartbeat, sanitized event types), nginx no-buffer; `GET /documents/{id}/pages`, `/text`,
-  `/pages/{n}/image` (PNG for PDF/images, disk cache `renders/...`, DPI clamp; spreadsheets 409).
-- **Batches/OpenAPI:** upload `batch_name` creates/reuses batch; custom `app.openapi` documents
-  shared `ErrorEnvelope` on 422/default for every operation, export CSV/XLSX/JSON content, and
-  search/export/reconcile examples; `docs/openapi.json` generated + freshness/contract test.
-- **Smoke/eval:** `scripts/smoke_search.sh` (clean compose, real fastembed mount when present,
-  hybrid+rerank+snippet, `search_eval_mini.py` MRR/latency, reconciliation, CSV export, stats,
-  failed-job retry); `eval/search_mini.json` (3 labeled queries), `scripts/search_eval_mini.py`,
-  `scripts/export_openapi.py`; `docs/evidence/p4/VERIFICATION.md`.
-- **Tests:** **236 passed** (+28): `test_indexing_search.py` 11, `test_search_api.py` 5,
-  `test_reconciliations_api.py` 4, `test_exports_stats_jobs_events.py` 7, `test_openapi.py` 1.
+- **Backend seams (Option A):** `DELETE /api/v1/documents/{id}` (204; 409 queued/processing; 404
+  envelope; cascade rows + `duplicate_of` detach; blob unlink only when unreferenced), `GET
+  /documents` extended with FR-5 `DocumentFilters` (`doc_type`, `supplier`, `currency`, invoice/created
+  date ranges, total range, `batch_id`, `validation_rule`, `has_findings`) + `sort` whitelist
+  `{created_at,updated_at,total,supplier_name,invoice_date,status,filename}`/`order`, `GET
+  /api/v1/system/info` (version, extraction mode/model, embeddings/reranker, search/render/upload
+  limits, thresholds, `auth.enabled=false` note — no secrets); `docs/openapi.json` regenerated;
+  `tests/test_plan5_seams.py` (6 tests). No migration.
+- **Foundation & design system:** Tailwind v4 token theme (light/dark, WCAG AA checked), `src/theme.ts`,
+  UI primitives (Button, Badge, Card, Field/Input/Select/Textarea/Checkbox, accessible Dialog +
+  ConfirmDialog, Toast live regions, Skeleton, Tabs, ConfidenceChip, StatusBadge, SeverityBadge,
+  FormErrorSummary, Empty/ErrorState, PageHeader, ErrorBoundary), AppShell (sidebar, topbar, mobile
+  drawer, theme toggle, demo banner, skip link), Login page (local preview stub auth + P6 Bearer
+  seam; `ledgerlens.auth.v1`, 12 h expiry).
+- **Pages:** Dashboard (KPI cards linking to filtered views, 14-day volume & findings severity charts
+  with data-table alternatives, top suppliers, recent docs, system status, first-run onboarding);
+  Upload (dropzone + validation + batch name, duplicates, tracked queue with fetch-SSE + polling
+  fallback, stage stepper, reprocess); Documents (URL-synced filters/chips, sortable windowed table
+  >30 rows, bulk reprocess/delete, CSV/XLSX/JSON export, pagination, mobile cards); Document detail
+  (lazy PDF.js canvas with same-origin blob worker / image pages / spreadsheet notice, normalized
+  bbox evidence overlay linked to fields & `Source: page N`, editable 13 scalar fields + line-items
+  editor with confidence chips/math hint/reason/error summary, findings resolve/ignore with required
+  note, history timeline, raw text, approve 409→findings, reprocess, delete, JSON export, original
+  file, reconcile link, multi-record selector, URL state `record/page/field/tab`); Review queue
+  (composite listbox j/k/Enter/a/? shortcuts, source-thumbnail preview, confidence chips, open
+  findings, blocking hint, approve); Search (keyword/semantic/hybrid, rerank toggle, FR-5 filters
+  with `YYYY-MM-DD` validation, highlighted snippets, score labels, ranking details, cursor “Load
+  more”, degraded/reranked notices, “N results · time”); Reconcile (auto-match + manual pair,
+  record indexes, report list, field diff with “How compared”, line-item pairs/differences/unmatched);
+  Jobs (filters, table, detail dialog, retry, reprocess document, reprocess all failed); Settings
+  (system info, health/ready, honest P6 tokens notice + session, appearance); 404 with recovery links.
+- **Demo snapshot mode:** `scripts/build_demo_snapshot.py` (stdlib) + `scripts/build_demo.sh` →
+  `apps/web/public/demo/` (10 docs: 9 completed / 1 failed `truncated.pdf` UNREADABLE_PDF, 4 needs
+  review, 1 reconciliation, 10 jobs, 11 chunks, 19 semantic + 19 hybrid presets, 6 page images + 10
+  originals, 3.5 MB); `src/demo/**` full in-browser `LedgerApi` (MiniSearch + presets, FR-5 filters,
+  simulated upload/reprocess state machine, 5-rule mini re-validator, reconcile JS diff + CROSS_DOC
+  finding, CSV/JSON export with formula neutralization, localStorage persistence, reset);
+  `VITE_DEMO=true` hash-routed build with meta CSP + banner; reset invalidates all React Query caches
+  + `ledgerlens:demo-reset` event (Upload clears local queue).
+- **Security/deploy:** nginx CSP (+ `/ready` proxy, `/assets/` header repeat), Vite demo meta-CSP
+  plugin + base switch (`/` live, `./` demo), PDF.js `.mjs` worker fetched and wrapped in blob URL
+  (`worker-src 'self' blob:`), no inline scripts, `dist-demo/` ignored.
+- **Tests/E2E:** Vitest 22 files / **309 tests**; Playwright live journey (10 tests) + demo snapshot
+  journey (1 test); 24 screenshots in `/var/tmp/opencode/shots/p5/`; `scripts/web_checks.sh`,
+  `scripts/e2e.sh`, `scripts/gates/task-gate.sh`.
 
 ## Commits (this session)
-- `c4adb79` feat: P4 data layer, hybrid search, reconciliation, exports, stats, jobs, SSE
-- final docs/state close commit at tip (evidence, plan refinements, CHANGELOG, activeContext,
-  state/session-state, handoff)
+- `e716796` feat: P5 backend seams — document delete, list filters/sort, system info
+- `d8c05ee` chore(web): P5 frontend dependencies + plan refinements (Option A)
+- `355160b` docs: P5 research-first UI copy/format evidence
+- `6b4e43c` feat(web): P5 design system, app shell, API/auth/data foundation, login
+- `134ed46` feat(web): P5 pages, demo snapshot mode, Playwright E2E; CSP, ready proxy, bundle script
+- `6a36be0` fix(web): screenshot-gate polish (readiness, table, preview, copy, a11y) + refreshed E2E
+- `b51d9cf` fix(web): panel R1 — demo reset cache invalidation, history refresh after approve/reprocess, CSV parity (+tests)
+- this docs/state close commit at tip
 
 ## Verification table (claim → evidence)
 | Claim | Evidence (command / artifact) | Observed result |
 |---|---|---|
-| Backend lint/types/tests | `bash scripts/api_checks.sh` (gate `/var/tmp/opencode/gates/gate-20261222-231520.log`) | ruff All checks passed; mypy Success (53 files); **236 passed** in 46.6 s |
-| P4 end-to-end smoke + regression | `bash scripts/smoke_search.sh` (same gate log; console `/var/tmp/opencode/p4-gate-round2-console.log`) | `SMOKE-SEARCH OK`: 3 docs, real fastembed `google/embeddinggemma-300m`, SSE connected, hybrid+rerank top acme with snippet, reconciliation `total` mismatch + source CROSS_DOC_MISMATCH, CSV export 4 lines, stats overview/timeseries, simulated TRANSIENT failure retry → completed/succeeded |
-| Search quality/latency | `/var/tmp/opencode/p4-search-quality.log` (same gate log) | MRR keyword **1.0**, hybrid **1.0** (3 labeled queries); warm server p95 keyword **22.83 ms**, semantic **30.20 ms**, hybrid **63.04 ms** (target <300 ms); first rerank request includes lazy model load (~12.2 s once) |
-| Alembic schema | `bash scripts/alembic_check.sh` (gate log) | `alembic upgrade head` no-op at `b3c4d5e6f7a8`; `alembic check` → `No new upgrade operations detected.` |
-| Review-fix regressions | tests named in evidence + gate | reranked pagination across top-25 boundary (30 docs, unique/no loss, context mismatch 422); canonical-field keyword/hybrid after PATCH; CSV/XLSX formula neutralization; OpenAPI freshness/contract |
-| Supplementary regression (final code) | `bash scripts/smoke_formats.sh` → `/var/tmp/opencode/p4-smoke-formats-final.log`; `bash scripts/smoke_extract.sh` → `/var/tmp/opencode/p4-smoke-extract-final.log` | `SMOKE-FORMATS OK`; `SMOKE-EXTRACT OK` (digital 259 ms, scanned 16,605 ms incl. 14,251 ms LLM); run after final gate on final code |
-| Parallel review panel | evidence `docs/evidence/p4/VERIFICATION.md` → Review panel | R1/R2 CHANGES_REQUESTED (5 blockers) → fixes → R1/R2 APPROVED + fresh R3 APPROVED + fresh Q3 APPROVED after re-running supplementary smokes; zero unresolved blocking findings |
-| Holds honored | `git remote -v` empty; `git ls-files` grep for `eval/data/`, `.env`, `*.gguf`, `*.onnx`, `models/` | verified clean; no GitHub push, no datasets/secrets/models tracked |
-| Evidence doc | `docs/evidence/p4/VERIFICATION.md` | committed, mirrors gate/smoke/quality logs + panel; no UI change in P4 (screenshot gate not triggered) |
+| Full DoD gate | `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/web_checks.sh" "bash scripts/e2e.sh"` → `/var/tmp/opencode/gates/gate-20261223-015420.log` | **PASS 3/3** (`--- PASS [1/3]..[3/3]`; stdout `GATE PASSED (3 command(s))`) |
+| Backend seams + regression | gate step 1 | ruff `All checks passed!`; mypy `Success: no issues found in 53 source files`; pytest **242 passed** in 43.86 s (6 new seam tests; OpenAPI freshness green) |
+| Web static checks/tests/builds | gate step 2 `bash scripts/web_checks.sh` | `tsc --noEmit` clean; Vitest **22 files / 309 tests passed**; `vite build` + `VITE_DEMO=true vite build` OK; bundle `/var/tmp/opencode/p5-bundle.txt` live gzip total **472,222 B** (main 85,128 gz; CSS 11,670 gz; PDF chunk 149,675 gz; worker 1,271,915 raw lazy); demo dist 6.3 MB incl. 3.5 MB snapshot |
+| E2E live + demo | gate step 3 `bash scripts/e2e.sh`; logs `/var/tmp/opencode/p5-e2e-live.log`, `/var/tmp/opencode/p5-e2e-demo.log` | live **10 passed** (23.4 s) on clean compose; demo **1 passed** (16.2 s) on static `vite preview`; `E2E OK`; **24 screenshots**; zero page errors/CSP violations; stack down after run |
+| Screenshot gate | `docs/evidence/p5/SCREENSHOT-REVIEW.md`; `@observer` reviewed all 24 shots twice | Round 1 FAIL (bbox not painted, sticky split artifact, toasts over data, missing preview, status copy, etc.) → fixes `6a36be0` + re-shoot → Round 2 **PASS** (all P0/P1 fixed; P2 nits only); overlay verified: 1633 exact `#4338ca` px in viewer region of both 05 and demo-02 |
+| Research-first gate | `docs/evidence/p5/RESEARCH.md` (commit `355160b` before `6b4e43c`) | recorded before any UI copy; vocabulary applied (Supplier, Invoice number, Needs review, Possible duplicate, `Source: page N`, `92% · High confidence`, verb+object buttons) |
+| Demo snapshot | `/var/tmp/opencode/p5-demo-build.log`; `apps/web/public/demo/` | `DEMO-SNAPSHOT OK`: 10 docs (9 completed, 1 failed), 4 needs-review, 1 reconciliation, 10 jobs, 19+19 presets, 17 asset files, 3.5 MB; demo E2E passed |
+| Review panel | `docs/evidence/p5/VERIFICATION.md` → Review panel | R1 CHANGES_REQUESTED (2 blockers: demo reset cache invalidation; history invalidation after approve/reprocess) → fixed `b51d9cf` + 6 tests (303→309) → R1 re-review **APPROVED** + fresh R3 **APPROVED**; R2 **APPROVED**; Q1 **APPROVED**; Q2 evidence corrections → **APPROVED**. Zero unresolved blocking findings |
+| Holds honored | `git remote -v` empty; `git ls-files` check for `eval/data/`, `.env`, `*.gguf`, `*.onnx`, `models/`, `dist*`; demo snapshot secret grep | clean; no GitHub push; only own-fixture demo assets under `public/demo/` (17 files) |
+| Evidence docs | `docs/evidence/p5/{RESEARCH,VERIFICATION,SCREENSHOT-REVIEW}.md` | committed; verification table claim→evidence, panel rounds, residuals |
 
 ## Review panel
-- **Round 1:** R1 `CHANGES_REQUESTED` (2 blocking: reranked pagination cursor corrupts head/tail
-  score scales; keyword search omitted canonical `documents.search_vector` leg), R2
-  `CHANGES_REQUESTED` (3 blocking: CSV/XLSX formula injection; same rerank pagination; OpenAPI
-  export media types/default 422/examples/freshness), Q1 `APPROVED`, Q2 `APPROVED`.
-- **Fixes (round 2):** context-bound rank cursors for reranked pages + 30-doc regression; canonical
-  keyword leg + PATCH-corrected supplier test; formula neutralization; OpenAPI error-envelope,
-  export content types, examples, freshness test; SSE event-type sanitization; minor cleanups.
-  Gate `gate-20261222-231520.log`: 236 tests, ruff/mypy clean, SMOKE-SEARCH OK, alembic clean.
-- **Re-review:** R1 `APPROVED`, R2 `APPROVED`, fresh R3 reviewer `APPROVED`, fresh Q3
-  requirements-reviewer `CHANGES_REQUESTED` only for stale supplementary-log label → re-ran both
-  smokes on final code (`p4-smoke-formats-final.log`, `p4-smoke-extract-final.log`) → Q3 `APPROVED`.
-- Residual non-blocking notes tracked in evidence/state: rank cursor position-based under writes;
-  canonical ts_rank mixed with BM25 scale; search `total` bounded by 500/leg candidate cap; reranker
-  first-load; formula test covers `=`; SSE delivery beyond `connected` not asserted; correction
-  doesn't auto-update reconciliations; greedy line-item matching; auto-match target reuse;
-  broker-outage queued doc (P6).
+- **Round 1:** R1 `CHANGES_REQUESTED` (2 blocking: DemoBanner reset didn't invalidate TanStack Query
+  caches; approve/reprocess didn't invalidate `document-history`), R2 `APPROVED`, Q1 `APPROVED`
+  (~30/30 FR-6/Plan-5 capabilities, no scope creep/dead ends), Q2 `CHANGES_REQUESTED` (evidence text
+  corrections only).
+- **Fixes (`b51d9cf`):** DemoBanner `await qc.invalidateQueries()` + `ledgerlens:demo-reset` event;
+  UploadPage clears local state + in-flight guard; DocumentDetail invalidates `document-history` on
+  approve/reprocess/terminal; demo CSV whitespace formula parity; e2e demo reset asserted in place;
+  regression tests added; evidence corrections; re-gate `gate-20261223-015420.log`.
+- **Round 2:** R1 `APPROVED`, Q2 `APPROVED` after 3 one-line doc fixes, fresh R3 `APPROVED`;
+  R2/Q1 stand. Non-blocking notes recorded in VERIFICATION residuals.
 
 ## Open risks / follow-ups
-- P5 frontend is next and largest remaining UI work; current backend APIs are all live (no UI yet).
-- P4 residuals above; P2/P3 residuals unchanged (orphan upload blobs, stale PROCESSING claim
-  recovery, worker-llm dedicated queue, unbounded deterministic numeric quantize on pathological
-  strings).
+- Auth is a local preview stub until P6; Bearer seam does not cover nav/img/PDF URLs — P6 must solve
+  before enabling JWT/API tokens.
+- Demo limitations: mini re-validator 5 rules (others preserved), XLSX export live-only, reprocess
+  always completes, upload dedupe name|size|lastModified, rerank disabled.
+- Panel/screenshot non-blocking notes: SSE parser/reconnect + PDF.js cancel lifecycle unit tests;
+  text-filter debounce; virtual scroll preservation; live dist copies 3.5 MB demo assets; upload
+  rejection toast reset guard; DemoBanner test `staleTime`; viewport-crop P2 nits.
+- P2/P4 residuals unchanged (orphan blobs edge, stale PROCESSING recovery, worker-llm queue, first
+  rerank load ~12 s, rank cursor under writes, etc.).
 - Pending founder confirmations: north-star draft, repo name `ibraramin/ledgerlens`, walkthrough
   recording method, optional hosted backend (P8).
-- Compose stack is left **down** after smokes; host llama-server stopped.
+- Compose stack is down; llama-server stopped.
 
 ## Next actions
-1. Read this handoff + `state/session-state.json` + `docs/activeContext.md` +
-   `docs/plans/05-frontend.md` + north star; run alignment check.
-2. **Start Plan 5 (frontend)** in a fresh session: `docs/plans/05-frontend.md` — dashboard,
-   upload+SSE, documents/detail with PDF.js/image viewer + bbox evidence overlay + editing +
-   findings/line items/history/reprocess/reconcile/export, review queue, search (keyword/semantic/
-   hybrid + filters/snippets), reconcile diff, jobs/DLQ, settings/tokens/system info, demo snapshot
-   mode, Playwright + screenshot evidence.
-3. Then P6 (security/reliability/perf), P7 (eval incl. Qwen accuracy + validation/FPR + reconciliation
-   metrics + expanded search MRR), P8 (delivery).
-
-## Uncommitted files
-- none (after the final P4 close commit)
-
-## Screenshots / artifacts
-- No UI change in P4 (screenshot gate not triggered).
-- Gate log `/var/tmp/opencode/gates/gate-20261222-231520.log`; console
-  `/var/tmp/opencode/p4-gate-round2-console.log`; search quality `/var/tmp/opencode/p4-search-quality.log`;
-  supplemented regression `/var/tmp/opencode/p4-smoke-formats-final.log`,
-  `/var/tmp/opencode/p4-smoke-extract-final.log`; evidence `docs/evidence/p4/VERIFICATION.md`.
-
-## Next session signposts
-- Branch/tip: `main` at the P4 close commit (code tip `c4adb79`; see `git log --oneline -6`)
-- State: `state/session-state.json` · Handoff: `state/handoff/latest.md` · Context: `docs/activeContext.md`
-- Plan next: `docs/plans/05-frontend.md` · Spec: `docs/specs/001-ledgerlens.md` · ADRs: `docs/adr/`
-- Evidence: `docs/evidence/p4/VERIFICATION.md`, `/var/tmp/opencode/gates/gate-20261222-231520.log`,
-  `/var/tmp/opencode/p4-search-quality.log`, `/var/tmp/opencode/p4-smoke-formats-final.log`,
-  `/var/tmp/opencode/p4-smoke-extract-final.log`
-- First action: begin Plan 5 (frontend) in a fresh session.
-- Holds: don't push GitHub before P8; never commit datasets/secrets/models; one plan per session.
+1. Read this handoff + `state/session-state.json` + `docs/activeContext.md` + `docs/plans/06-security-reliability-perf.md` + north star; run alignment check.
+2. **Start Plan 6** (security/reliability/perf) in a fresh session: JWT login/refresh/logout + seeded
+   admin, API tokens (create/list/revoke, SHA-256, shown once), auth on all endpoints except
+   health/login/demo config, rate limits, upload hardening, prompt-injection tests, stale PROCESSING
+   claim recovery, orphan upload blob GC, dedicated worker-llm queue, observability/metrics, load/perf
+   tuning with measured numbers, plus P4/P5 residuals that belong in P6 (Bearer asset URLs, etc.).
+3. Then P7 evaluation (Qwen accuracy, validation detection/FPR, reconciliation metrics, expanded
+   search MRR, synthetic corpus) and P8 delivery (README, architecture/DB docs, reports, AI disclosure/
+   prompts, walkthrough video, GitHub push + Pages demo).

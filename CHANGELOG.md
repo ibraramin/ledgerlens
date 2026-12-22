@@ -5,6 +5,48 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-23 — P5 frontend product + static demo snapshot)
+- **Web stack:** Vite 6 + React 18 + TypeScript strict + Tailwind v4 tokens (dark/light, WCAG AA
+  checked) + React Router 7 (BrowserRouter live, HashRouter demo) + TanStack Query 5 + lucide-react
+  + recharts 3 + lazy `pdfjs-dist` 6 + MiniSearch 7 (demo) + Vitest/Testing Library.
+- **Design system & shell:** local UI primitives (Button, Badge, Card, Field/Input/Select/Textarea/
+  Checkbox, accessible Dialog/ConfirmDialog, Toast live regions, Skeleton, Tabs, ConfidenceChip,
+  StatusBadge, SeverityBadge, FormErrorSummary, Empty/Error states, PageHeader), AppShell
+  (sidebar/topbar/mobile drawer, theme toggle, demo banner, skip link), Login page with local
+  preview auth + P6 Bearer-token seam (`Authorization`, 12 h expiry, `RequireAuth`).
+- **Pages:** Dashboard (KPIs linking to filtered views, 14-day volume + severity charts with data
+  table alternatives, top suppliers, recent docs, system status, first-run onboarding); Upload
+  (dropzone, validation, batch name, duplicates, tracked queue with fetch-SSE + polling fallback,
+  stage stepper, reprocess); Documents (URL-synced FR-5 filters, chips, sortable windowed table,
+  bulk reprocess/delete, CSV/XLSX/JSON export, pagination, mobile cards); Document detail (lazy
+  PDF.js canvas / image / spreadsheet viewer, normalized bbox evidence overlay linked to fields and
+  `Source: page N`, editable scalar form + line-items editor with confidence chips and math hint,
+  findings resolve/ignore with required note, history timeline, raw text, approve/reprocess/delete/
+  JSON export/original file/reconcile link, multi-record selector, URL state); Review queue
+  (composite listbox j/k/Enter/a/? shortcuts, source-thumbnail preview, confidence chips, findings,
+  409 blocking guidance); Search (keyword/semantic/hybrid, rerank, FR-5 filters with `YYYY-MM-DD`
+  validation, highlighted snippets, score labels, ranking details, cursor “Load more”, degraded/
+  reranked notices); Reconcile (auto-match + manual pair, record indexes, report list, field diff
+  with status-aware “How compared”, line-item pairs/unmatched); Jobs (filters, detail dialog,
+  retry, reprocess document, bulk reprocess failed); Settings (system info, health/ready, P6 tokens
+  placeholder, appearance); 404 recovery.
+- **Demo snapshot mode:** `scripts/build_demo_snapshot.py` + `scripts/build_demo.sh` export a real
+  backend snapshot (10 fixture docs incl. failed `truncated.pdf`, 4 needs-review, 1 reconciliation,
+  10 jobs, 19 semantic/hybrid presets, page images + originals, 3.5 MB) → `public/demo/`;
+  `src/demo/**` in-browser `LedgerApi` (MiniSearch keyword + presets, FR-5 filters, simulated
+  upload/reprocess pipeline, client re-validator for 5 rules, reconcile diff + CROSS_DOC finding,
+  approve/resolve/delete, CSV/JSON export with formula neutralization, localStorage persistence,
+  reset); `VITE_DEMO=true` build with hash routes, CSP meta, banner + reset.
+- **Backend seams (Option A):** `DELETE /api/v1/documents/{id}` (204/404/409, cascade, blob cleanup),
+  extended `GET /documents` FR-5 filters + `sort`/`order`, `GET /api/v1/system/info` (secret-free),
+  regenerated `docs/openapi.json`, 6 tests (242 backend tests total).
+- **Security/deploy:** nginx CSP + `/ready` proxy, Vite demo meta-CSP plugin, base `/` live vs `./`
+  demo, PDF.js `.mjs` worker via same-origin blob URL (`worker-src 'self' blob:`), no inline scripts.
+- **Tests/E2E:** Vitest 22 files / 309 tests; Playwright live journey (10 tests) + demo snapshot
+  journey (1 test) with 24 screenshots; `scripts/web_checks.sh`, `scripts/e2e.sh`; evidence
+  `docs/evidence/p5/{RESEARCH,VERIFICATION,SCREENSHOT-REVIEW}.md`; parallel panel R1/R2/R3/Q1/Q2
+  APPROVED after fixes.
+
 ### Added (2026-12-22 — P4 data layer, hybrid search, reconciliation, exports, stats, jobs, SSE)
 - **Schema migration `b3c4d5e6f7a8`:** `document_chunks` (pgvector `vector(768)`, HNSW cosine, generated
   `tsv` + GIN, ParadeDB BM25 index), `batches`, `reconciliations`, `users`, `api_tokens` (schema only),
