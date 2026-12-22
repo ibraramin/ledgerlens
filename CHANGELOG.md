@@ -22,9 +22,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - **Deploy**: `deploy/docker-compose.yml` (ParadeDB Postgres 19 + pgvector + pg_search, Redis 7,
   api, Celery worker, nginx web), Dockerfiles, TCP-based DB healthcheck (fixes init-phase race),
   `.env.example`, `.dockerignore`, `Makefile`.
-- **Tests**: 21 backend tests (text extraction, deterministic extractor, validators, API incl.
-  duplicate, corrupt PDF, magic mismatch, empty file, 404/422 envelopes, findings persistence);
-  ruff + mypy clean.
+- **Tests**: 28 backend tests (text extraction, deterministic extractor incl. label-anchoring /
+  no-invented-values, validators, API incl. duplicate, corrupt PDF, magic mismatch, empty file,
+  oversized 413, multi-file atomicity, event rows, redelivery/claim-guard, unexpected-error
+  terminal failure, 404/422/500 envelopes with request-id); ruff + mypy clean.
+- **Review hardening (commit `d459856`)**: label-only supplier/date extraction; atomic
+  `queued→processing` task claim + rollback-safe failure recording; duplicate responses carry
+  `duplicate_of`; Decimal totals serialized 2-dp; generic 500 error envelope with single
+  request-id source; `uv sync --locked` image build; pinned `paradedb/paradedb:0.28.3-pg19`;
+  DB password via `deploy/.env` (`POSTGRES_PASSWORD` required), ports bound to 127.0.0.1;
+  nginx server-level security headers + JSON 413 envelope; `scripts/clean_smoke.sh` /
+  `scripts/api_checks.sh` self-contained DoD steps; `docs/evidence/p1/VERIFICATION.md`.
 - **Scripts**: `scripts/gen_fixtures.py` (committed `tests/fixtures/sample_invoice.pdf`),
   `scripts/smoke.sh` (idempotent end-to-end smoke incl. duplicate + 415 checks),
   `scripts/gates/task-gate.sh`.

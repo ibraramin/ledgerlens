@@ -9,7 +9,7 @@ Command: `bash scripts/gates/task-gate.sh "bash scripts/clean_smoke.sh" "bash sc
 
 | Step | Command | Observed |
 |---|---|---|
-| 1 | `bash scripts/clean_smoke.sh` (compose `down -v` → `up --build --wait` → `smoke.sh` with `EXPECT_FRESH=1` → `down`) | clean volume; fresh doc id; corrupt PDF → `failed/UNREADABLE_PDF`; fixture processed in **0 s** (sub-second); extraction/evidence/duplicate/415 assertions pass; `SMOKE OK` + `CLEAN-SMOKE OK` |
+| 1 | `bash scripts/clean_smoke.sh` (compose `down -v` → `up --build --wait` → `smoke.sh` with `EXPECT_FRESH=1` → `down`) | clean volume; fresh doc id; corrupt PDF → `failed/UNREADABLE_PDF`; fixture processed in **1 s**; extraction/evidence/duplicate/415 assertions pass; `SMOKE OK` + `CLEAN-SMOKE OK` |
 | 2 | `bash scripts/api_checks.sh` (starts db+redis, runs checks, stops them) | ruff: All checks passed; mypy: Success, no issues in 19 files; pytest: **28 passed** |
 | 3 | `cd apps/web && npm ci && npm run build` | `tsc --noEmit` clean; Vite build `✓ built in ~0.5 s` |
 

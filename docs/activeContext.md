@@ -1,7 +1,7 @@
 # Active Context (rolling memory)
 
 ## Current task
-**P1 walking skeleton implemented (commit `9504e7d`) — parallel review panel running; then update handoff + close burst.**
+**P1 walking skeleton DONE — gate PASS, review panel APPROVED (R1/R2/Q2/Q3 + Q1), committed; P2 next.**
 
 ## Project
 - Repo: `/home/shafin/projects/ledgerlens` (main) · Brief: `docs/brief/Ai Engineer Task 1.3.pdf`

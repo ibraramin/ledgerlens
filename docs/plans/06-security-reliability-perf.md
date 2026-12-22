@@ -20,8 +20,9 @@
   extracted canonical output only; document AI disclosure.
 - Reliability: Celery acks_late, retries w/ backoff + jitter, soft/hard time limits, DLQ semantics
   (failed jobs list + reprocess), worker heartbeat; idempotent tasks; `locked`/visibility states;
-  DB connection/pool settings; graceful LLM unavailability; SSE reconnect; Redis-down degradation
-  for API reads (best effort).
+  stale-claim recovery (lease/reaper for documents stranded in `processing` after a worker crash —
+  R1 P1 note); DB connection/pool settings; graceful LLM unavailability; SSE reconnect; Redis-down
+  degradation for API reads (best effort).
 - Observability: structlog JSON logs w/ request_id, redaction; Prometheus `/metrics` (req count/latency
   histogram, queue depth, stage durations, llm latency, ocr pages); `/system/info`; admin stats.
 - Performance: baseline bench (`scripts/bench.sh`): 1000-page digital PDF, OCR pages/s, API read p95
