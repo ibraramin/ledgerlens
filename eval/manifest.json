@@ -1,6 +1,6 @@
 {
   "schema": "ledgerlens-eval-manifest/1",
-  "generated_at": "2026-12-22T14:07:54Z",
+  "generated_at": "2026-12-22T14:22:49Z",
   "script": "eval/datasets/build.py",
   "script_version": "1.0.0",
   "seed": 42,

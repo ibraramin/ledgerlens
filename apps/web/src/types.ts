@@ -39,6 +39,7 @@ export interface DocumentSummary {
   ocr_used: boolean;
   ocr_pages: number | null;
   quality_score: number | null;
+  is_near_duplicate: boolean;
   duplicate_of: string | null;
   error_code: string | null;
   error_message: string | null;
