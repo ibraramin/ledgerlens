@@ -53,7 +53,7 @@ project, offline/local-first (no API keys), public demo, smallest upgradable end
 - none visual yet (planning session).
 
 ## Next session signposts
-- Branch/tip: `main@01e5209` (P0 planning pack)
+- Branch/tip: `main` @ P0 planning commit (run `git log -1 --oneline`; self-referential sha intentionally omitted)
 - State: `state/session-state.json`
 - Handoff: `state/handoff/latest.md`
 - Plan: `docs/plans/01-walking-skeleton.md`
