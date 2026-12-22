@@ -1,4 +1,4 @@
-.PHONY: up down logs api-test api-lint web-build fixtures smoke clean-smoke gate
+.PHONY: up down logs api-test api-lint web-build fixtures smoke clean-smoke smoke-formats datasets bench gate
 
 ensure-env:
 	@[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
@@ -30,8 +30,17 @@ smoke:
 clean-smoke:
 	bash scripts/clean_smoke.sh
 
+smoke-formats:
+	bash scripts/smoke_formats.sh
+
+datasets:
+	cd apps/api && uv run python ../../eval/datasets/build.py --subset all --inspect
+
+bench:
+	cd apps/api && uv run python ../../scripts/bench_ingest.py
+
 gate:
 	bash scripts/gates/task-gate.sh \
-		"bash scripts/clean_smoke.sh" \
 		"bash scripts/api_checks.sh" \
-		"cd apps/web && npm ci && npm run build"
+		"bash scripts/smoke_formats.sh" \
+		"cd apps/api && uv run python ../../eval/datasets/build.py --subset all --inspect"

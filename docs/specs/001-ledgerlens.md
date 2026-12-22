@@ -161,6 +161,13 @@ GIN(search_vector); invoice_records/supplier etc.; validation_findings(document_
 (document_id); GIN trigram on supplier_name_norm/invoice_number_norm for fuzzy duplicate lookup.
 All schema changes via Alembic migrations.
 
+> **Plan 2 refinement (as built):** `document_pages.blocks` holds `[{text, bbox, conf}]` for
+> text-layer/OCR pages and the raw row arrays for `source="sheet"` pages (sheet `width`/`height`
+> store column/row counts; `quality` stores sheet name, counts, warnings and encoding/delimiter).
+> Multi-record documents (flat spreadsheet tables) store one `extraction_versions` row per record
+> with sequential version numbers (all current for the latest run); `GET /documents/{id}` mirrors
+> record 0 at top level and lists every record in `records[]`.
+
 ## 7. Canonical extraction envelope
 
 ```jsonc

@@ -5,6 +5,72 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-22 — P2 ingestion & parsing)
+- **Dependencies** (`apps/api`): `rapidocr` 3.10.1 (bundled PP-OCRv6 small ONNX models, offline),
+  `onnxruntime`, `opencv-python-headless`, `pillow`, `openpyxl`, `xlrd`, `charset-normalizer`,
+  `pdfplumber` (table fallback); dev `xlwt` for XLS fixture generation.
+- **Unified content model** `pipeline/content.py` (`DocumentContent`/`PageContent`/`Block`/`Sheet`,
+  backward-compatible `PdfContent` alias), `pipeline/pdf.py` (digital text + blocks + normalized
+  bboxes, selective-OCR flag, encrypted/repaired/page-cap detection, capped-DPI PNG rendering,
+  `find_tables` hook with pdfplumber fallback), `pipeline/text.py` kept as a compatibility shim.
+- **OCR** `ai/ocr.py`: RapidOCR ONNX CPU adapter behind an injectable engine, preprocessing
+  (width-based adaptive upscale, projection-profile deskew, conditional light denoise, blur/noise/
+  DPI metrics), y-grouped gap-aware row reconstruction from OCR line boxes, per-page quality score,
+  **page-parallel** spawn pool (4 workers × 2 threads, persistent per worker process) with
+  per-page/doc timeouts and pool termination on timeout, page-hash cache in `processed_cache`.
+- **Images** `pipeline/images.py`: JPG/PNG/TIFF (multi-frame), EXIF orientation, alpha flattening,
+  pixel-bomb and frame caps (`IMAGE_TOO_LARGE`), corrupt-image mapping (`CORRUPT_FILE`).
+- **Spreadsheets** `pipeline/tabular.py`: XLSX (openpyxl read-only/data-only, ZIP expansion/ratio
+  guard, merged cells from worksheet XML, formula-without-cached-value warnings, formulas never
+  executed), XLS (xlrd, date cells), CSV (BOM/encoding detection, delimiter sniffing, row/cell
+  caps); layout detection: flat one-row-per-invoice tables (multi-record) and key/value header +
+  line-item table; synonym maps → canonical fields with `{source: spreadsheet, sheet, cell}`
+  evidence; strict no-invented-values semantics.
+- **Classification v0** `pipeline/classify.py`: `invoice | receipt | spreadsheet_invoice | other |
+  unknown` (strong invoice signals override weak "invoice" mentions in non-invoice documents).
+- **Orchestration** `pipeline/ingest.py` + `tasks.py`: format dispatch, selective PDF OCR, sheet
+  persistence, multi-record extraction (`extraction_versions` per record with sequential versions;
+  document detail adds `records[]` with record 0 mirrored top-level), OCR cache adapter with
+  `ON CONFLICT DO NOTHING`, deadline/TIMEOUT handling.
+- **Schema** migration `85f5e84277fc`: `document_pages` (unified pages incl. `source="sheet"` rows
+  with row/cell blocks), `processed_cache`, and `documents.{sheet_count, ocr_pages, quality_score,
+  metadata}`.
+- **API**: upload accepts `.pdf/.jpg/.jpeg/.png/.tif/.tiff/.xlsx/.xls/.csv` with extension
+  allowlist + magic-byte checks (415 `UNSUPPORTED_TYPE`/`MAGIC_MISMATCH`, 422 `EMPTY_FILE`, 413
+  `FILE_TOO_LARGE`); summary exposes page/sheet/OCR/quality fields; detail exposes `records[]`.
+- **Error taxonomy**: `UNSUPPORTED_TYPE`, `FILE_TOO_LARGE` (size or PDF page cap), `EMPTY_FILE`,
+  `CORRUPT_FILE`, `ENCRYPTED_PDF`, `UNREADABLE_PDF` (incl. repaired/truncated PDFs),
+  `IMAGE_TOO_LARGE`, `UNSUPPORTED_ENCODING`, `SHEET_LIMIT`, `NO_TEXT_FOUND`, `TIMEOUT`; all caps
+  configurable via `LL_*` env (documented in `.env.example`).
+- **Fixtures** `scripts/gen_fixtures.py`: sample/incomplete/multi-page PDFs, scanned PDF/PNG/JPG,
+  2-frame TIFF, EXIF-rotated JPG, 2-sheet XLSX (merged note), XLS, flat CSV, key-value+table CSV;
+  hostile corpus: truncated/encrypted PDFs, corrupt XLSX/XLS/PNG, image bomb, zip bomb,
+  1001-page PDF, blank XLSX/PNG, undecodable CSV.
+- **Web (minimal)**: upload input accepts all supported formats; detail shows sheet/OCR/quality
+  metadata and multi-record indicator; `scripts/screenshot-p2.mjs` captures three P2 screenshots.
+- **Scripts/evidence**: `scripts/smoke_formats.sh` (clean compose + full format matrix + hostile
+  corpus + boundary checks + duplicates), `scripts/bench_ingest.py` (OCR pages/s + 1,000-page
+  digital parse), `docs/evidence/p2/VERIFICATION.md`.
+- **Datasets** (`eval/datasets/build.py`, stdlib only; `eval/datasets/README.md`;
+  `eval/manifest.json`): bounded deterministic subsets of CORD-v2 (100), SROIE (100),
+  InvoiceOCR-Synth (100), ConfBench (25 originals + 2 degradation variants = 75 PDFs; CC-BY-NC
+  eval-only) downloaded via HF datasets-server rows API / resolve URLs into gitignored `eval/data/`
+  with checksums, licenses and GT field-coverage inspection (`--subset all --inspect`, idempotent).
+- **Tests**: 92 backend tests now pass (64 new): OCR preprocessing/real degraded OCR/parallel
+  pool/cache/timeout watchdog; PDF multi-page/selective OCR/page cap/encrypted/truncated/render/
+  table hooks/progress; images incl. EXIF/TIFF per-frame & aggregate caps; tabular layouts/
+  evidence/formula warning/BOM/EU decimals/caps/merged-cell caps/hostile/deadline; classification;
+  dedupe hashing + fuzzy keys; format-matrix end-to-end through the API incl. hostile corpus,
+  duplicates, multi-record, near-duplicate flag, long fields/names, orphan-blob avoidance, per-page
+  progress, timeout and worker-survival checks. ruff + mypy clean.
+- **P2 review hardening (commit `dc234af`)**: FR-1.7 near-duplicate flag
+  (`documents.is_near_duplicate`, migration `dfdf907311e1`; perceptual dHash + fuzzy invoice key),
+  FR-1.4 per-page progress events, enforced single-page OCR timeout (watchdog) + pool batch budget,
+  parse-loop deadlines, evidence `source` (`ocr` vs `text_layer`), earliest-anchor sheet layout
+  detection, EU decimal parsing, per-frame image caps, streamed/capped merged-cell handling,
+  generic API error messages, two-phase upload validation (no orphan blobs), versioned/DPI-aware
+  OCR cache key, short-text-layer preservation when OCR returns empty.
+
 ### Added (2026-12-22 — P1 walking skeleton)
 - **Backend** (`apps/api`, Python 3.12 / uv): FastAPI app, settings (`LL_` env prefix), SQLAlchemy 2
   models + Alembic migration `2eb8b36c02af` (tables: `documents`, `jobs`, `document_events`,

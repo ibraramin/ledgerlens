@@ -3,8 +3,10 @@
 > Turn messy PDFs, scans, images, spreadsheets and CSVs into validated, searchable, auditable
 > ledger data — locally, fast, with measured accuracy.
 
-**Status:** planning complete; implementation starts with Plan 1 (walking skeleton).
-Full README (quickstart, architecture, metrics, demo link, walkthrough) lands in P8.
+**Status:** P1 walking skeleton + P2 ingestion/parsing complete (all formats: PDF, scans/JPG/PNG/TIFF,
+XLSX/XLS/CSV; RapidOCR + preprocessing; hostile-input corpus; eval dataset subsets downloaded and
+inspected). Next: P3 extraction tiers + validation engine. Full README (quickstart, architecture,
+metrics, demo link, walkthrough) lands in P8.
 
 - Brief: `docs/brief/Ai Engineer Task 1.3.pdf`
 - North star: `docs/NORTH-STAR.md`

@@ -1,6 +1,6 @@
 # Plan 2 — Ingestion & parsing (all formats, OCR, hostile input)
 
-- **Owner:** orchestrator · **Status:** draft (refine at session start) · **Est:** 4–5 h
+- **Owner:** orchestrator · **Status:** done (2026-12-22; gate PASS, review panel approved — see below) · **Est:** 4–5 h
 - **North-star link:** brief Task 1 — accepts PDF/JPG/PNG/TIFF/XLSX/XLS/CSV, digital text, OCR for
   scans/images, structured spreadsheets, multi-page/multi-sheet, poor quality, corrupt files.
 - **Spec refs:** FR-1.1 … FR-1.8, §11 perf (OCR path), §14.
@@ -34,6 +34,47 @@
 with expected fields), `scripts/smoke_formats.sh` (compose: upload one of each format → assert
 status/failure codes), `eval/datasets/build.py --subset all --inspect` exits 0 and writes manifest.
 Expected exit code 0. Record OCR pages/s + 1000-page digital parse time in `state` evidence.
+
+**Observed (2026-12-22, commits `d8ffd6b` + `dc234af`):** GATE PASSED 3/3 — log
+`/var/tmp/opencode/gates/gate-20261222-202131.log` (ruff/mypy clean; **92 passed**;
+`SMOKE-FORMATS OK` on a clean volume; dataset build exit 0, 4 subsets / 375 files / 135.3 MB).
+Benchmarks: OCR 8-page batch cold pool 1.516 pages/s, warm pool 1.987 pages/s (earlier run 1.555 /
+2.002; 4 workers × 2 threads, 16-core CPU); 1,000-page digital PDF (1.12 MB) parse **1.198 s**
+(834.6 pages/s), parse+extract 1.235 s. Evidence: `docs/evidence/p2/VERIFICATION.md`.
+
+## Implementation notes (as built — refinements agreed at the approval gate)
+- **Modules:** `pipeline/content.py` (unified model), `pipeline/pdf.py` (`text.py` kept as a
+  shim), `pipeline/images.py`, `pipeline/tabular.py`, `pipeline/classify.py`, `pipeline/ingest.py`,
+  `ai/ocr.py`, `formats.py`; Celery task refactored to parse → extract → validate with pages,
+  records, findings and events.
+- **Multi-record:** one `extraction_versions` row per extracted record (sequential versions, all
+  current for the latest run); `GET /documents/{id}` keeps record 0 top-level and adds `records[]`.
+- **Sheets:** one `document_pages` row per sheet (`source="sheet"`, `blocks` = rows, `quality` =
+  sheet name/counts/warnings/encoding+delimiter, width/height = col/row counts). Migration
+  `85f5e84277fc` adds `document_pages`, `processed_cache`, and `documents.{sheet_count, ocr_pages,
+  quality_score, metadata}` (alembic check clean).
+- **Error-code mapping:** PDF page cap → `FILE_TOO_LARGE`; frame/row/sheet/cell/record/zip caps →
+  `IMAGE_TOO_LARGE` / `SHEET_LIMIT`; repaired/truncated PDFs → `UNREADABLE_PDF`; all caps in
+  `config.py` (`LL_*`, documented in `.env.example`).
+- **OCR:** RapidOCR 3.10.1 (models bundled in the wheel — no runtime download), preprocessing
+  (width-based upscale, projection-profile deskew, conditional denoise), y-grouped gap-aware row
+  reconstruction, persistent spawn pool (4 workers × 2 threads) with per-page/doc timeouts,
+  page-hash cache in `processed_cache` (`ocr:` prefix).
+- **Datasets:** `eval/datasets/build.py` uses HF datasets-server rows API (avoids the multi-100 MB
+  parquet files) with fixed seed-42 selections; raw data in gitignored `eval/data/`; manifest at
+  `eval/manifest.json` (licenses, checksums, coverage; ConfBench CC-BY-NC eval-only).
+- **Scope additions (approved):** minimal web upload accept list + sheet/OCR/record metadata and
+  three P2 screenshots; `scripts/bench_ingest.py`; sheet `records[]` in API detail.
+- **Review hardening (`dc234af`):** FR-1.7 near-duplicate flag (`documents.is_near_duplicate` via
+  perceptual dHash + fuzzy invoice key; migration `dfdf907311e1`); FR-1.4 per-page progress events
+  (`stage.extracting_text.progress` with `{phase, done, total}`); watchdog/enforced OCR timeouts
+  for single-page in-process calls + wave-scaled pool budget; deadline checks inside PDF/image/
+  spreadsheet loops; evidence `source` reflects OCR vs text layer; earliest-anchor sheet layout
+  detection + label-row/value-row pairing; EU decimal parsing; per-frame + aggregate image pixel
+  caps; streamed merged-cell XML with range/column/cell caps; generic API-visible error messages;
+  two-phase upload validation (no orphan blobs) + long-filename suffix preservation; OCR cache key
+  includes engine/pipeline version + DPI bucket; OCR-empty fallback keeps short text layers.
+  Stale `processing` claim recovery remains explicitly P6 scope (plan 06).
 
 ## Acceptance
 - Every format in the brief processes end-to-end (extraction quality refined in P3).
