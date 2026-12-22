@@ -80,6 +80,15 @@ class FindingOut(BaseModel):
     expected: str | None = None
     actual: str | None = None
     status: str
+    record_index: int = 0
+    blocks_auto_approval: bool = False
+    resolution_note: str | None = None
+    resolved_by: str | None = None
+    resolved_at: datetime | None = None
+    extraction_version: int | None = None
+    detail: dict[str, Any] | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class RecordOut(BaseModel):
@@ -116,3 +125,70 @@ class StatusOut(BaseModel):
 class UploadResponse(BaseModel):
     documents: list[DocumentSummary]
     duplicates: list[DocumentSummary]
+
+
+class ExtractionPatch(BaseModel):
+    """Manual correction payload: partial canonical fields and/or full line_items list."""
+
+    record_index: int = Field(default=0, ge=0)
+    fields: dict[str, Any] | None = None
+    line_items: list[dict[str, Any]] | None = None
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class FindingResolveIn(BaseModel):
+    action: str = Field(pattern="^(resolve|ignore)$")
+    note: str | None = Field(default=None, max_length=500)
+
+
+class VersionOut(BaseModel):
+    version: int
+    origin: str
+    provider: str
+    model: str | None = None
+    prompt_version: str | None = None
+    runtime_ms: int | None = None
+    is_current: bool
+    created_at: datetime
+    created_by: str | None = None
+    data: dict[str, Any] | None = None
+    confidence: dict[str, Any] | None = None
+
+
+class EventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    at: datetime
+    actor: str
+    event_type: str
+    detail: dict[str, Any]
+
+
+class DocumentHistory(BaseModel):
+    document_id: uuid.UUID
+    versions: list[VersionOut] = Field(default_factory=list)
+    events: list[EventOut] = Field(default_factory=list)
+    findings: list[FindingOut] = Field(default_factory=list)
+
+
+class RevalidateOut(BaseModel):
+    document_id: uuid.UUID
+    records: int
+    findings: int
+    diff: dict[str, int]
+    needs_review: bool
+    review_status: str
+    near_duplicate: bool
+
+
+class ApproveOut(BaseModel):
+    document_id: uuid.UUID
+    review_status: str
+    needs_review: bool
+
+
+class ReprocessOut(BaseModel):
+    document_id: uuid.UUID
+    job_id: uuid.UUID
+    status: str

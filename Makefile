@@ -1,4 +1,4 @@
-.PHONY: up down logs api-test api-lint web-build fixtures smoke clean-smoke smoke-formats datasets bench gate
+.PHONY: up down logs api-test api-lint web-build fixtures smoke clean-smoke smoke-formats smoke-extract datasets bench gate models llm-start llm-stop
 
 ensure-env:
 	@[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
@@ -36,6 +36,18 @@ smoke-formats:
 datasets:
 	cd apps/api && uv run python ../../eval/datasets/build.py --subset all --inspect
 
+smoke-extract:
+	bash scripts/smoke_extract.sh
+
+models:
+	bash scripts/setup_models.sh --all
+
+llm-start:
+	bash scripts/start_llm.sh
+
+llm-stop:
+	bash scripts/start_llm.sh --stop
+
 bench:
 	cd apps/api && uv run python ../../scripts/bench_ingest.py
 
@@ -43,4 +55,5 @@ gate:
 	bash scripts/gates/task-gate.sh \
 		"bash scripts/api_checks.sh" \
 		"bash scripts/smoke_formats.sh" \
-		"cd apps/api && uv run python ../../eval/datasets/build.py --subset all --inspect"
+		"bash scripts/smoke_extract.sh" \
+		"bash scripts/alembic_check.sh"

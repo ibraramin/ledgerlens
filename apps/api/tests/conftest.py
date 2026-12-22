@@ -33,6 +33,10 @@ _ensure_test_db()
 os.environ["LL_DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["LL_STORAGE_DIR"] = _TMP_STORAGE
 os.environ["LL_CELERY_EAGER"] = "true"
+# Tests exercise the deterministic tier by default (no live LLM needed); fusion tests
+# override the mode/provider explicitly.
+os.environ.setdefault("LL_EXTRACTION_MODE", "never")
+os.environ.setdefault("LL_LLM_BASE_URL", "http://127.0.0.1:9/v1")
 os.environ["LL_REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6380/15")
 # Keep eager pipeline tests single-process; page-parallel OCR is covered by test_ocr.py.
 os.environ.setdefault("LL_OCR_WORKERS", "1")

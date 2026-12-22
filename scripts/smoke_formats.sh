@@ -15,6 +15,8 @@ TMP_OUT="${GATE_TMP_DIR:-/var/tmp/opencode}/ll-smoke-formats"
 mkdir -p "$TMP_OUT"
 
 [ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# P2 format-matrix regression: keep the deterministic tier only (no LLM dependency).
+export LL_EXTRACTION_MODE="${LL_EXTRACTION_MODE:-never}"
 COMPOSE=(docker compose -f deploy/docker-compose.yml)
 cleanup() { "${COMPOSE[@]}" down >/dev/null 2>&1 || true; }
 trap cleanup EXIT
@@ -123,11 +125,13 @@ echo "$D" | jq -e '.page_count == 2 and .ocr_used == false and .ocr_pages == 0 a
 echo "multi-page digital PDF OK"
 
 D="$(upload_completed "$FIX/scanned_invoice.pdf")"
+# Same invoice number as the earlier digital fixture -> Plan-3 DUPLICATE_INVOICE finding.
 echo "$D" | jq -e '.doc_type == "invoice" and .ocr_used == true and .ocr_pages == 1
   and .has_text_layer == false and .page_count == 1 and .quality_score > 0.8
   and .extraction.data.invoice_number == "INV-2026-0042" and .extraction.data.total == 1320
-  and .needs_review == false and (.findings | length) == 0' >/dev/null
-echo "scanned PDF (OCR) OK"
+  and .needs_review == true
+  and any(.findings[]; .rule_code == "DUPLICATE_INVOICE" and .blocks_auto_approval)' >/dev/null
+echo "scanned PDF (OCR, duplicate of digital fixture flagged) OK"
 
 for img in scanned_invoice.png scanned_invoice.jpg exif_rotated.jpg; do
   D="$(upload_completed "$FIX/$img")"

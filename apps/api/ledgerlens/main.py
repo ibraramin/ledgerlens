@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .api.routes import documents, health
+from .api.routes import documents, extraction, health
 from .config import get_settings
 from .errors import ApiError
 
@@ -105,6 +105,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(documents.router)
+    app.include_router(extraction.router)
     return app
 
 

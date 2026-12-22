@@ -256,16 +256,12 @@ def test_findings_persisted_for_incomplete_document(client: TestClient) -> None:
     assert doc["review_status"] == "pending"
 
     detail = client.get(f"/api/v1/documents/{doc['id']}").json()
-    missing = [f for f in detail["findings"] if f["rule_code"] == "MISSING_REQUIRED_FIELD"]
-    assert {f["field"] for f in missing} == {
-        "invoice_number",
-        "invoice_date",
-        "supplier_name",
-        "total",
-    }
-    # No amounts present -> CURRENCY_MISSING must NOT fire.
-    assert len(detail["findings"]) == 4
-    assert _count(ValidationFinding) == 4
+    # A delivery slip is classified as "other" -> NO_EXTRACTION (Plan 3 registry) is the
+    # single blocking finding; field-level rules are skipped for non-invoices.
+    assert detail["doc_type"] == "other"
+    assert [f["rule_code"] for f in detail["findings"]] == ["NO_EXTRACTION"]
+    assert detail["findings"][0]["severity"] == "error"
+    assert _count(ValidationFinding) == 1
 
 
 def test_redelivery_is_idempotent(client: TestClient) -> None:
@@ -314,7 +310,7 @@ def test_unexpected_error_marks_document_failed(client: TestClient, monkeypatch:
     def boom(*args: Any, **kwargs: Any) -> Any:
         raise RuntimeError("synthetic boom")
 
-    monkeypatch.setattr(tasks_module, "validate_invoice", boom)
+    monkeypatch.setattr(tasks_module, "validate_record", boom)
     response = _upload(client)
     assert response.status_code == 202
     doc_id = response.json()["documents"][0]["id"]

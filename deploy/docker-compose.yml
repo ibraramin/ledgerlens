@@ -45,6 +45,12 @@ services:
       LL_STORAGE_DIR: /data/blobs
       LL_CORS_ORIGINS: '["http://localhost:8088","http://localhost:5173"]'
       LL_MAX_UPLOAD_MB: "100"
+      # Tier-B extraction via a host-native llama-server (scripts/start_llm.sh).
+      LL_EXTRACTION_MODE: ${LL_EXTRACTION_MODE:-auto}
+      LL_LLM_BASE_URL: ${LL_LLM_BASE_URL:-http://host.docker.internal:8081/v1}
+      LL_LLM_MODEL: ${LL_LLM_MODEL:-qwen3-4b-instruct-2507}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     command: sh -c "alembic upgrade head && uvicorn ledgerlens.main:app --host 0.0.0.0 --port 8000"
     volumes:
       - blobs:/data/blobs
@@ -74,6 +80,8 @@ services:
       dockerfile: deploy/Dockerfile.api
     environment: *backend_env
     command: celery -A ledgerlens.pipeline.tasks.celery_app worker --loglevel=INFO --concurrency=2 -Q doc
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - blobs:/data/blobs
     depends_on:
