@@ -65,7 +65,7 @@ collaboration. Stretch items in §18.
 | FR-3.1 | Rule registry (code, severity error/warning/info, `blocks_auto_approval`, message builder) evaluated after extraction and after every correction. |
 | FR-3.2 | Rules: `MISSING_REQUIRED_FIELD`, `INVALID_FIELD_FORMAT` (date, currency, negative amount), `DATE_OUT_OF_RANGE`, `LINE_ITEM_MATH` (qty×unit_price≈amount), `SUBTOTAL_MISMATCH` (Σ line amounts ≠ subtotal), `TOTAL_MISMATCH` (subtotal+tax ≠ total; tax-inclusive alternative accepted), `TAX_RATE_MISMATCH`, `DUPLICATE_INVOICE` (normalized supplier+invoice_number across documents), `POSSIBLE_DUPLICATE` (supplier+total+date fuzzy), `DUPLICATE_FILE`, `DUPLICATE_LINE_ITEM`, `CURRENCY_MISSING`, `LOW_CONFIDENCE_FIELD` (< threshold), `LOW_OCR_QUALITY`, `UNREADABLE_PAGES`, `CROSS_DOC_MISMATCH` (from reconciliation), `NO_EXTRACTION`, `INCOMPLETE_TOTALS`. |
 | FR-3.3 | Findings persisted (`validation_findings`: code, severity, field, message, expected, actual, status open/resolved/ignored, evidence); resolve/ignore with reason; re-validation preserves resolution history; doc `needs_review` = any open blocking finding. |
-| FR-3.4 | Tolerances configurable: `abs_tol=0.02`, `rel_tol=0.005`; thresholds for confidence/quality configurable. |
+| FR-3.4 | Tolerances configurable: `abs_tol=0.02`, `rel_tol=0.001`; thresholds for confidence/quality configurable. |
 | FR-3.5 | Review states: `needs_review` → `approved` (manual) / auto-approved (no open blocking findings + completed); corrections keep audit trail. |
 
 ### FR-4 Backend API (brief Task 4)

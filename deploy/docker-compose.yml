@@ -1,0 +1,92 @@
+name: ledgerlens
+
+services:
+  db:
+    # ParadeDB = Postgres + pg_search (BM25) + pgvector. Fallback image: pgvector/pgvector:pg17
+    image: paradedb/paradedb:latest
+    environment:
+      POSTGRES_USER: ledgerlens
+      POSTGRES_PASSWORD: ledgerlens
+      POSTGRES_DB: ledgerlens
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # -h 127.0.0.1 forces TCP so the init-phase temp server (unix socket only) is not reported healthy
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ledgerlens -d ledgerlens"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    environment: &backend_env
+      LL_DATABASE_URL: postgresql+psycopg://ledgerlens:ledgerlens@db:5432/ledgerlens
+      LL_REDIS_URL: redis://redis:6379/0
+      LL_STORAGE_DIR: /data/blobs
+      LL_CORS_ORIGINS: '["http://localhost:8088","http://localhost:5173"]'
+      LL_MAX_UPLOAD_MB: "100"
+    command: sh -c "alembic upgrade head && uvicorn ledgerlens.main:app --host 0.0.0.0 --port 8000"
+    volumes:
+      - blobs:/data/blobs
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    environment: *backend_env
+    command: celery -A ledgerlens.pipeline.tasks.celery_app worker --loglevel=INFO --concurrency=2 -Q doc
+    volumes:
+      - blobs:/data/blobs
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    ports:
+      - "8088:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  blobs:
