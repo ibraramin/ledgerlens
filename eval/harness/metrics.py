@@ -480,9 +480,9 @@ def aggregate_results(
 
         line = result.get("line_items") or {}
         if line.get("evaluated"):
-            # Old raw artifacts only carry the legacy table_exact; restrict those to
-            # full-schema GT docs. New evaluations mark version 2 and can include all.
-            table_eligible = line.get("table_exact_version") == 2 or _complete_line_item_gt(doc)
+            # Report table-exact only where line-item GT carries the full field schema;
+            # partial-GT corpora stay in field-level metrics instead.
+            table_eligible = _complete_line_item_gt(doc)
             if table_eligible:
                 section["table_evaluated_docs"] += 1
                 overall_table["evaluated_docs"] += 1
@@ -512,6 +512,8 @@ def aggregate_results(
         detected = set(result.get("detected_rules") or [])
         # Validation detection/FPR is defined on the synthetic suite only; paired
         # documents intentionally share invoice numbers/totals and are excluded.
+        # Detection counts each synthetic anomaly once (paired sources included, partner
+        # targets excluded); clean FPR excludes all paired docs (below).
         validation_scope = subset == "synthetic" and doc.get("pair_role") != "target"
         if validation_scope:
             for rule in expected:
@@ -524,8 +526,8 @@ def aggregate_results(
                     )
             for rule in detected:
                 rule_counts[rule] += 1
-            # Clean FPR excludes pair sources/targets (their intentional shared invoice
-            # key would otherwise produce legitimate duplicate advisories).
+            # Clean FPR excludes pair sources and targets (their intentional shared
+            # invoice key would otherwise produce legitimate duplicate advisories).
             if (
                 not expected
                 and not doc.get("expected_failure_codes")

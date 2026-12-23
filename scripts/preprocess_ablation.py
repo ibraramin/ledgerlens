@@ -132,10 +132,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     on = _run_mode(docs, preprocess=True)
     off = _run_mode(docs, preprocess=False)
+    formats: dict[str, int] = {}
+    for doc in docs:
+        suffix = Path(doc["file"]).suffix.lower().lstrip(".") or "unknown"
+        formats[suffix] = formats.get(suffix, 0) + 1
     report = {
         "schema": "ledgerlens-preprocess-ablation/1",
         "seed": 42,
         "documents": len(docs),
+        "doc_ids": [str(doc["id"]) for doc in docs],
+        "formats": dict(sorted(formats.items())),
         "variants": sorted({str(doc.get("variant")) for doc in docs}),
         "modes": {"on": on, "off": off},
         "delta_off_minus_on": {
