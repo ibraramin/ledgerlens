@@ -1,83 +1,74 @@
 # Active Context (rolling memory)
 
 ## Current task
-**P6 security/reliability/perf DONE** — full 6-command gate **PASS 6/6**
-(`/var/tmp/opencode/gates/gate-20261223-172506.log`: api **285 tests** ruff/mypy clean 68 files,
-web **26 files · 326 tests** + live/demo builds, live Playwright **10 passed** + demo **1 passed**
-with **24 screenshots** `/var/tmp/opencode/shots/p6/` observer **PASS**, `AUTH-SMOKE OK`,
-`BENCH OK` `eval/reports/perf-20261223-172908.json` + `docs/BENCHMARKS.md`, `alembic check` clean).
-Post-panel GC xact-lock fix (`5dbf8bb`) re-gated: `gate-20261223-173445.log` **PASS 2/2**
-(**286 API tests**, `AUTH-SMOKE OK`). Parallel review panel Round 1 all four lanes
-CHANGES_REQUESTED → fixed (`4dc7596` + docs/GC commits) → R1/R2/R3/R4 + Q1/Q2/Q3/Q4 **APPROVED**,
-zero unresolved blocking findings. **Next: P7 evaluation.**
+**P7 evaluation corpus/harness/reports/benchmarks DONE (2026-12-24).** Final gate **PASS 4/4**
+(`/var/tmp/opencode/gates/gate-20261224-045455.log`): ruff/mypy clean, **311 backend tests**;
+`eval.sh --suite smoke` OK; `bench.sh` BENCH OK (`eval/reports/perf-20261224-045711.json` →
+`docs/BENCHMARKS.md`); eval docs `--check-report` OK. Full report:
+`eval/reports/eval-latest.json` / `eval/reports/eval-20261224-020420/report.json`
+(`git_commit: 83d548e`) → `docs/EVALUATION.md`. **Next: P8 delivery.**
 
 ## Project
-- Repo: `/home/shafin/projects/ledgerlens` (main, no remote) · Brief: `docs/brief/Ai Engineer Task 1.3.pdf`
-- Deadline: **2026-12-27** · North star: `docs/NORTH-STAR.md` · Spec: `docs/specs/001-ledgerlens.md`
-- Master roadmap: `docs/plans/00-master-roadmap.md` · Completed plan: `docs/plans/06-security-reliability-perf.md`
-  · Next plan: `docs/plans/07-evaluation-benchmarks.md`
-- Security model: `docs/SECURITY.md` · Benchmarks: `docs/BENCHMARKS.md`
+- Repo: `/home/shafin/projects/ledgerlens` (main, no remote) · Deadline: **2026-12-27**
+- North star: `docs/NORTH-STAR.md` · Spec: `docs/specs/001-ledgerlens.md`
+- Plans: `docs/plans/00-master-roadmap.md` · Closed: `01`–`07` · Next: `docs/plans/08-delivery.md`
+- Evaluation: `docs/EVALUATION.md` · Testing: `docs/TESTING.md` · Security: `docs/SECURITY.md`
+- Benchmarks: `docs/BENCHMARKS.md` · Evidence: `docs/evidence/p7/{VERIFICATION,SCREENSHOT-REVIEW}.md`
 
-## Recent decisions (latest first; full list in state/session-state.json)
-- 2026-12-23 (P6): **Auth** — argon2id passwords, HS256 access 15 min + refresh 7 d (single-use
-  atomic Redis `SET NX` claim + jti revocation), login/refresh/logout/me, admin seed rotates env
-  password/role/active; secure-by-default (`LL_AUTH_DISABLED=false`), tests bypass only via conftest;
-  all data routers/SSE/assets/metrics/docs gated except `/health`, `/ready`, `/system/info`,
-  `/auth/login`, `/auth/refresh`. API tokens `ll_<prefix>_<secret>` SHA-256 at rest + prefix, shown
-  once, revoke; read/write scopes enforced; tokens cannot manage tokens; `/api/v1/admin/stats` 403
-  for non-admin. No committed working secrets: `scripts/lib/ensure_env.sh` generates random secrets
-  into gitignored `deploy/.env`; compose requires them.
-- 2026-12-23 (P6): **Web** — real JWT login/refresh/logout (`src/auth/session.ts`, single-flight,
-  cross-tab winner preservation), 401 refresh+retry in `authorizedFetch`, protected asset fetch →
-  blob URL (`useAssetUrl`, PDF bytes to PDF.js), Settings session + functional API tokens card
-  (create shown once/list/revoke), E2E real login + token revoke; demo snapshot keeps local stub.
-- 2026-12-23 (P6): **Rate limits** — Redis Lua sliding window: login 10/min trusted-IP only
-  (`X-Real-IP`/right-most XFF), upload 20/min, default 120/min; 429 `RATE_LIMITED` + `Retry-After`
-  + `X-RateLimit-*`; fail-open on Redis outage.
-- 2026-12-23 (P6): **Reliability** — Celery acks_late/reject_on_worker_lost/prefetch 1, soft limit
-  = timeout, hard ≥ soft+60, worker event heartbeat + `Job.worker`; transient `OperationalError` retry
-  with backoff+jitter bounded by max_attempts; `SoftTimeLimitExceeded` → `TIMEOUT`; beat reaper
-  stale-claim recovery (`processing` lease → requeue or `STALE_CLAIM`); orphan blob/`.part` GC under
-  transaction-scoped Postgres advisory lock shared with upload phase 3 + mtime touch on reuse;
-  dedicated single-concurrency `llm` queue (`worker-llm`) with `llm_queue_unavailable` deterministic
-  fallback; DB pool + 15 s statement timeout; Redis-down read degradation.
-- 2026-12-23 (P6): **Observability** — structlog JSON logs with request_id + redaction (Bearer, API
-  tokens, bare JWTs, secret keys), `http_request` access lines; Prometheus `/metrics`
-  (`LL_METRICS_TOKEN` or authenticated principal): request count/latency, stage durations, OCR pages,
-  LLM calls/latency, job/document gauges; API security headers + CORS allowlist; GZipMiddleware for
-  API JSON (nginx static gzip documented residual).
-- 2026-12-23 (P6): **Bench** — `scripts/bench.sh` + `bench_api.py` + `render_benchmarks.py`:
-  final artifact `perf-20261223-172908.json` → 1000-page digital API **3.42 s** (292.8 pages/s),
-  pipeline parse 1.509 / parse+extract 2.787 s, OCR warm **1.36 p/s** (cold 0.974; earlier committed
-  runs 2.101 / 2.092; host-load variance, median 2.09), API p95 docs 73.11 / detail 61.94 / stats
-  197.94 / search keyword 83.62 / semantic 73.61 / hybrid 96.78 ms, upload ack p95 20.06 ms, 0 errors.
-- 2026-12-23 (P6 panel): Round-1 blockers fixed in `4dc7596` (+ `1af8258` docs, `5dbf8bb` GC xact
-  lock, `3beee27` evidence cell); Round 2/3 final verdicts all APPROVED (R1–R4, Q1–Q4).
-- Earlier (P1–P5): see `state/session-state.json` decisions (walking skeleton, ingestion/OCR, LLM
-  tier/fusion/validation, schema/indexing/search/reconcile/exports/stats/jobs/SSE, frontend + demo
-  snapshot).
+## P7 results at a glance
+- Synthetic suite (committed generator, gitignored corpus): 150 core invoices / 10 layouts,
+  30 pairs (6 perturbed), 5 injection docs, 5 hostile files; deterministic 0.999 exact / 99.4%
+  table, hybrid 0.998 / 96.7%.
+- Full deterministic: **555 completed / 0 unexpected failures / 5 expected hostile rejections**;
+  hybrid sample: **180 completed / 0 failures** (126 live-Qwen + 54 deterministic).
+  Shared-sample ablation macro exact **0.679 → 0.797**; table exact 40.1% → 43.5%.
+- Validation: deterministic **48/48** det, FPR **1/72**; hybrid **14/14**, FPR **2/23**.
+  Hallucination 0/52 and 0/17 explicit-null slots; injection leaks **0/5** docs.
+  Reconciliation 30 pairs: P/R/F1/accuracy **1.0**.
+- Search (36 queries): keyword MRR 0.9398 / nDCG 0.9503; semantic 0.7806 / 0.7086;
+  hybrid 0.8715 / 0.8042; hybrid+rerank 0.9167 / 0.8747 (rerank CPU p95 1.41 s).
+- Bench: 1000-page API median **2.86 s** (2.63–2.87, 3 runs); OCR warm **2.12 p/s** (median 3,
+  2.086–2.129); 200-doc batch **200/200 in 6.94 s** (28.83 docs/s); peak RSS 636 MB;
+  API docs p95 47.89 ms, search keyword/hybrid p95 66.78 / 72.16 ms, upload ack 17.04 ms.
+- Preprocess ablation (30 scanned): line-item table exact **96.7% on vs 33.3% off**;
+  0.749 vs 0.697 s/doc — preprocessing retained.
+- Public datasets are harder (CORD/SROIE/InvoiceOCR-Synth/ConfBench; GT coverage differs;
+  ConfBench uses `GrossTotal`/`Advertiser`), reported honestly with concrete error analysis.
+
+## P7 decisions (latest first; full list in `state/session-state.json`)
+- 2026-12-24: Reuse existing public files + GT; never download unless missing; raw under
+  gitignored `eval/data/`; InvoiceOCR-Synth JPEG bytes under `.png` uploaded via sniffed `.jpg`.
+- 2026-12-24: Synthetic generator/spec/query set committed; generated 185-doc corpus gitignored;
+  unique subtle page hash patterns avoid accidental near-duplicate advisories.
+- 2026-12-24: Hybrid evaluation is a pre-registered seed-42 sample (120 public: 30/corpus,
+  ConfBench 10 originals × 3 variants; 60 synthetic: 30 digital + 30 scanned incl. all injection
+  docs); full deterministic pass covers all 555 valid docs + 5 expected failures.
+- 2026-12-24: Clean validation FPR measured on synthetic non-pair clean docs only; paired docs
+  excluded (intentional duplicate keys/perturbations); hallucination only on explicit-null GT.
+- 2026-12-24: Report drift guard `--check-report` renders the results block from committed
+  `eval-latest.json`; charts via Pillow PNGs; observer PASS after label/zero-bar fixes.
+- 2026-12-24: P7 fixes: OCR daemon fallback (no process pool in Celery prefork children),
+  `allow_join_result()` for real LLM queue wait, line-level injection redaction before prompting,
+  tabular synonyms, mixed-type line-item sort key.
+- 2026-12-23 (P6): see prior close decisions in state (`auth`, `rate limits`, `reliability`,
+  `observability`, `bench`, 6-command gate PASS, panel approved).
 
 ## In progress
-- None — P6 closed; compose stack down; no remote (no push before P8).
+- None — P7 closed; compose stack down; llama-server stopped; no remote configured.
 
 ## Next (in order)
-1. **P7 evaluation** (`docs/plans/07-evaluation-benchmarks.md`) in a fresh session: harness +
-   Qwen accuracy on public/synthetic corpus, validation detection/FPR, reconciliation
-   precision/recall, expanded search MRR/nDCG, synthetic degraded corpus incl. prompt-injection docs,
-   controlled 1000-page stress + OCR throughput; write EVALUATION/BENCHMARK reports. Use auth-aware
-   scripts (`ensure_env.sh` / API token) for API-driven eval.
-2. P8 delivery (README, architecture/DB schema docs, EVAL/BENCHMARKS reports, AI disclosure/prompts,
-   walkthrough video, GitHub repo + Pages demo). Pending founder confirmations: north-star draft,
-   repo name `ibraramin/ledgerlens`, walkthrough recording method, optional hosted backend.
+1. **P8 delivery** (`docs/plans/08-delivery.md`) in a fresh session: README, architecture + DB
+   schema docs, EVAL/BENCHMARKS reports already exist, AI disclosure/prompts, walkthrough script +
+   recording, public GitHub repo `ibraramin/ledgerlens` + Pages demo, CI workflow, final panels,
+   submission checklist. Pending founder confirmations unchanged (north-star draft, repo name,
+   walkthrough method, optional hosted backend).
+2. Keep public datasets/models out of git; commit per task; deadline 2026-12-27.
 
 ## Blockers / holds
-- None blocking P7. Holds: no GitHub push until P8; never commit datasets/secrets/models; one plan
-  per session. Compose stack down.
-- P6 residuals: localStorage tokens (XSS residual); single workspace (role gates only admin stats);
-  refresh revocation state Redis-only; limiter fail-open + default bucket keys on presented Bearer
-  digest; asset URL cache bounded 50 (no revoke until unload); nginx static gzip not enabled; GC lock
-  held across filesystem scan; worker crash reaper validated by eager/unit tests not live kill;
-  legacy smoke scripts auth-aware but not re-run in P6 gate; OCR variance (1.36–2.10 p/s).
-- P4/P5 residuals for P7/P8: first rerank lazy load ~12 s; rank cursor under writes; canonical
-  ts_rank vs BM25 scale; greedy line-item matching; auto-match target reuse; demo limitations; P2
-  screenshot nits; login footer still says “Preview build”.
+- None blocking. Holds: no GitHub push before P8; never commit datasets/secrets/models
+  (`eval/data`, `deploy/.env`, models gitignored); one plan per session; compose stack down.
+- P7 residuals: public extraction accuracy still low (CORD/SROIE/InvoiceOCR-Synth/ConfBench);
+  hybrid clean-doc FPR 2/23 (OCR noise); search rerank p95 ~1.4 s (CPU cross-encoder, default off);
+  injection redaction is a heuristic line filter, not a formal guarantee; hybrid sample is
+  180 docs; evaluation covers record 0 only; preprocess ablation n=30 synthetic scans.
+- P6/P4/P5 residuals remain as recorded in `state/session-state.json`.

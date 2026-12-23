@@ -1,6 +1,6 @@
 # Plan 7 — Evaluation corpus, harness, metrics, benchmarks
 
-- **Owner:** orchestrator · **Status:** approved (refined at session start) · **Est:** 8–9 h + compute
+- **Owner:** orchestrator · **Status:** DONE (2026-12-24) · **Est.** 8–9 h + compute
 - **North-star link:** brief Task 7 + deliverable 7 — automated tests of processing/OCR/spreadsheet/
   AI/validation/API/failures; evaluation on a labeled dataset with **actual measured** accuracy,
   processing time, success rate, failure rate.
@@ -96,3 +96,14 @@ Expected `GATE PASSED (4 commands)`; ruff/mypy/pytest green (incl. eval tests), 
 - Revert: `git -C /home/shafin/projects/ledgerlens revert --no-edit 22786c3..HEAD`; tear down eval
   stack with `docker compose -p ledgerlens-eval -f deploy/docker-compose.yml down -v --remove-orphans`;
   stop llama-server if started. Before committing: `git reset --hard 22786c3`.
+
+## Close evidence (2026-12-24)
+- Final gate **PASS 4/4**: `/var/tmp/opencode/gates/gate-20261224-045455.log`
+  (`api_checks` 311 tests ruff/mypy clean; `eval.sh --suite smoke` OK; `bench.sh` BENCH OK;
+  eval docs `--check-report` OK).
+- Full evaluation report: `eval/reports/eval-latest.json` + `eval/reports/eval-20261224-020420/report.json`
+  (deterministic 555 completed / 5 expected failures / 0 unexpected; hybrid 180 completed / 0 failures;
+  report commit `83d548e`); details in `docs/EVALUATION.md`, `docs/BENCHMARKS.md`,
+  `docs/evidence/p7/{VERIFICATION,SCREENSHOT-REVIEW}.md`.
+- Benchmark artifact: `eval/reports/perf-20261224-045711.json`; preprocess ablation
+  `eval/reports/preprocess-ablation.json`; charts `docs/assets/eval/*.png` (observer PASS).

@@ -51,7 +51,9 @@ bash scripts/gates/task-gate.sh \
 - **Evaluation harness (Plan 7):** `test_eval_metrics` (normalization, line-item F1, hallucination,
   validation detection/FPR, reconciliation confusion, aggregation), `test_eval_corpus` (synthetic
   determinism/counts/10 layouts/pairs/injection/edge, public adapter uniqueness + ADR-0005
-  exclusions, fixed 180-doc hybrid sample, report merge + docs drift check).
+  exclusions, fixed 180-doc hybrid sample, report merge + docs drift check),
+  `test_plan7_eval_fixes` (OCR daemon fallback, LLM queue `allow_join_result`, tabular label
+  synonyms, untrusted-line injection redaction). **311 backend tests** at P7 close (286 before P7).
 
 Unit/integration tests use the `ledgerlens_test` database on the compose Postgres (`:5433`) and
 Redis (`:6380`), with Celery eager mode, `LL_AUTH_DISABLED=true`, `LL_EXTRACTION_MODE=never`,

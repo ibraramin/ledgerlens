@@ -1,6 +1,6 @@
 # BENCHMARKS — measured performance (Plans 6–7)
 
-- Measured: **2026-12-23T21:42:47+00:00**
+- Measured: **2026-12-23T22:57:53+00:00**
 - Machine: 16 logical CPUs, x86_64, Python 3.12.14
 - OCR: engine `rapidocr` · workers 4
 - API load: concurrency 8, 64 requests per endpoint, base `http://127.0.0.1:8000`
@@ -12,19 +12,19 @@ All values below come from the committed JSON artifact written by the same run; 
 
 | Benchmark | Measured | Notes |
 |---|---|---|
-| OCR pages/s (warm pool) | **2.04 pages/s** | median of 3 runs, 8 scanned pages per run; 4 workers × 2 threads; range 1.972–2.045 pages/s |
-| OCR pages/s (cold pool) | 1.504 pages/s | model load included (5.319 s) |
-| 1,000-page digital PDF (pipeline, in-process) | 1.208 s parse / 1.384 s parse+extract | 827.7 pages/s parse, 1.12 MB PDF |
-| 1,000-page digital PDF (API end-to-end, extraction=never) | **2.86 s** | median of 3 runs (range 2.63–2.88 s); upload ack 26.91 ms + queue + parse/extract/validate/index; 349.7 pages/s; worker processing_ms=2657 |
-| API GET `/api/v1/documents` p95 | **53.12 ms** | p50 33.99 ms, 64 reqs, 0 errors |
-| API GET `/api/v1/documents/{id}` p95 | **52.69 ms** | p50 40.91 ms |
-| API GET `/api/v1/stats/overview` p95 | **165.07 ms** | p50 75.93 ms (cache TTL 0 in bench) |
-| Search keyword p95 | **67.72 ms** | p50 55.7 ms |
-| Search semantic p95 | **56.54 ms** | p50 43.25 ms (hash fallback embeddings in bench compose) |
-| Search hybrid p95 | **81.54 ms** | p50 64.3 ms (hybrid = keyword + semantic, no rerank) |
-| Upload acknowledgement p95 | **18.17 ms** | p50 11.38 ms, 30 duplicate re-uploads |
-| 200-doc mixed batch (API, extraction=never) | **200/200 completed in 7.09 s** | 28.19 docs/s; 0 failed, 0 upload errors; 100 CSV + 100 one-page PDFs |
-| In-process pipeline peak RSS | 635.5 MB | `scripts/bench_ingest.py` process (`ru_maxrss`), includes RapidOCR/PyMuPDF/ONNX runtime |
+| OCR pages/s (warm pool) | **2.12 pages/s** | median of 3 runs, 8 scanned pages per run; 4 workers × 2 threads; range 2.086–2.129 pages/s |
+| OCR pages/s (cold pool) | 1.592 pages/s | model load included (5.025 s) |
+| 1,000-page digital PDF (pipeline, in-process) | 1.162 s parse / 1.321 s parse+extract | 860.4 pages/s parse, 1.12 MB PDF |
+| 1,000-page digital PDF (API end-to-end, extraction=never) | **2.86 s** | median of 3 runs (range 2.63–2.87 s); upload ack 28.43 ms + queue + parse/extract/validate/index; 349.2 pages/s; worker processing_ms=2630 |
+| API GET `/api/v1/documents` p95 | **47.89 ms** | p50 32.37 ms, 64 reqs, 0 errors |
+| API GET `/api/v1/documents/{id}` p95 | **50.27 ms** | p50 38.44 ms |
+| API GET `/api/v1/stats/overview` p95 | **163.67 ms** | p50 71.1 ms (cache TTL 0 in bench) |
+| Search keyword p95 | **66.78 ms** | p50 53.84 ms |
+| Search semantic p95 | **56.24 ms** | p50 43.53 ms (hash fallback embeddings in bench compose) |
+| Search hybrid p95 | **72.16 ms** | p50 62.81 ms (hybrid = keyword + semantic, no rerank) |
+| Upload acknowledgement p95 | **17.04 ms** | p50 10.97 ms, 30 duplicate re-uploads |
+| 200-doc mixed batch (API, extraction=never) | **200/200 completed in 6.94 s** | 28.83 docs/s; 0 failed, 0 upload errors; 100 CSV + 100 one-page PDFs |
+| In-process pipeline peak RSS | 636.0 MB | `scripts/bench_ingest.py` process (`ru_maxrss`), includes RapidOCR/PyMuPDF/ONNX runtime |
 
 ## Environment & method
 
@@ -38,7 +38,7 @@ All values below come from the committed JSON artifact written by the same run; 
 ## Notes / targets (from docs/NORTH-STAR.md)
 
 - Goal: 1,000-page digital end-to-end ≤ 60 s → measured **2.86 s**.
-- Goal: OCR ≥ 2 pages/s on CPU → measured **2.04 pages/s**.
-- Goal: API read p95 < 150 ms → measured documents list **53.12 ms**; search p95 < 300 ms → keyword **67.72 ms**, hybrid **81.54 ms**.
-- Goal: upload ack < 250 ms → measured p95 **18.17 ms**.
+- Goal: OCR ≥ 2 pages/s on CPU → measured **2.12 pages/s**.
+- Goal: API read p95 < 150 ms → measured documents list **47.89 ms**; search p95 < 300 ms → keyword **66.78 ms**, hybrid **72.16 ms**.
+- Goal: upload ack < 250 ms → measured p95 **17.04 ms**.
 - Hardware here is a 16-core CPU / RTX 3050 4 GB laptop; numbers are reproducible with `bash scripts/bench.sh` on the same box (GPU not used in this run).

@@ -1,0 +1,49 @@
+{
+  "schema": "ledgerlens-preprocess-ablation/1",
+  "seed": 42,
+  "documents": 30,
+  "variants": [
+    "degraded_L0",
+    "degraded_L1",
+    "degraded_L2",
+    "scanned_degraded_L0",
+    "scanned_degraded_L1",
+    "scanned_degraded_L2"
+  ],
+  "modes": {
+    "on": {
+      "preprocess": true,
+      "documents": 30,
+      "completed": 30,
+      "failed": 0,
+      "failures": [],
+      "seconds": 22.46,
+      "seconds_per_document": 0.749,
+      "scalar_gt_present": 231,
+      "scalar_exact_accuracy": 0.9957,
+      "scalar_fuzzy_accuracy": 1.0,
+      "line_item_table_evaluated": 30,
+      "line_item_table_exact_rate": 0.9667
+    },
+    "off": {
+      "preprocess": false,
+      "documents": 30,
+      "completed": 30,
+      "failed": 0,
+      "failures": [],
+      "seconds": 20.91,
+      "seconds_per_document": 0.697,
+      "scalar_gt_present": 231,
+      "scalar_exact_accuracy": 1.0,
+      "scalar_fuzzy_accuracy": 1.0,
+      "line_item_table_evaluated": 30,
+      "line_item_table_exact_rate": 0.3333
+    }
+  },
+  "delta_off_minus_on": {
+    "scalar_exact_accuracy": 0.0043,
+    "scalar_fuzzy_accuracy": 0.0,
+    "line_item_table_exact_rate": -0.6334,
+    "seconds_per_document": -0.052
+  }
+}

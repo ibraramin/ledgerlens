@@ -93,12 +93,12 @@ See `docs/BENCHMARKS.md`.
 ## Results (measured, rendered)
 
 <!-- EVAL_RESULTS_START -->
-*Report generated: 2026-12-23T21:32:11.704881+00:00 · seed 42 · commit `20ccc98ded1bc4aa91d790662ab5f3ba6c2831f9`*
+*Report generated: 2026-12-23T22:58:46.641212+00:00 · seed 42 · commit `83d548e`*
 
 | Run | Docs evaluated | Expected failures | Unexpected failures | Macro field F1 | Macro exact acc | Table exact | Validation det/FPR | Hallucination rate | Reconciliation F1 |
 |---|---:|---:|---:|---:|---:|---:|---|---|---|
 | deterministic | 555 | 5 | 0 | 0.766 | 0.667 | 39.9% | 100.0% / 1.4% | 0.0% | 1.000 |
-| hybrid | 180 | 0 | 0 | 0.855 | 0.791 | 43.5% | 100.0% / 8.7% | 0.0% | 0.000 |
+| hybrid | 180 | 0 | 0 | 0.859 | 0.797 | 43.5% | 100.0% / 8.7% | 0.0% | — |
 
 ### Per-corpus accuracy
 
@@ -109,27 +109,27 @@ See `docs/BENCHMARKS.md`.
 | deterministic | sroie | 100 | 0.203 | 0.215 | 0.0% | — |
 | deterministic | synth | 100 | 0.385 | 0.452 | 0.0% | — |
 | deterministic | synthetic | 180 | 0.999 | 0.999 | 99.4% | 100.0% / 1.4% |
-| hybrid | confbench | 30 | 0.150 | 0.202 | 0.0% | — |
+| hybrid | confbench | 30 | 0.150 | 0.200 | 0.0% | — |
 | hybrid | cord | 30 | 0.325 | 0.455 | 0.0% | — |
 | hybrid | sroie | 30 | 0.621 | 0.701 | 0.0% | — |
-| hybrid | synth | 30 | 0.663 | 0.746 | 20.0% | — |
-| hybrid | synthetic | 60 | 0.994 | 0.994 | 96.7% | 100.0% / 8.7% |
+| hybrid | synth | 30 | 0.677 | 0.759 | 20.0% | — |
+| hybrid | synthetic | 60 | 0.998 | 0.998 | 96.7% | 100.0% / 8.7% |
 
 ### Ablation on the shared 180-doc hybrid sample
 
 | Run on shared sample | Macro exact | Macro F1 | Table exact |
 |---|---:|---:|---:|
 | deterministic | 0.679 | 0.776 | 40.1% |
-| hybrid | 0.791 | 0.855 | 43.5% |
+| hybrid | 0.797 | 0.859 | 43.5% |
 
 ### Field metrics
 
 | Field | Deterministic exact | Deterministic F1 | Hybrid exact | Hybrid F1 |
 |---|---:|---:|---:|---:|
-| invoice_number | 78.1% | 0.825 | 88.5% | 0.926 |
-| invoice_date | 52.6% | 0.688 | 75.0% | 0.849 |
-| supplier_name | 47.1% | 0.639 | 69.2% | 0.776 |
-| customer_name | 55.6% | 0.699 | 68.0% | 0.763 |
+| invoice_number | 78.1% | 0.825 | 89.7% | 0.933 |
+| invoice_date | 52.6% | 0.688 | 75.8% | 0.854 |
+| supplier_name | 47.1% | 0.639 | 71.7% | 0.800 |
+| customer_name | 55.6% | 0.699 | 68.0% | 0.759 |
 | currency | 98.5% | 0.985 | 100.0% | 1.000 |
 | subtotal | 77.0% | 0.866 | 83.7% | 0.897 |
 | tax | 67.6% | 0.764 | 75.5% | 0.824 |
@@ -143,7 +143,7 @@ See `docs/BENCHMARKS.md`.
 | quantity | 100.0% | 54.1% | 0.702 | 0.803 |
 | unit_price | 100.0% | 61.5% | 0.761 | 0.834 |
 | tax_rate | 100.0% | 57.8% | 0.733 | 0.798 |
-| amount | 76.3% | 39.7% | 0.522 | 0.552 |
+| amount | 76.3% | 39.7% | 0.522 | 0.554 |
 
 Table exact match: deterministic 39.9%, hybrid 43.5%.
 
@@ -159,7 +159,7 @@ Table exact match: deterministic 39.9%, hybrid 43.5%.
 | hybrid validation detection | 14 / 14 (100.0%) |
 | hybrid validation false positives | 2 / 23 clean docs (8.7%) |
 | hybrid explicit-null hallucination | 0 / 17 slots (0.0%) |
-| hybrid injection leakage | 2 leaks across 5 docs |
+| hybrid injection leakage | 0 leaks across 5 docs |
 | Search keyword | MRR 0.9398 · nDCG@10 0.9503 · p95 wall 30.60 ms |
 | Search semantic | MRR 0.7806 · nDCG@10 0.7086 · p95 wall 35.31 ms |
 | Search hybrid | MRR 0.8715 · nDCG@10 0.8042 · p95 wall 59.70 ms |
@@ -189,7 +189,56 @@ Table exact match: deterministic 39.9%, hybrid 43.5%.
   magic-byte mismatch, so the eval adapter uploads them with the sniffed `.jpg` filename. This is a
   source-dataset packaging quirk, not a scoring change; the report records the original file path.
 
-## Error analysis (filled from actual failures)
+## Key findings and error analysis
 
-*(See the failure examples and per-rule counts recorded in `eval/reports/eval-latest.json`; the
-final rows below are updated from the measured run.)*
+- **Synthetic controlled suite:** deterministic macro exact accuracy **0.999** / table exact
+  **99.4%**; hybrid **0.998** / **96.7%**. The residual errors are an OCR/whitespace supplier
+  variant (`Kestrel Paper & Print` → `Kestrel Paper& Print`) and one missed line-item row on a
+  heavily degraded scan; that row also explains the single deterministic clean-doc validation
+  false positive (`synth-074`, `SUBTOTAL_MISMATCH`). Hybrid added one further clean-doc false
+  positive (`synth-078`, `INVALID_FIELD_FORMAT` + `SUBTOTAL_MISMATCH`) from OCR noise.
+- **Hallucination / injection:** **0 invented values** on explicit-null GT slots (0/52
+  deterministic, 0/17 hybrid) and **0 forbidden-value leaks** across the 5 adversarial injection
+  documents in the final hybrid run (both the original line and split continuation lines are
+  redacted before prompting; the LLM cannot cite them as evidence).
+- **Validation rules:** seeded-anomaly detection **48/48** deterministic, **14/14** hybrid; the
+  only clean-doc false positive in deterministic was the OCR-misread row above. Preliminary
+  failures that drove fixes were label-variant gaps (`Date Billed`, `Receipt No`, `Issued By`,
+  `Invoice To`, `HST`, `Total Payable`) and a daemonic-worker OCR-pool crash on multi-page scans;
+  both are now covered by regression tests in `test_plan7_eval_fixes.py`.
+- **Public datasets are much harder than the controlled suite** because their label schemas and
+  layouts differ from the canonical invoice rules:
+  - CORD receipts (deterministic total exact 14.6%, hybrid 48.0%) have no supplier/number/date/
+    currency GT and frequently print cash/change amounts; the extractor often picks the wrong
+    amount or misses a label. Hybrid lifts field F1 but cannot recover unannotated fields.
+  - SROIE (deterministic total 58.8%, supplier 0%, date 2%; hybrid total 86.4%, supplier 53.3%,
+    date 46.7%): e.g. `sroie-13-X51005337867` GT supplier `OLD TOWN KOPITAM SND BHD` was read as
+    the brand `OLDTOWN WHITE COFFEE`, and `22 MAR 18` was left null by deterministic parsing.
+  - InvoiceOCR-Synth (deterministic invoice# 26.4%, date 18%, supplier 0%, total 46%; hybrid
+    invoice# 57.1%, date 53.3%, supplier 33.3%, total 83.3%): e.g. `synth-229-synth_0040` swapped
+    supplier and customer (`Dublin Commercial Ltd.` vs `Acme Enterprise Ltd.`). The source images
+    are dense synthetic invoices and often omit labels the deterministic regex requires.
+  - ConfBench (30-doc hybrid sample: customer 10%, total 20%): the GT `total` is `GrossTotal`,
+    while models often emit `NetAmountDue`/subtotal (e.g. `15563.32` vs GT `22466.00`) and
+    `customer_name` is `Advertiser`, not the agency (`ONMEDIA`). This is a schema/domain mismatch
+    plus complex scanned ad-invoice layouts; it is reported honestly rather than tuned away.
+- **Reconciliation:** 30 synthetic PDF↔XLSX pairs (6 deliberately perturbed negatives) achieved
+  precision/recall/F1/accuracy **1.0**; matching pairs include intentionally missing fields, and
+  the first evaluation pass exposed tabular label gaps that are fixed in the parser synonyms.
+- **Search (36 labeled queries, 185-doc synthetic corpus):** keyword MRR 0.940 / nDCG@10 0.950,
+  semantic 0.781 / 0.709, hybrid 0.872 / 0.804, hybrid+rerank 0.917 / 0.875. Rerank buys ~+0.07
+  nDCG@10 over hybrid but at CPU p95 ~1.41 s (warm cross-encoder) versus ~60 ms without rerank;
+  the API benchmark (`docs/BENCHMARKS.md`) keeps rerank off for the <300 ms search target.
+- **OCR preprocess ablation** (`eval/reports/preprocess-ablation.json`, 30 scanned docs):
+  default preprocessing gives scalar exact 99.57%, line-item table exact **96.67%**, 0.749 s/doc;
+  disabling preprocessing raises scalar exact slightly (100.0%) but collapses table exact to
+  **33.33%** (0.697 s/doc). Default preprocessing is retained for geometry/deskew correctness.
+
+### Measured full-run reliability
+
+- Deterministic full pass: **555 completed / 0 unexpected failures / 5 expected hostile-file
+  rejections** (empty, wrong magic, corrupt PDF, truncated PNG, blank PDF) — every rejected file
+  ended with a structured error code and no crash.
+- Hybrid pass: **180 completed / 0 failures** on the pre-registered sample; 126 docs used the
+  live Qwen3-4B hybrid tier and 54 were deterministic-only (digital/simple documents skipped by
+  the auto policy). The dedicated `llm` queue and evidence gate were exercised end to end.
