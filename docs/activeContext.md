@@ -1,77 +1,83 @@
 # Active Context (rolling memory)
 
 ## Current task
-**P5 frontend DONE** — final gate PASS 3/3 (log `/var/tmp/opencode/gates/gate-20261223-015420.log`:
-api ruff/mypy/**242 tests**, web `tsc`/**22 files · 309 tests**/live+demo builds/**bundle 472,222 B gz**,
-Playwright **10 live + 1 demo** passed, **24 screenshots**). Observer screenshot gate **PASS** after
-round-1 fixes; parallel panel **R1/R2/R3/Q1/Q2 APPROVED** (R1's 2 blockers fixed in `b51d9cf`,
-303→309 tests). **Next: P6 security/reliability/perf.**
+**P6 security/reliability/perf DONE** — full 6-command gate **PASS 6/6**
+(`/var/tmp/opencode/gates/gate-20261223-172506.log`: api **285 tests** ruff/mypy clean 68 files,
+web **26 files · 326 tests** + live/demo builds, live Playwright **10 passed** + demo **1 passed**
+with **24 screenshots** `/var/tmp/opencode/shots/p6/` observer **PASS**, `AUTH-SMOKE OK`,
+`BENCH OK` `eval/reports/perf-20261223-172908.json` + `docs/BENCHMARKS.md`, `alembic check` clean).
+Post-panel GC xact-lock fix (`5dbf8bb`) re-gated: `gate-20261223-173445.log` **PASS 2/2**
+(**286 API tests**, `AUTH-SMOKE OK`). Parallel review panel Round 1 all four lanes
+CHANGES_REQUESTED → fixed (`4dc7596` + docs/GC commits) → R1/R2/R3/R4 + Q1/Q2/Q3/Q4 **APPROVED**,
+zero unresolved blocking findings. **Next: P7 evaluation.**
 
 ## Project
 - Repo: `/home/shafin/projects/ledgerlens` (main, no remote) · Brief: `docs/brief/Ai Engineer Task 1.3.pdf`
 - Deadline: **2026-12-27** · North star: `docs/NORTH-STAR.md` · Spec: `docs/specs/001-ledgerlens.md`
-- Master roadmap: `docs/plans/00-master-roadmap.md` · Completed plan: `docs/plans/05-frontend.md`
-  · Next plan: `docs/plans/06-security-reliability-perf.md`
+- Master roadmap: `docs/plans/00-master-roadmap.md` · Completed plan: `docs/plans/06-security-reliability-perf.md`
+  · Next plan: `docs/plans/07-evaluation-benchmarks.md`
+- Security model: `docs/SECURITY.md` · Benchmarks: `docs/BENCHMARKS.md`
 
-## Recent decisions (latest first)
-- 2026-12-23 (P5, Option A): backend seams — `DELETE /api/v1/documents/{id}` (204/409/404, cascade +
-  duplicate_of detach, blob unlink if unreferenced), `GET /documents` FR-5 filters via shared
-  `DocumentFilters` + `sort`/`order` whitelist, `GET /api/v1/system/info` (secret-free, `auth.enabled=false`
-  note), OpenAPI regenerated, 6 tests → backend 242. No migration.
-- 2026-12-23 (P5): web stack — Vite 6 + React 18 + TS strict + Tailwind v4 tokens (dark/light) +
-  React Router 7 (BrowserRouter live base `/`; HashRouter demo base `./`) + TanStack Query 5 +
-  lucide-react + recharts 3 + lazy `pdfjs-dist` 6 + MiniSearch 7 (demo only) + Vitest/RTL/jsdom.
-  Research-first copy record `docs/evidence/p5/RESEARCH.md` committed before UI copy.
-- 2026-12-23 (P5): auth = local preview stub + P6 Bearer seam (`ledgerlens.auth.v1`, 12 h expiry,
-  `Authorization` only when unexpired, `RequireAuth`, explicit "not a security boundary" notice);
-  JWT/API-token endpoints and token settings UI remain P6 (labelled placeholder, no dead control).
-  Bearer seam does not cover nav/img/PDF URLs — P6 must solve before enabling auth.
-- 2026-12-23 (P5): PDF.js `.mjs` worker fetched once and wrapped in same-origin blob URL
-  (`worker-src 'self' blob:`) because nginx serves `.mjs` as octet-stream+nosniff; bbox overlay
-  uses normalized % coordinates from `extraction.evidence` (manual edits show "No source region").
-  nginx CSP + `/ready` proxy; Vite demo meta-CSP plugin; no inline scripts; demo build copies
-  `public/demo`.
-- 2026-12-23 (P5): demo snapshot via `scripts/build_demo_snapshot.py` + `build_demo.sh` from clean
-  compose over own fixtures → `apps/web/public/demo/` (10 docs: 9 completed / 1 failed, 4 needs-review,
-  1 reconciliation, 10 jobs, 19+19 search presets, 3.5 MB; committed); `src/demo/**` in-browser
-  `LedgerApi` (MiniSearch + presets, simulated upload/reprocess pipeline, 5-rule mini re-validator,
-  reconcile diff + CROSS_DOC, CSV/JSON export only, localStorage persistence, reset invalidating all
-  React Query caches + `ledgerlens:demo-reset` event).
-- 2026-12-23 (P5): evidence `docs/evidence/p5/{RESEARCH,VERIFICATION,SCREENSHOT-REVIEW}.md`; bundle
-  `/var/tmp/opencode/p5-bundle.txt`; screenshots `/var/tmp/opencode/shots/p5/` (24). Panel round 1
-  R1 CHANGES_REQUESTED (demo reset cache invalidation; history invalidation after approve/reprocess)
-  → fixed `b51d9cf` + 6 regression tests → R1 APPROVED + fresh R3 APPROVED; R2/Q1 APPROVED; Q2
-  evidence corrections → APPROVED.
-- Earlier (P1–P4): see `state/session-state.json` decisions (walking skeleton, ingestion/OCR, LLM
-  tier/fusion/validation, schema/indexing/search/reconcile/exports/stats/jobs/SSE).
+## Recent decisions (latest first; full list in state/session-state.json)
+- 2026-12-23 (P6): **Auth** — argon2id passwords, HS256 access 15 min + refresh 7 d (single-use
+  atomic Redis `SET NX` claim + jti revocation), login/refresh/logout/me, admin seed rotates env
+  password/role/active; secure-by-default (`LL_AUTH_DISABLED=false`), tests bypass only via conftest;
+  all data routers/SSE/assets/metrics/docs gated except `/health`, `/ready`, `/system/info`,
+  `/auth/login`, `/auth/refresh`. API tokens `ll_<prefix>_<secret>` SHA-256 at rest + prefix, shown
+  once, revoke; read/write scopes enforced; tokens cannot manage tokens; `/api/v1/admin/stats` 403
+  for non-admin. No committed working secrets: `scripts/lib/ensure_env.sh` generates random secrets
+  into gitignored `deploy/.env`; compose requires them.
+- 2026-12-23 (P6): **Web** — real JWT login/refresh/logout (`src/auth/session.ts`, single-flight,
+  cross-tab winner preservation), 401 refresh+retry in `authorizedFetch`, protected asset fetch →
+  blob URL (`useAssetUrl`, PDF bytes to PDF.js), Settings session + functional API tokens card
+  (create shown once/list/revoke), E2E real login + token revoke; demo snapshot keeps local stub.
+- 2026-12-23 (P6): **Rate limits** — Redis Lua sliding window: login 10/min trusted-IP only
+  (`X-Real-IP`/right-most XFF), upload 20/min, default 120/min; 429 `RATE_LIMITED` + `Retry-After`
+  + `X-RateLimit-*`; fail-open on Redis outage.
+- 2026-12-23 (P6): **Reliability** — Celery acks_late/reject_on_worker_lost/prefetch 1, soft limit
+  = timeout, hard ≥ soft+60, worker event heartbeat + `Job.worker`; transient `OperationalError` retry
+  with backoff+jitter bounded by max_attempts; `SoftTimeLimitExceeded` → `TIMEOUT`; beat reaper
+  stale-claim recovery (`processing` lease → requeue or `STALE_CLAIM`); orphan blob/`.part` GC under
+  transaction-scoped Postgres advisory lock shared with upload phase 3 + mtime touch on reuse;
+  dedicated single-concurrency `llm` queue (`worker-llm`) with `llm_queue_unavailable` deterministic
+  fallback; DB pool + 15 s statement timeout; Redis-down read degradation.
+- 2026-12-23 (P6): **Observability** — structlog JSON logs with request_id + redaction (Bearer, API
+  tokens, bare JWTs, secret keys), `http_request` access lines; Prometheus `/metrics`
+  (`LL_METRICS_TOKEN` or authenticated principal): request count/latency, stage durations, OCR pages,
+  LLM calls/latency, job/document gauges; API security headers + CORS allowlist; GZipMiddleware for
+  API JSON (nginx static gzip documented residual).
+- 2026-12-23 (P6): **Bench** — `scripts/bench.sh` + `bench_api.py` + `render_benchmarks.py`:
+  final artifact `perf-20261223-172908.json` → 1000-page digital API **3.42 s** (292.8 pages/s),
+  pipeline parse 1.509 / parse+extract 2.787 s, OCR warm **1.36 p/s** (cold 0.974; earlier committed
+  runs 2.101 / 2.092; host-load variance, median 2.09), API p95 docs 73.11 / detail 61.94 / stats
+  197.94 / search keyword 83.62 / semantic 73.61 / hybrid 96.78 ms, upload ack p95 20.06 ms, 0 errors.
+- 2026-12-23 (P6 panel): Round-1 blockers fixed in `4dc7596` (+ `1af8258` docs, `5dbf8bb` GC xact
+  lock, `3beee27` evidence cell); Round 2/3 final verdicts all APPROVED (R1–R4, Q1–Q4).
+- Earlier (P1–P5): see `state/session-state.json` decisions (walking skeleton, ingestion/OCR, LLM
+  tier/fusion/validation, schema/indexing/search/reconcile/exports/stats/jobs/SSE, frontend + demo
+  snapshot).
 
 ## In progress
-- None — P5 closed; compose stack and llama-server are DOWN/stopped. Close commit at tip.
+- None — P6 closed; compose stack down; no remote (no push before P8).
 
 ## Next (in order)
-1. **P6 security/reliability/perf** (`docs/plans/06-security-reliability-perf.md`) in a fresh session:
-   JWT login/refresh/logout + seeded admin, API tokens (create/list/revoke, SHA-256, shown once),
-   auth on all endpoints except health/login/demo config, rate limits, upload hardening,
-   prompt-injection tests, stale PROCESSING claim recovery, orphan upload blob GC, dedicated
-   worker-llm queue, observability/metrics, load/perf tuning with measured numbers, P4/P5 residuals
-   that fit P6 (Bearer asset URLs, search rank cursor, first rerank load, etc.).
-2. P7 evaluation (Qwen accuracy, validation detection/FPR, reconciliation metrics, expanded search
-   MRR, synthetic/degraded corpus) · P8 delivery (README, architecture/DB schema docs, EVAL/BENCHMARK
-   reports, AI disclosure/prompts, walkthrough video, GitHub public repo + Pages demo).
-3. Pending founder confirmations: north-star draft, repo name `ibraramin/ledgerlens`, walkthrough
-   recording method, optional hosted backend (P8).
+1. **P7 evaluation** (`docs/plans/07-evaluation-benchmarks.md`) in a fresh session: harness +
+   Qwen accuracy on public/synthetic corpus, validation detection/FPR, reconciliation
+   precision/recall, expanded search MRR/nDCG, synthetic degraded corpus incl. prompt-injection docs,
+   controlled 1000-page stress + OCR throughput; write EVALUATION/BENCHMARK reports. Use auth-aware
+   scripts (`ensure_env.sh` / API token) for API-driven eval.
+2. P8 delivery (README, architecture/DB schema docs, EVAL/BENCHMARKS reports, AI disclosure/prompts,
+   walkthrough video, GitHub repo + Pages demo). Pending founder confirmations: north-star draft,
+   repo name `ibraramin/ledgerlens`, walkthrough recording method, optional hosted backend.
 
 ## Blockers / holds
-- None blocking P6. Holds: no GitHub push until P8; never commit datasets/secrets/models; one plan
-  per session.
-- P5 residuals (non-blocking): auth stub until P6 (Bearer asset URLs pending); demo mini re-validator
-  5 rules + XLSX live-only + reprocess always completes + upload dedupe name|size|lastModified; no
-  unit tests for SSE parser/reconnect or PDF.js cancel lifecycle; text filters commit per keystroke
-  (no debounce); virtual table scroll resets on refetch; live dist copies 3.5 MB demo assets; upload
-  rejection-toast reset guard; DemoBanner test `staleTime: 0`; screenshot P2 framing nits.
-- P2/P4 residuals unchanged (orphan upload blobs edge, stale PROCESSING claim recovery, worker-llm
-  queue, unbounded deterministic numeric quantize, rank cursor under writes, canonical ts_rank vs
-  BM25 scale, search total candidate cap, greedy line-item matching, auto-match target reuse, first
-  rerank request ~12 s lazy model load, OpenAPI default example, SSE delivery beyond connected).
-- Evidence: gate `gate-20261223-015420.log`; api checks 242; web 309; e2e logs; observer PASS;
-  panel APPROVED.
+- None blocking P7. Holds: no GitHub push until P8; never commit datasets/secrets/models; one plan
+  per session. Compose stack down.
+- P6 residuals: localStorage tokens (XSS residual); single workspace (role gates only admin stats);
+  refresh revocation state Redis-only; limiter fail-open + default bucket keys on presented Bearer
+  digest; asset URL cache bounded 50 (no revoke until unload); nginx static gzip not enabled; GC lock
+  held across filesystem scan; worker crash reaper validated by eager/unit tests not live kill;
+  legacy smoke scripts auth-aware but not re-run in P6 gate; OCR variance (1.36–2.10 p/s).
+- P4/P5 residuals for P7/P8: first rerank lazy load ~12 s; rank cursor under writes; canonical
+  ts_rank vs BM25 scale; greedy line-item matching; auto-match target reuse; demo limitations; P2
+  screenshot nits; login footer still says “Preview build”.

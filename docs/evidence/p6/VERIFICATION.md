@@ -132,6 +132,23 @@ artifact; `docs/SECURITY.md` updated.
   scan (bounded by orphan count; local deployment); `GZipMiddleware` has no explicit SSE exclusion
   (SSE progress still verified by live E2E upload flow on the 6/6 gate).
 
-**Round 3 (verification of Round-2 fixes, docs `1af8258` + GC lock fix):** pending — Q1 (gzip docs),
-R3 (GC lock), Q2 (evidence addendum) + fresh R4 confirmation; verdicts recorded in the handoff once
-returned.
+**Round 3 (verification of Round-2 fixes, commits `1af8258` → `3beee27`):** **all APPROVED.**
+
+- **R3 reviewer — APPROVED.** Transaction-scoped `pg_advisory_xact_lock` closes the lock-leak path
+  (`recovery.py:171`); serialisation with upload phase 3 preserved; regression test
+  `test_gc_releases_advisory_lock_on_error` forces a scan failure then re-acquires the lock; targeted
+  gate `gate-20261223-173445.log` PASS 2/2 (286 passed, ruff/mypy clean, `AUTH-SMOKE OK`).
+- **Q4 fresh confirmation (requirements-reviewer) — APPROVED.** Plan Scope/Refinements satisfied,
+  P6-only history, holds honored (no remote, generated gitignored secrets), DoD six commands with
+  6/6 full gate + 2/2 post-fix gate, `docs/BENCHMARKS.md` matches `perf-20261223-172908.json`,
+  `docs/SECURITY.md` has no false gzip claims, Round-1 blockers all fixed.
+- **R4 fresh confirmation (reviewer) — APPROVED.** Final delta (`1af8258`, `5dbf8bb`) has no
+  correctness/regression defect: GC lock leak-free, upload serialisation intact, evidence matches
+  gate logs, holds clean.
+- **Q1 requirements-reviewer — APPROVED (after `3beee27`).** Evidence gzip cell corrected to API
+  `GZipMiddleware` only; nginx static gzip documented as residual; plan/SECURITY/CHANGELOG consistent.
+- **Q2 requirements-reviewer — APPROVED (after `3beee27`).** Evidence cell matches
+  `docs/SECURITY.md` + `deploy/nginx.conf`; gates unchanged; no remaining Q2 findings.
+
+**Final panel outcome:** zero unresolved blocking findings; ≥1 APPROVE per family — reviewers
+R1/R2/R3/R4 APPROVED, requirements Q1/Q2/Q3/Q4 APPROVED.

@@ -1,128 +1,128 @@
-# Session handoff — 2026-12-23 (P5 frontend product + static demo snapshot)
+# Session handoff — 2026-12-23 (P6 security, reliability & performance hardening)
 
 ## Objective (this session)
-Execute Plan 5 (founder approved Option A): full React/Tailwind product UI on the live P4 API
-(Dashboard, Upload+SSE, Documents, Document detail with PDF.js/image viewer + bbox evidence overlay
-+ editing/findings/history/raw text, Review queue, Search, Reconcile, Jobs, Settings, login with P6
-seam), thin backend seams (`DELETE /documents/{id}`, extended list filters/sort, `/system/info`),
-static demo-snapshot mode (`public/demo` + in-browser `LedgerApi`), CSP/ready hardening, Playwright
-live+demo E2E, screenshot gate, parallel review panel, evidence — commit.
+Execute Plan 6 on the existing LedgerLens repo: JWT/API-token auth + scopes + admin stats, rate
+limits, upload/prompt-injection hardening, reliability (stale-claim recovery, orphan blob GC,
+retries/timeouts, dedicated LLM queue, DB pool), observability (redacted JSON logs, Prometheus
+/metrics), measured performance (`docs/BENCHMARKS.md` + `eval/reports/perf-*.json`), web real auth +
+tokens UI + authenticated asset fetching, 6-command gate, screenshot gate, parallel review panel,
+evidence — commit.
 
 ## Phase / plan
-- Phase: **P5 frontend — DONE**; final gate **PASS 3/3** at
-  `/var/tmp/opencode/gates/gate-20261223-015420.log` (console copy
-  `/var/tmp/opencode/p5-final-gate-console.log`); panel **R1/R2/R3/Q1/Q2 APPROVED** after fixes;
-  commits `e716796` → `d8c05ee` → `355160b` → `6b4e43c` → `134ed46` → `6a36be0` → `b51d9cf` + this
-  close commit at tip.
-- Plan: `docs/plans/05-frontend.md` (done) · **Next: `docs/plans/06-security-reliability-perf.md`**
-- Spec: `docs/specs/001-ledgerlens.md` FR-6, §10 · ADR-0004 · Research record
-  `docs/evidence/p5/RESEARCH.md` (committed before UI copy)
+- Phase: **P6 — DONE** · Plan: `docs/plans/06-security-reliability-perf.md` (approved `d90d9d9`,
+  panel resolutions recorded in-file)
+- Spec: FR-4.6, §10 security, §11 perf/reliability, §12 tests · ADR-0001/0004
 - Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main`, no remote.
+- Next plan: `docs/plans/07-evaluation-benchmarks.md` (P7 evaluation).
 
 ## What shipped
-- **Backend seams (Option A):** `DELETE /api/v1/documents/{id}` (204; 409 queued/processing; 404
-  envelope; cascade rows + `duplicate_of` detach; blob unlink only when unreferenced), `GET
-  /documents` extended with FR-5 `DocumentFilters` (`doc_type`, `supplier`, `currency`, invoice/created
-  date ranges, total range, `batch_id`, `validation_rule`, `has_findings`) + `sort` whitelist
-  `{created_at,updated_at,total,supplier_name,invoice_date,status,filename}`/`order`, `GET
-  /api/v1/system/info` (version, extraction mode/model, embeddings/reranker, search/render/upload
-  limits, thresholds, `auth.enabled=false` note — no secrets); `docs/openapi.json` regenerated;
-  `tests/test_plan5_seams.py` (6 tests). No migration.
-- **Foundation & design system:** Tailwind v4 token theme (light/dark, WCAG AA checked), `src/theme.ts`,
-  UI primitives (Button, Badge, Card, Field/Input/Select/Textarea/Checkbox, accessible Dialog +
-  ConfirmDialog, Toast live regions, Skeleton, Tabs, ConfidenceChip, StatusBadge, SeverityBadge,
-  FormErrorSummary, Empty/ErrorState, PageHeader, ErrorBoundary), AppShell (sidebar, topbar, mobile
-  drawer, theme toggle, demo banner, skip link), Login page (local preview stub auth + P6 Bearer
-  seam; `ledgerlens.auth.v1`, 12 h expiry).
-- **Pages:** Dashboard (KPI cards linking to filtered views, 14-day volume & findings severity charts
-  with data-table alternatives, top suppliers, recent docs, system status, first-run onboarding);
-  Upload (dropzone + validation + batch name, duplicates, tracked queue with fetch-SSE + polling
-  fallback, stage stepper, reprocess); Documents (URL-synced filters/chips, sortable windowed table
-  >30 rows, bulk reprocess/delete, CSV/XLSX/JSON export, pagination, mobile cards); Document detail
-  (lazy PDF.js canvas with same-origin blob worker / image pages / spreadsheet notice, normalized
-  bbox evidence overlay linked to fields & `Source: page N`, editable 13 scalar fields + line-items
-  editor with confidence chips/math hint/reason/error summary, findings resolve/ignore with required
-  note, history timeline, raw text, approve 409→findings, reprocess, delete, JSON export, original
-  file, reconcile link, multi-record selector, URL state `record/page/field/tab`); Review queue
-  (composite listbox j/k/Enter/a/? shortcuts, source-thumbnail preview, confidence chips, open
-  findings, blocking hint, approve); Search (keyword/semantic/hybrid, rerank toggle, FR-5 filters
-  with `YYYY-MM-DD` validation, highlighted snippets, score labels, ranking details, cursor “Load
-  more”, degraded/reranked notices, “N results · time”); Reconcile (auto-match + manual pair,
-  record indexes, report list, field diff with “How compared”, line-item pairs/differences/unmatched);
-  Jobs (filters, table, detail dialog, retry, reprocess document, reprocess all failed); Settings
-  (system info, health/ready, honest P6 tokens notice + session, appearance); 404 with recovery links.
-- **Demo snapshot mode:** `scripts/build_demo_snapshot.py` (stdlib) + `scripts/build_demo.sh` →
-  `apps/web/public/demo/` (10 docs: 9 completed / 1 failed `truncated.pdf` UNREADABLE_PDF, 4 needs
-  review, 1 reconciliation, 10 jobs, 11 chunks, 19 semantic + 19 hybrid presets, 6 page images + 10
-  originals, 3.5 MB); `src/demo/**` full in-browser `LedgerApi` (MiniSearch + presets, FR-5 filters,
-  simulated upload/reprocess state machine, 5-rule mini re-validator, reconcile JS diff + CROSS_DOC
-  finding, CSV/JSON export with formula neutralization, localStorage persistence, reset);
-  `VITE_DEMO=true` hash-routed build with meta CSP + banner; reset invalidates all React Query caches
-  + `ledgerlens:demo-reset` event (Upload clears local queue).
-- **Security/deploy:** nginx CSP (+ `/ready` proxy, `/assets/` header repeat), Vite demo meta-CSP
-  plugin + base switch (`/` live, `./` demo), PDF.js `.mjs` worker fetched and wrapped in blob URL
-  (`worker-src 'self' blob:`), no inline scripts, `dist-demo/` ignored.
-- **Tests/E2E:** Vitest 22 files / **309 tests**; Playwright live journey (10 tests) + demo snapshot
-  journey (1 test); 24 screenshots in `/var/tmp/opencode/shots/p5/`; `scripts/web_checks.sh`,
-  `scripts/e2e.sh`, `scripts/gates/task-gate.sh`.
+- **Auth/security:** argon2id (`argon2-cffi`), HS256 access 15 min + refresh 7 d with atomic
+  single-use rotation (Redis `SET NX` claim) and jti revocation; `/api/v1/auth/{login,refresh,logout,me}`;
+  admin seed from `LL_ADMIN_EMAIL`/`LL_ADMIN_PASSWORD` rotating hash/role/active; secure-by-default
+  `LL_AUTH_DISABLED=false` (tests bypass only in conftest); all data routers + SSE + assets +
+  `/metrics` + docs/OpenAPI gated; API tokens `ll_<prefix>_<secret>` (SHA-256 at rest + prefix, shown
+  once, list metadata, revoke, expiry, active cap) with enforced `read`/`write` scopes and barred from
+  token management; admin-only `GET /api/v1/admin/stats` (403 for non-admin). No committed working
+  secrets: `.env.example` blanks, compose requires `${LL_JWT_SECRET:?}`/`${LL_ADMIN_PASSWORD:?}`,
+  `scripts/lib/ensure_env.sh` generates random per-machine values into gitignored `deploy/.env`.
+- **Rate limiting:** Redis Lua sliding window — login 10/min trusted-IP only (`X-Real-IP` /
+  right-most XFF; forged Bearer + spoofed left XFF ignored), upload 20/min, default 120/min;
+  429 `RATE_LIMITED` + `Retry-After` + `X-RateLimit-*`; fail-open on Redis outage.
+- **Hardening:** path-traversal/oversize/too-many-files tests; full-pipeline prompt-injection test
+  with malicious mocked LLM proving evidence gate rejects invented values; API security headers +
+  CORS allowlist; API JSON gzip (`GZipMiddleware`); nginx CSP `connect-src 'self' blob:`; Vite demo
+  CSP `blob:`; `docs/SECURITY.md` (threat model, auth, tokens, scopes, limits, prompt-injection
+  defense + AI disclosure, residual risks).
+- **Reliability:** Celery acks_late/reject_on_worker_lost/prefetch 1, soft limit = document timeout,
+  hard ≥ soft+60, worker event heartbeat + `Job.worker`; transient `OperationalError` retry with
+  exponential backoff+jitter bounded by `max_attempts` (claim released to queued); soft timeout →
+  `TIMEOUT`; beat reaper requeues/fails stale `processing` claims (`STALE_CLAIM`); orphan blob +
+  `.part` GC under transaction-scoped Postgres advisory lock shared with upload phase 3 + blob-reuse
+  mtime touch + lock-release regression test; dedicated single-concurrency `llm` queue (`worker-llm`,
+  `LL_LLM_QUEUE_ENABLED=true`) with deterministic `llm_queue_unavailable` fallback; `worker-beat`
+  service; configurable DB pool + 15 s statement timeout; Redis-down read degradation verified.
+- **Observability:** structlog JSON logs with request_id contextvar + redaction (Bearer, API tokens,
+  bare JWTs, secret keys) and `http_request` access lines; Prometheus `/metrics`
+  (`LL_METRICS_TOKEN` or valid principal): request count/latency by route template, stage durations,
+  OCR pages, LLM calls/latency, job/document status gauges.
+- **Web:** real JWT login/refresh/logout (`src/auth/session.ts` single-flight + cross-tab winner
+  preservation), `authorizedFetch` 401 refresh+retry, `useAssetUrl` authenticated fetch → `blob:`
+  assets (PDF bytes passed to PDF.js; tokens never in URLs), Settings session card + functional API
+  tokens card (create shown once, list Active/Revoked, revoke), live E2E real login + token
+  create/revoke; demo snapshot keeps local-only stub.
+- **Perf/tooling:** `scripts/bench.sh` + `bench_api.py` + `render_benchmarks.py` (`--report --check`
+  validates `docs/BENCHMARKS.md` against merged report); `scripts/auth_smoke.sh`; `scripts/lib/
+  {ensure_env,api_curl}.sh`; legacy smoke scripts + `build_demo_snapshot.py` auth-aware;
+  `scripts/e2e.sh` p6 screenshot/log paths + rate limit off for UI load; `alembic_check.sh` gate cmd.
 
 ## Commits (this session)
-- `e716796` feat: P5 backend seams — document delete, list filters/sort, system info
-- `d8c05ee` chore(web): P5 frontend dependencies + plan refinements (Option A)
-- `355160b` docs: P5 research-first UI copy/format evidence
-- `6b4e43c` feat(web): P5 design system, app shell, API/auth/data foundation, login
-- `134ed46` feat(web): P5 pages, demo snapshot mode, Playwright E2E; CSP, ready proxy, bundle script
-- `6a36be0` fix(web): screenshot-gate polish (readiness, table, preview, copy, a11y) + refreshed E2E
-- `b51d9cf` fix(web): panel R1 — demo reset cache invalidation, history refresh after approve/reprocess, CSV parity (+tests)
+- `d90d9d9` docs: refine and approve Plan 6
+- `893d8ff` feat(api): auth, rate limiting, metrics, redacted logs, hardening
+- `74b0e50` feat(api): reliability — stale-claim recovery, GC, retries/time limits, LLM queue, DB pool
+- `d06ed67` feat(web): real JWT auth, authenticated assets, API tokens settings, E2E
+- `97e781f` feat: auth smoke + bench harness + SECURITY.md + auth-aware scripts/PDF blob fix
+- `cf2ca4c` docs: P6 evidence (verification, screenshot gate, benchmarks, perf artifact)
+- `4dc7596` fix(security): panel R1/R2/Q1/Q2 fixes (scopes/admin stats/atomic refresh/seed rotation/
+  trusted-IP limit/GC lock/cross-tab/gzip/generated secrets/evidence/check)
+- `624fbd8` docs: P6 final evidence + CHANGELOG
+- `1af8258` docs: clarify gzip scope + local DB credential wording
+- `5dbf8bb` fix(reliability): transaction-scoped GC advisory lock + lock-release test + addendum
+- `3beee27` docs: correct evidence gzip cell (Q1/Q2 follow-up)
 - this docs/state close commit at tip
 
 ## Verification table (claim → evidence)
 | Claim | Evidence (command / artifact) | Observed result |
 |---|---|---|
-| Full DoD gate | `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/web_checks.sh" "bash scripts/e2e.sh"` → `/var/tmp/opencode/gates/gate-20261223-015420.log` | **PASS 3/3** (`--- PASS [1/3]..[3/3]`; stdout `GATE PASSED (3 command(s))`) |
-| Backend seams + regression | gate step 1 | ruff `All checks passed!`; mypy `Success: no issues found in 53 source files`; pytest **242 passed** in 43.86 s (6 new seam tests; OpenAPI freshness green) |
-| Web static checks/tests/builds | gate step 2 `bash scripts/web_checks.sh` | `tsc --noEmit` clean; Vitest **22 files / 309 tests passed**; `vite build` + `VITE_DEMO=true vite build` OK; bundle `/var/tmp/opencode/p5-bundle.txt` live gzip total **472,222 B** (main 85,128 gz; CSS 11,670 gz; PDF chunk 149,675 gz; worker 1,271,915 raw lazy); demo dist 6.3 MB incl. 3.5 MB snapshot |
-| E2E live + demo | gate step 3 `bash scripts/e2e.sh`; logs `/var/tmp/opencode/p5-e2e-live.log`, `/var/tmp/opencode/p5-e2e-demo.log` | live **10 passed** (23.4 s) on clean compose; demo **1 passed** (16.2 s) on static `vite preview`; `E2E OK`; **24 screenshots**; zero page errors/CSP violations; stack down after run |
-| Screenshot gate | `docs/evidence/p5/SCREENSHOT-REVIEW.md`; `@observer` reviewed all 24 shots twice | Round 1 FAIL (bbox not painted, sticky split artifact, toasts over data, missing preview, status copy, etc.) → fixes `6a36be0` + re-shoot → Round 2 **PASS** (all P0/P1 fixed; P2 nits only); overlay verified: 1633 exact `#4338ca` px in viewer region of both 05 and demo-02 |
-| Research-first gate | `docs/evidence/p5/RESEARCH.md` (commit `355160b` before `6b4e43c`) | recorded before any UI copy; vocabulary applied (Supplier, Invoice number, Needs review, Possible duplicate, `Source: page N`, `92% · High confidence`, verb+object buttons) |
-| Demo snapshot | `/var/tmp/opencode/p5-demo-build.log`; `apps/web/public/demo/` | `DEMO-SNAPSHOT OK`: 10 docs (9 completed, 1 failed), 4 needs-review, 1 reconciliation, 10 jobs, 19+19 presets, 17 asset files, 3.5 MB; demo E2E passed |
-| Review panel | `docs/evidence/p5/VERIFICATION.md` → Review panel | R1 CHANGES_REQUESTED (2 blockers: demo reset cache invalidation; history invalidation after approve/reprocess) → fixed `b51d9cf` + 6 tests (303→309) → R1 re-review **APPROVED** + fresh R3 **APPROVED**; R2 **APPROVED**; Q1 **APPROVED**; Q2 evidence corrections → **APPROVED**. Zero unresolved blocking findings |
-| Holds honored | `git remote -v` empty; `git ls-files` check for `eval/data/`, `.env`, `*.gguf`, `*.onnx`, `models/`, `dist*`; demo snapshot secret grep | clean; no GitHub push; only own-fixture demo assets under `public/demo/` (17 files) |
-| Evidence docs | `docs/evidence/p5/{RESEARCH,VERIFICATION,SCREENSHOT-REVIEW}.md` | committed; verification table claim→evidence, panel rounds, residuals |
-
-## Review panel
-- **Round 1:** R1 `CHANGES_REQUESTED` (2 blocking: DemoBanner reset didn't invalidate TanStack Query
-  caches; approve/reprocess didn't invalidate `document-history`), R2 `APPROVED`, Q1 `APPROVED`
-  (~30/30 FR-6/Plan-5 capabilities, no scope creep/dead ends), Q2 `CHANGES_REQUESTED` (evidence text
-  corrections only).
-- **Fixes (`b51d9cf`):** DemoBanner `await qc.invalidateQueries()` + `ledgerlens:demo-reset` event;
-  UploadPage clears local state + in-flight guard; DocumentDetail invalidates `document-history` on
-  approve/reprocess/terminal; demo CSV whitespace formula parity; e2e demo reset asserted in place;
-  regression tests added; evidence corrections; re-gate `gate-20261223-015420.log`.
-- **Round 2:** R1 `APPROVED`, Q2 `APPROVED` after 3 one-line doc fixes, fresh R3 `APPROVED`;
-  R2/Q1 stand. Non-blocking notes recorded in VERIFICATION residuals.
+| Full 6-command gate | `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/web_checks.sh" "bash scripts/e2e.sh" "bash scripts/auth_smoke.sh" "bash scripts/bench.sh" "bash scripts/alembic_check.sh"` → `/var/tmp/opencode/gates/gate-20261223-172506.log` | **PASS 6/6** (`--- PASS [6/6]`; console `GATE PASSED (6 command(s))`) |
+| Backend checks | gate step 1 | ruff `All checks passed!`; mypy `Success: no issues found in 68 source files`; pytest **285 passed** (41.53 s) incl. 43 security/reliability/hardening tests + OpenAPI freshness |
+| Web checks | gate step 2 `bash scripts/web_checks.sh` | `tsc --noEmit` clean; Vitest **26 files / 326 tests passed**; live + demo builds OK |
+| E2E live + demo | gate step 3 `bash scripts/e2e.sh`; logs `/var/tmp/opencode/p6-e2e-live.log`, `/var/tmp/opencode/p6-e2e-demo.log` | live **10 passed** (25.2 s) — real JWT login, wrong-password rejection, token create shown once + revoke, authenticated PDF viewer; demo **1 passed** (15.9 s); **24 screenshots** `/var/tmp/opencode/shots/p6/` |
+| Auth smoke | gate step 4 `bash scripts/auth_smoke.sh` | fresh auth-enabled compose: public probes, 401 matrix (documents/search/jobs/stats/me/metrics/docs/openapi/POST documents/SSE), invalid login 401, JWT login, refresh rotation + replay 401, token create/list/upload/search, metrics 401/200 no leak, login 429 + Retry-After, revoke 401, logout access+refresh 401 → `AUTH-SMOKE OK` |
+| Benchmarks | gate step 5 `bash scripts/bench.sh`; artifact `eval/reports/perf-20261223-172908.json`; `docs/BENCHMARKS.md` | `BENCH OK`; 1000-page API **3.42 s** (292.8 p/s; processing_ms 3132); pipeline parse 1.509 / parse+extract 2.787 s; OCR warm **1.36 p/s** (cold 0.974; earlier committed runs 2.101/2.092, median 2.09); API p95 docs 73.11 / detail 61.94 / stats 197.94 / search 83.62/73.61/96.78 ms; upload ack p95 20.06 ms; 0 errors; `--report --check` verified doc against merged report |
+| Alembic | gate step 6 `bash scripts/alembic_check.sh` | `alembic upgrade head` + `alembic check` → PASS, no drift; no new migration (users/api_tokens pre-existing) |
+| Post-panel GC lock fix | `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/auth_smoke.sh"` → `/var/tmp/opencode/gates/gate-20261223-173445.log` | **PASS 2/2** — ruff/mypy clean, pytest **286 passed** (new `test_gc_releases_advisory_lock_on_error`), `AUTH-SMOKE OK`; full 6/6 gate was on code tip `4dc7596`, this fix touches `pipeline/recovery.py` + test only |
+| Screenshot gate | `docs/evidence/p6/SCREENSHOT-REVIEW.md`; `@observer` reviewed 24 PNGs in `/var/tmp/opencode/shots/p6/` | **PASS** — 01-login real-auth notice; 13-settings-dark session + API tokens card with active token row + Revoke; 05 PDF rendered with evidence overlay; all pages + demo unchanged; P2 nits only (status truncation, small preview thumb, truncated reconcile title, footer “Preview build”) |
+| Review panel | `docs/evidence/p6/VERIFICATION.md` → Review panel | Round 1: R1/R2/Q1/Q2 CHANGES_REQUESTED (rate-limit spoof bypass, refresh rotation race, unenforced token scopes, non-rotating seed, GC/upload race, cross-tab wipe, committed default creds, admin stats/gzip/heartbeat/alembic gaps, evidence numbers/SSE/`--check`) → fixed `4dc7596` + `1af8258` + `5dbf8bb` + `3beee27` → Round 2/3: **R1 APPROVED, R2 APPROVED, R3 APPROVED** (GC xact lock leak fix), **R4 APPROVED**, **Q1 APPROVED, Q2 APPROVED, Q3 APPROVED, Q4 APPROVED**; zero unresolved blocking findings |
+| Holds honored | `git remote -v` empty; `git ls-files` no `.env`/datasets/models/dist; `deploy/.env` gitignored + generated by `ensure_env.sh`; demo assets 17 own fixtures; one plan (P6) | clean |
+| Stack state | compose down | no ledgerlens containers running |
 
 ## Open risks / follow-ups
-- Auth is a local preview stub until P6; Bearer seam does not cover nav/img/PDF URLs — P6 must solve
-  before enabling JWT/API tokens.
-- Demo limitations: mini re-validator 5 rules (others preserved), XLSX export live-only, reprocess
-  always completes, upload dedupe name|size|lastModified, rerank disabled.
-- Panel/screenshot non-blocking notes: SSE parser/reconnect + PDF.js cancel lifecycle unit tests;
-  text-filter debounce; virtual scroll preservation; live dist copies 3.5 MB demo assets; upload
-  rejection toast reset guard; DemoBanner test `staleTime`; viewport-crop P2 nits.
-- P2/P4 residuals unchanged (orphan blobs edge, stale PROCESSING recovery, worker-llm queue, first
-  rerank load ~12 s, rank cursor under writes, etc.).
-- Pending founder confirmations: north-star draft, repo name `ibraramin/ledgerlens`, walkthrough
-  recording method, optional hosted backend (P8).
-- Compose stack is down; llama-server stopped.
+- P6 residuals (non-blocking): tokens in localStorage (XSS residual); single workspace (role only
+  gates `/admin/stats`); refresh revocation state Redis-only; limiter fails open on Redis outage and
+  default bucket keys presented Bearer digest; asset cache bounded 50 (no revoke until unload);
+  nginx static gzip not enabled (API JSON gzip only); GC holds advisory lock during filesystem scan;
+  worker crash reaper validated by eager/unit tests not a live worker kill; legacy smoke scripts
+  auth-aware but not re-run in P6 gate; OCR variance 1.36–2.10 p/s across runs (goal ≥2; median 2.09).
+- P7 needs real-model evaluation: Qwen3-4B accuracy (incl. degraded scans), validation
+  detection/FPR, reconciliation P/R, expanded search MRR/nDCG, controlled 1000-page + OCR benchmark;
+  P4/P5 residuals (first rerank ~12 s lazy load, rank cursor under writes, ts_rank vs BM25, greedy
+  matching, demo limits, screenshot P2 nits).
+- Pending founder confirmations unchanged: north-star draft, repo name `ibraramin/ledgerlens`,
+  walkthrough recording method, optional hosted backend (P8).
+- Compose stack down; llama-server stopped.
 
 ## Next actions
-1. Read this handoff + `state/session-state.json` + `docs/activeContext.md` + `docs/plans/06-security-reliability-perf.md` + north star; run alignment check.
-2. **Start Plan 6** (security/reliability/perf) in a fresh session: JWT login/refresh/logout + seeded
-   admin, API tokens (create/list/revoke, SHA-256, shown once), auth on all endpoints except
-   health/login/demo config, rate limits, upload hardening, prompt-injection tests, stale PROCESSING
-   claim recovery, orphan upload blob GC, dedicated worker-llm queue, observability/metrics, load/perf
-   tuning with measured numbers, plus P4/P5 residuals that belong in P6 (Bearer asset URLs, etc.).
-3. Then P7 evaluation (Qwen accuracy, validation detection/FPR, reconciliation metrics, expanded
-   search MRR, synthetic corpus) and P8 delivery (README, architecture/DB docs, reports, AI disclosure/
-   prompts, walkthrough video, GitHub push + Pages demo).
+1. Fresh session: read `state/session-state.json`, this handoff, `docs/activeContext.md`,
+   `docs/plans/07-evaluation-benchmarks.md`, `docs/NORTH-STAR.md`; run alignment check (counter 5).
+2. **P7 evaluation** (`docs/plans/07-evaluation-benchmarks.md`): harness + public/synthetic datasets
+   (CORD/SROIE/InvoiceOCR-Synth/ConfBench + own synthetic + degraded + prompt-injection docs),
+   metrics (field F1/hallucination rate, validation detection/FPR, reconciliation P/R, search
+   MRR/nDCG, 1000-page + OCR throughput), reports (`EVALUATION.md`/`BENCHMARKS.md` updates).
+   Auth-aware scripts available: `scripts/lib/ensure_env.sh`, API tokens / `auth_smoke` patterns.
+3. Then P8 delivery (README, architecture/DB docs, EVAL/BENCHMARKS reports, AI disclosure/prompts,
+   walkthrough video, public GitHub repo + Pages demo).
+
+## Uncommitted files
+- none (close commit at tip).
+
+## Next session signposts
+- Branch/tip: `main@<close commit>` (parent `3beee27`; code tip `4dc7596`, GC fix `5dbf8bb`)
+- State: `state/session-state.json` (phase `P6-complete`, decisions/open_risks/next_actions/artifacts appended)
+- Handoff: `state/handoff/latest.md` · Context: `docs/activeContext.md`
+- Plan next: `docs/plans/07-evaluation-benchmarks.md` · Spec: `docs/specs/001-ledgerlens.md` · ADRs: `docs/adr/` · North star: `docs/NORTH-STAR.md`
+- Evidence: `docs/evidence/p6/{VERIFICATION,SCREENSHOT-REVIEW}.md`; gate logs
+  `/var/tmp/opencode/gates/gate-20261223-{172506,173445}.log`; screenshots `/var/tmp/opencode/shots/p6/`
+  (24); bench `eval/reports/perf-20261223-{170528,171452,172908}.json` + `docs/BENCHMARKS.md`;
+  `docs/SECURITY.md`; e2e logs `/var/tmp/opencode/p6-e2e-{live,demo}.log`.
+- First action: fresh session → **Plan 7**: read handoff + plan 07 + north star, run alignment check, present refined plan at Approve gate (weakest assumption + alternative, blast radius, runnable DoD) and wait for go-ahead.
+- Holds: no GitHub push before P8; never commit datasets/secrets/models; one plan per session; compose stack down; `deploy/.env` holds locally generated secrets (gitignored).
