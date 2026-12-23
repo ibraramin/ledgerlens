@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from ...config import get_settings
-from ...db import get_engine
+from ...db import get_db, get_engine
+from ...observability.metrics import CONTENT_TYPE_LATEST, render_metrics
 from ...schemas import (
     AuthInfoOut,
     EmbeddingsInfoOut,
@@ -15,6 +17,7 @@ from ...schemas import (
     UploadLimitsOut,
     ValidationThresholdsOut,
 )
+from ...security.auth import require_metrics_access
 
 router = APIRouter(tags=["system"])
 
@@ -86,5 +89,24 @@ def system_info() -> SystemInfoOut:
             page_image_default_dpi=settings.page_image_default_dpi,
             page_image_max_dpi=settings.page_image_max_dpi,
         ),
-        auth=AuthInfoOut(enabled=False, note="JWT/API tokens land in Plan 6"),
+        auth=AuthInfoOut(
+            enabled=not settings.auth_disabled,
+            note=(
+                "JWT access/refresh + API tokens"
+                if not settings.auth_disabled
+                else "auth disabled by LL_AUTH_DISABLED"
+            ),
+        ),
     )
+
+
+@router.get(
+    "/metrics",
+    response_class=Response,
+    summary="Prometheus metrics (LL_METRICS_TOKEN or an authenticated principal)",
+)
+def metrics(
+    db: Session = Depends(get_db),
+    _access: None = Depends(require_metrics_access),
+) -> Response:
+    return Response(content=render_metrics(db), media_type=CONTENT_TYPE_LATEST)

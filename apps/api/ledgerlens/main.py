@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Request
+import structlog
+from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .api.routes import (
+    auth,
     content,
     documents,
     events,
@@ -22,10 +28,16 @@ from .api.routes import (
     reconciliations,
     search,
     stats,
+    tokens,
 )
 from .config import get_settings
 from .errors import ApiError
+from .observability.logging_config import configure_logging
+from .observability.metrics import normalize_route, observe_request
+from .rate_limit import client_ip, limiter, rate_bucket
 from .schemas import ErrorEnvelope
+from .security.auth import authenticate_token, require_auth
+from .security.seed import seed_admin
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +48,9 @@ def _error_response(
     message: str,
     request_id: str,
     details: Any = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    merged = {"X-Request-Id": request_id, **(headers or {})}
     return JSONResponse(
         status_code=status_code,
         content={
@@ -47,8 +61,18 @@ def _error_response(
                 "request_id": request_id,
             }
         },
-        headers={"X-Request-Id": request_id},
+        headers=merged,
     )
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Seed the configured admin (idempotent); never block startup on a DB hiccup."""
+    try:
+        await run_in_threadpool(seed_admin)
+    except Exception:  # noqa: BLE001 - seeding must never prevent the API from starting
+        logger.warning("Admin seeding skipped", exc_info=True)
+    yield
 
 
 def _request_id(request: Request) -> str:
@@ -56,8 +80,17 @@ def _request_id(request: Request) -> str:
     return str(value) if value else uuid.uuid4().hex[:16]
 
 
+def _identity_key(request: Request, trust_proxy: bool) -> str:
+    from .rate_limit import identity_key
+
+    peer = request.client.host if request.client else None
+    ip = client_ip(dict(request.headers), peer, trust_proxy)
+    return identity_key(request.headers.get("authorization"), ip)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
+    configure_logging()
     app = FastAPI(
         title="LedgerLens API",
         version=settings.version,
@@ -66,8 +99,13 @@ def create_app() -> FastAPI:
             "with evidence, validation findings and corrections, hybrid search (BM25 + pgvector "
             "+ RRF + rerank), cross-document reconciliation, exports, stats, jobs and SSE."
         ),
+        lifespan=_lifespan,
         openapi_tags=[
             {"name": "health", "description": "Liveness/readiness probes."},
+            {
+                "name": "auth",
+                "description": "JWT login/refresh/logout and API token management.",
+            },
             {
                 "name": "system",
                 "description": "Liveness/readiness probes and non-secret runtime info.",
@@ -89,16 +127,117 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
+    async def rate_limit_middleware(request: Request, call_next: Any) -> Any:
+        """Redis sliding-window limiter (login/upload/default buckets)."""
+        current = get_settings()
+        path = request.url.path
+        if (
+            not current.rate_limit_enabled
+            or request.method == "OPTIONS"
+            or path in {"/health", "/ready"}
+        ):
+            return await call_next(request)
+        identity = _identity_key(request, current.rate_limit_trust_proxy)
+        bucket, limit = rate_bucket(request.method, path, current)
+        verdict = await run_in_threadpool(
+            limiter.check, identity, bucket, limit, current.rate_limit_window_s
+        )
+        if not verdict.allowed:
+            return _error_response(
+                429,
+                "RATE_LIMITED",
+                "Too many requests; retry shortly",
+                _request_id(request),
+                headers={
+                    "Retry-After": str(verdict.retry_after_s),
+                    "X-RateLimit-Limit": str(verdict.limit),
+                    "X-RateLimit-Remaining": "0",
+                },
+            )
+        response = await call_next(request)
+        response.headers["X-RateLimit-Limit"] = str(verdict.limit)
+        response.headers["X-RateLimit-Remaining"] = str(verdict.remaining)
+        return response
+
+    @app.middleware("http")
+    async def docs_guard(request: Request, call_next: Any) -> Any:
+        """Gate the built-in docs/OpenAPI routes when auth is enabled (spec FR-4.6)."""
+        if get_settings().auth_disabled or request.url.path not in {
+            "/docs",
+            "/redoc",
+            "/openapi.json",
+        }:
+            return await call_next(request)
+        header = request.headers.get("authorization", "")
+        scheme, _, raw = header.partition(" ")
+        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
+
+        def _valid() -> bool:
+            from .db import get_sessionmaker
+
+            try:
+                with get_sessionmaker()() as session:
+                    authenticate_token(session, raw)
+                return True
+            except Exception:  # noqa: BLE001 - any failure is an auth failure
+                return False
+
+        if scheme.lower() == "bearer" and raw and await run_in_threadpool(_valid):
+            return await call_next(request)
+        return _error_response(
+            401,
+            "UNAUTHENTICATED",
+            "Authentication required",
+            request_id,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.middleware("http")
+    async def metrics_middleware(request: Request, call_next: Any) -> Any:
+        """Record Prometheus request count + latency by method/route template/status."""
+        started = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            route: Any = request.scope.get("route")
+            template = getattr(route, "path", None) or normalize_route(request.url.path)
+            observe_request(
+                request.method, template, status_code, time.perf_counter() - started
+            )
+
+    @app.middleware("http")
     async def request_context(request: Request, call_next: Any) -> Any:
         """Single source of the request id; guarantees the error envelope on unhandled errors."""
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
         request.state.request_id = request_id
+        structlog.contextvars.bind_contextvars(request_id=request_id)
+        started = time.perf_counter()
+        status_code = 500
         try:
             response = await call_next(request)
+            status_code = response.status_code
         except Exception:  # noqa: BLE001 - last-resort boundary: never leak a raw 500
             logger.exception("Unhandled error on %s %s", request.method, request.url.path)
-            return _error_response(500, "INTERNAL_ERROR", "Internal server error", request_id)
-        response.headers["X-Request-Id"] = request_id
+            response = _error_response(
+                500, "INTERNAL_ERROR", "Internal server error", request_id
+            )
+            status_code = 500
+        else:
+            response.headers["X-Request-Id"] = request_id
+        finally:
+            logger.info(
+                "http_request",
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+            )
+            structlog.contextvars.clear_contextvars()
         return response
 
     # Added after request_context so CORS wraps it (CORS headers present on every response).
@@ -113,7 +252,12 @@ def create_app() -> FastAPI:
     @app.exception_handler(ApiError)
     async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
         return _error_response(
-            exc.status_code, exc.code, exc.message, _request_id(request), exc.details
+            exc.status_code,
+            exc.code,
+            exc.message,
+            _request_id(request),
+            exc.details,
+            headers=exc.headers,
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -137,15 +281,18 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(health.router)
-    app.include_router(documents.router)
-    app.include_router(content.router)
-    app.include_router(extraction.router)
-    app.include_router(search.router)
-    app.include_router(reconciliations.router)
-    app.include_router(exports.router)
-    app.include_router(stats.router)
-    app.include_router(jobs.router)
-    app.include_router(events.router)
+    app.include_router(auth.router)
+    app.include_router(tokens.router)
+    protected = [Depends(require_auth)]
+    app.include_router(documents.router, dependencies=protected)
+    app.include_router(content.router, dependencies=protected)
+    app.include_router(extraction.router, dependencies=protected)
+    app.include_router(search.router, dependencies=protected)
+    app.include_router(reconciliations.router, dependencies=protected)
+    app.include_router(exports.router, dependencies=protected)
+    app.include_router(stats.router, dependencies=protected)
+    app.include_router(jobs.router, dependencies=protected)
+    app.include_router(events.router, dependencies=protected)
 
     original_openapi = app.openapi
 

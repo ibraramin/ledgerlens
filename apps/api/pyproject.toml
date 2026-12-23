@@ -26,6 +26,9 @@ dependencies = [
     "pdfplumber>=0.11,<1.0",
     "httpx>=0.29.0",
     "fastembed>=0.10.0",
+    "argon2-cffi>=23,<26",
+    "pyjwt>=2.9,<3",
+    "prometheus-client>=0.21,<1",
 ]
 
 [dependency-groups]

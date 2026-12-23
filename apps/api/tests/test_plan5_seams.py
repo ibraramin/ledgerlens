@@ -393,7 +393,7 @@ def test_system_info_shape_and_no_secret_values(
         "page_image_default_dpi": settings.page_image_default_dpi,
         "page_image_max_dpi": settings.page_image_max_dpi,
     }
-    assert body["auth"] == {"enabled": False, "note": "JWT/API tokens land in Plan 6"}
+    assert body["auth"] == {"enabled": False, "note": "auth disabled by LL_AUTH_DISABLED"}
 
     text = response.text
     for secret in (

@@ -22,6 +22,42 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:8088", "http://localhost:5173"]
     celery_eager: bool = False
     log_level: str = "INFO"
+    log_json: bool = False
+
+    # --- security / auth (Plan 6) --------------------------------------------
+    # Auth is secure-by-default; local demo/test bypass requires an explicit env flag.
+    auth_disabled: bool = False
+    jwt_secret: str = ""  # when empty an ephemeral secret is generated (restart invalidates tokens)
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_s: int = 900
+    refresh_token_ttl_s: int = 7 * 86_400
+    admin_email: str | None = None
+    admin_password: str | None = None
+    admin_display_name: str | None = None
+    metrics_token: str | None = None
+
+    # --- rate limiting (Plan 6) ------------------------------------------------
+    rate_limit_enabled: bool = True
+    rate_limit_default_per_min: int = 120
+    rate_limit_upload_per_min: int = 20
+    rate_limit_login_per_min: int = 10
+    rate_limit_window_s: int = 60
+    rate_limit_trust_proxy: bool = True
+
+    # --- reliability / recovery (Plan 6) ----------------------------------------
+    stale_claim_timeout_s: float = 900.0
+    recovery_interval_s: int = 60
+    orphan_grace_s: float = 3600.0
+    task_hard_time_limit_s: int = 660
+    task_max_retries: int = 2
+    task_retry_base_s: float = 2.0
+    task_retry_max_s: float = 30.0
+    llm_queue_enabled: bool = False
+    llm_queue_name: str = "llm"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout_s: int = 30
+    db_statement_timeout_ms: int = 15_000
 
     # --- ingestion / parsing limits (Plan 2) ---------------------------------
     max_pdf_pages: int = 1000

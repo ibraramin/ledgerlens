@@ -522,7 +522,7 @@ class SystemInfoOut(BaseModel):
                         "page_image_default_dpi": 150,
                         "page_image_max_dpi": 200,
                     },
-                    "auth": {"enabled": False, "note": "JWT/API tokens land in Plan 6"},
+                    "auth": {"enabled": True, "note": "JWT access/refresh + API tokens"},
                 }
             ]
         }
@@ -550,3 +550,75 @@ class ErrorBody(BaseModel):
 
 class ErrorEnvelope(BaseModel):
     error: ErrorBody
+
+
+# --- auth / API tokens (Plan 6) ------------------------------------------------
+class LoginIn(BaseModel):
+    email: str = Field(min_length=3, max_length=255, examples=["admin@ledgerlens.local"])
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=10, max_length=4096)
+
+
+class LogoutIn(BaseModel):
+    refresh_token: str | None = Field(default=None, max_length=4096)
+
+
+class AuthUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    display_name: str | None = None
+    role: str
+
+
+class TokenPairOut(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    refresh_expires_in: int
+    user: AuthUserOut
+
+
+class TokenCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128, examples=["CI import script"])
+    scopes: list[str] = Field(default_factory=lambda: ["read", "write"], max_length=10)
+    expires_at: datetime | None = None
+
+
+class TokenCreatedOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    prefix: str
+    token: str = Field(description="Shown once at creation; only the SHA-256 hash is stored")
+    scopes: list[str]
+    created_at: datetime
+    last_used_at: datetime | None = None
+    expires_at: datetime | None = None
+
+
+class TokenOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    prefix: str
+    scopes: list[str]
+    created_at: datetime
+    last_used_at: datetime | None = None
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+
+
+class TokenListOut(BaseModel):
+    tokens: list[TokenOut]
+
+
+class LogoutOut(BaseModel):
+    revoked: bool = True
+
+
+class MeOut(AuthUserOut):
+    pass
