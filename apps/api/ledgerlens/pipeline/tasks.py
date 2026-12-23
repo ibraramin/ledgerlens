@@ -11,19 +11,22 @@ write amplification on 1,000-page files) and per stage afterwards.
 from __future__ import annotations
 
 import logging
+import random
 import time
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
-from celery import Celery
+from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ..ai.llm import build_provider
 from ..ai.ocr import OcrPageCache
+from ..celery_app import celery_app
 from ..config import Settings, get_settings
 from ..db import get_sessionmaker
 from ..events import publish_event, record_event
@@ -37,6 +40,7 @@ from ..models import (
     ProcessedCache,
     ReviewStatus,
 )
+from ..observability.metrics import observe_stage
 from ..storage import get_blob_store
 from .errors import PipelineError
 from .findings import recompute_review_state, sync_findings
@@ -57,17 +61,6 @@ from .validation_service import (
 )
 
 logger = logging.getLogger(__name__)
-
-_settings = get_settings()
-celery_app = Celery("ledgerlens", broker=_settings.redis_url, backend=_settings.redis_url)
-celery_app.conf.update(
-    task_always_eager=_settings.celery_eager,
-    task_eager_propagates=True,
-    task_acks_late=True,
-    worker_prefetch_multiplier=1,
-    task_default_queue="doc",
-    broker_connection_retry_on_startup=True,
-)
 
 class _DbCache:
     """Stage-result cache backed by ``processed_cache`` (insert ... on conflict do nothing)."""
@@ -356,8 +349,64 @@ def _fail(
     )
 
 
-@celery_app.task(name="ledgerlens.process_document", bind=True, max_retries=0)
-def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
+def compute_retry_delay(attempt: int, settings: Settings) -> float:
+    """Exponential backoff with positive jitter, capped at ``task_retry_max_s``."""
+    exponent = max(0, int(attempt) - 1)
+    base = min(settings.task_retry_max_s, settings.task_retry_base_s * (2**exponent))
+    jitter = random.uniform(0, max(0.0, min(base * 0.25, settings.task_retry_max_s - base)))
+    return min(settings.task_retry_max_s, base + jitter)
+
+
+def _handle_transient_failure(
+    session: Session,
+    document_id: uuid.UUID,
+    job_id: uuid.UUID | None,
+    started: float,
+) -> tuple[bool, int]:
+    """Requeue on a transient infrastructure error, or fail once attempts are exhausted.
+
+    Returns ``(should_retry, attempt)``; the claim is released back to ``queued``.
+    """
+    session.rollback()
+    doc = session.get(Document, document_id)
+    if doc is None:
+        return False, 0
+    job = session.get(Job, job_id) if job_id is not None else None
+    if job is not None and job.attempt < job.max_attempts:
+        job.attempt += 1
+        job.status = "queued"
+        job.started_at = None
+        job.queued_at = _now()
+        doc.status = DocumentStatus.QUEUED
+        doc.stage = "queued"
+        doc.progress = 0
+        doc.updated_at = _now()
+        record_event(
+            session,
+            doc.id,
+            "job.retry_scheduled",
+            {"attempt": job.attempt, "max_attempts": job.max_attempts},
+        )
+        session.commit()
+        publish_event(
+            str(doc.id),
+            "document.progress",
+            {"status": DocumentStatus.QUEUED, "stage": "queued", "progress": 0},
+        )
+        return True, job.attempt
+    _fail(
+        session,
+        document_id,
+        job_id,
+        "INTERNAL_ERROR",
+        "Transient infrastructure failure; retries exhausted",
+        started,
+    )
+    return False, 0
+
+
+@celery_app.task(name="ledgerlens.process_document", bind=True)
+def process_document(self: Any, document_id: str) -> None:
     started = time.perf_counter()
     settings: Settings = get_settings()
     try:
@@ -399,6 +448,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
         origin = "reprocess" if job.type == "reprocess" else "ai"
         job.status = "running"
         job.started_at = _now()
+        job.worker = str(getattr(self.request, "hostname", None) or "worker")[:128]
         job_id = job.id
         record_event(session, doc_uuid, "stage.extracting_text", {"progress": 5})
         session.commit()
@@ -434,6 +484,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                         {"phase": phase, "done": clamped, "total": total},
                     )
 
+            stage_started = time.perf_counter()
             content = parse_document(
                 blob_path,
                 doc.extension,
@@ -442,6 +493,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                 deadline=deadline,
                 on_progress=on_progress,
             )
+            observe_stage("parse", time.perf_counter() - stage_started)
 
             doc.page_count = None if content.kind == "spreadsheet" else content.page_count
             doc.sheet_count = content.sheet_count
@@ -453,6 +505,7 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
             _set_stage(session, doc, "extracting_fields", 50)
 
             provider = build_provider(settings)
+            stage_started = time.perf_counter()
             try:
                 envelopes = extract_document(
                     content,
@@ -466,10 +519,12 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                 close = getattr(provider, "close", None)
                 if callable(close):
                     close()
+                observe_stage("extract", time.perf_counter() - stage_started)
             for envelope in envelopes:
                 _cap_envelope(envelope)
 
             _set_stage(session, doc, "validating", 80)
+            stage_started = time.perf_counter()
             pages_ctx = _pages_context_from_content(content)
             perceptual_hash = (
                 content.metadata.get("perceptual_hash")
@@ -505,8 +560,11 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                 origin=origin,
             )
             refresh_document_search_text(session, doc)
+            observe_stage("validate_persist", time.perf_counter() - stage_started)
             _set_stage(session, doc, "indexing", 90)
+            stage_started = time.perf_counter()
             index_info = index_document(session, doc, settings, deadline=deadline)
+            observe_stage("index", time.perf_counter() - stage_started)
             metadata = dict(doc.doc_metadata) if isinstance(doc.doc_metadata, dict) else {}
             metadata["indexing"] = index_info
             doc.doc_metadata = metadata
@@ -553,6 +611,20 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                     "needs_review": needs_review,
                 },
             )
+        except SoftTimeLimitExceeded:
+            logger.warning("Soft time limit exceeded processing %s", document_id)
+            _fail(session, doc_uuid, job_id, "TIMEOUT", "Processing time limit exceeded", started)
+        except OperationalError as exc:
+            logger.warning(
+                "Transient database error processing %s: %s", document_id, type(exc).__name__
+            )
+            will_retry, attempt = _handle_transient_failure(session, doc_uuid, job_id, started)
+            if will_retry and not settings.celery_eager:
+                raise self.retry(
+                    exc=exc,
+                    countdown=compute_retry_delay(attempt, settings),
+                    max_retries=settings.task_max_retries,
+                ) from exc
         except PipelineError as exc:
             logger.warning("Pipeline error for %s: %s (%s)", document_id, exc.code, exc.message)
             _fail(session, doc_uuid, job_id, exc.code, exc.message, started)
@@ -567,3 +639,33 @@ def process_document(self: Any, document_id: str) -> None:  # noqa: ARG001
                 "Internal error while processing document",
                 started,
             )
+
+
+@celery_app.task(name="ledgerlens.recover_stale_claims")
+def recover_stale_claims() -> dict[str, list[str]]:
+    """Beat task: requeue/fail documents stranded in ``processing`` (worker crash)."""
+    from .recovery import recover_stale_documents
+
+    summary = recover_stale_documents()
+    if summary["requeued"] or summary["failed"]:
+        logger.warning(
+            "Stale claims recovered: requeued=%d failed=%d",
+            len(summary["requeued"]),
+            len(summary["failed"]),
+        )
+    return summary
+
+
+@celery_app.task(name="ledgerlens.gc_orphan_blobs")
+def gc_orphan_blobs() -> dict[str, int]:
+    """Beat task: remove unreferenced content-addressed blobs + stale staging files."""
+    from .recovery import gc_orphan_blobs as _gc
+
+    summary = _gc()
+    if summary["removed_blobs"] or summary["removed_temp"]:
+        logger.info("Orphan blob GC: %s", summary)
+    return summary
+
+
+# Register the LLM-queue task for every worker importing this module (doc, llm, beat).
+from ..ai import llm_tasks as _llm_tasks  # noqa: E402,F401

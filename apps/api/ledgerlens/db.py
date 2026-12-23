@@ -17,11 +17,20 @@ _sessionmaker: sessionmaker[Session] | None = None
 def get_engine() -> Engine:
     global _engine
     if _engine is None:
+        settings = get_settings()
+        connect_args: dict[str, object] = {}
+        if settings.db_statement_timeout_ms > 0:
+            connect_args["options"] = (
+                f"-c statement_timeout={int(settings.db_statement_timeout_ms)}"
+            )
         _engine = create_engine(
-            get_settings().database_url,
+            settings.database_url,
             pool_pre_ping=True,
-            pool_size=10,
-            max_overflow=20,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_timeout=settings.db_pool_timeout_s,
+            pool_recycle=1800,
+            connect_args=connect_args,
         )
     return _engine
 

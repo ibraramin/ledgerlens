@@ -60,6 +60,25 @@ services:
       LL_SEARCH_CANDIDATE_LIMIT: ${LL_SEARCH_CANDIDATE_LIMIT:-500}
       LL_HNSW_EF_SEARCH: ${LL_HNSW_EF_SEARCH:-64}
       LL_STATS_CACHE_TTL_S: ${LL_STATS_CACHE_TTL_S:-30}
+      # Plan 6: auth is enabled by default. The JWT secret default is a documented
+      # local-development placeholder; override LL_JWT_SECRET in deploy/.env for anything shared.
+      LL_AUTH_DISABLED: "false"
+      LL_JWT_SECRET: ${LL_JWT_SECRET:-local-dev-only-change-me-0123456789abcdef0123456789}
+      LL_ADMIN_EMAIL: ${LL_ADMIN_EMAIL:-admin@ledgerlens.local}
+      LL_ADMIN_PASSWORD: ${LL_ADMIN_PASSWORD:-ledgerlens-admin}
+      LL_METRICS_TOKEN: ${LL_METRICS_TOKEN:-}
+      LL_LOG_JSON: "true"
+      LL_RATE_LIMIT_ENABLED: ${LL_RATE_LIMIT_ENABLED:-true}
+      LL_RATE_LIMIT_DEFAULT_PER_MIN: ${LL_RATE_LIMIT_DEFAULT_PER_MIN:-120}
+      LL_RATE_LIMIT_UPLOAD_PER_MIN: ${LL_RATE_LIMIT_UPLOAD_PER_MIN:-20}
+      LL_RATE_LIMIT_LOGIN_PER_MIN: ${LL_RATE_LIMIT_LOGIN_PER_MIN:-10}
+      LL_STALE_CLAIM_TIMEOUT_S: ${LL_STALE_CLAIM_TIMEOUT_S:-900}
+      LL_RECOVERY_INTERVAL_S: ${LL_RECOVERY_INTERVAL_S:-60}
+      LL_ORPHAN_GRACE_S: ${LL_ORPHAN_GRACE_S:-3600}
+      LL_DB_POOL_SIZE: ${LL_DB_POOL_SIZE:-10}
+      LL_DB_MAX_OVERFLOW: ${LL_DB_MAX_OVERFLOW:-20}
+      LL_DB_STATEMENT_TIMEOUT_MS: ${LL_DB_STATEMENT_TIMEOUT_MS:-15000}
+      LL_LLM_QUEUE_ENABLED: ${LL_LLM_QUEUE_ENABLED:-true}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command: sh -c "alembic upgrade head && uvicorn ledgerlens.main:app --host 0.0.0.0 --port 8000"
@@ -93,6 +112,38 @@ services:
     command: celery -A ledgerlens.pipeline.tasks.celery_app worker --loglevel=INFO --concurrency=2 -Q doc
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      - blobs:/data/blobs
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker-llm:
+    # Dedicated single-concurrency queue for GPU LLM calls (spec §11/§14).
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    environment: *backend_env
+    command: celery -A ledgerlens.pipeline.tasks.celery_app worker --loglevel=INFO --concurrency=1 -Q llm
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - blobs:/data/blobs
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker-beat:
+    # Periodic reliability tasks: stale-claim recovery + orphan blob GC.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    environment: *backend_env
+    command: celery -A ledgerlens.pipeline.tasks.celery_app beat --loglevel=INFO --schedule=/tmp/celerybeat-schedule
     volumes:
       - blobs:/data/blobs
     depends_on:

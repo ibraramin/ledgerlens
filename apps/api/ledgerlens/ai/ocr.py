@@ -626,6 +626,10 @@ def run_ocr_pages(
         results[page.page_no] = result
         if cache is not None:
             cache.put(miss_keys[page.page_no], result)
+    if processed:
+        from ..observability.metrics import OCR_PAGES
+
+        OCR_PAGES.inc(len(processed))
     return results
 
 

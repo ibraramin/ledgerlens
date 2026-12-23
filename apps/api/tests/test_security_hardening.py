@@ -214,3 +214,20 @@ def test_prompt_injection_document_cannot_steer_pipeline(
     with get_sessionmaker()() as session:
         job = session.scalars(select(Job)).one()
         assert job.status == "succeeded"
+
+
+def test_api_security_headers_and_cors_allowlist(client: TestClient) -> None:
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.headers["x-content-type-options"] == "nosniff"
+    assert health.headers["x-frame-options"] == "DENY"
+    assert health.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert health.headers["cache-control"] == "no-store"
+    documents = client.get("/api/v1/documents")
+    assert documents.headers["x-content-type-options"] == "nosniff"
+    assert documents.headers["x-frame-options"] == "DENY"
+    # Allowed origin gets CORS headers; unknown origin does not.
+    allowed = client.get("/health", headers={"Origin": "http://localhost:5173"})
+    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    denied = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in denied.headers

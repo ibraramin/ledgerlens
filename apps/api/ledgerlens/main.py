@@ -227,6 +227,13 @@ def create_app() -> FastAPI:
             status_code = 500
         else:
             response.headers["X-Request-Id"] = request_id
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault(
+                "Referrer-Policy", "strict-origin-when-cross-origin"
+            )
+            if "Cache-Control" not in response.headers:
+                response.headers["Cache-Control"] = "no-store"
         finally:
             logger.info(
                 "http_request",

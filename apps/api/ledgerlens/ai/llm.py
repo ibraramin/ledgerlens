@@ -21,7 +21,8 @@ from typing import Any, Protocol
 
 import httpx
 
-from ..config import Settings
+from ..config import Settings, get_settings
+from ..observability.metrics import observe_llm
 
 # Serialize chat calls inside one worker process (llama-server itself is single-slot).
 _CALL_LOCK = threading.Lock()
@@ -108,6 +109,102 @@ class OpenAICompatibleProvider:
         return False
 
     def extract_json(
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        schema_name: str = "invoice_extraction",
+        timeout_s: float = 60.0,
+        max_tokens: int = 2048,
+        deadline: float | None = None,
+    ) -> LlmResult:
+        """Complete a JSON-schema call, optionally routed through the dedicated ``llm`` queue."""
+        if get_settings().llm_queue_enabled:
+            return self._extract_json_via_queue(
+                system=system,
+                user=user,
+                schema=schema,
+                schema_name=schema_name,
+                timeout_s=timeout_s,
+                max_tokens=max_tokens,
+                deadline=deadline,
+            )
+        result = self._extract_json_local(
+            system=system,
+            user=user,
+            schema=schema,
+            schema_name=schema_name,
+            timeout_s=timeout_s,
+            max_tokens=max_tokens,
+            deadline=deadline,
+        )
+        observe_llm("ok" if result.ok else "error", result.latency_ms / 1000.0)
+        return result
+
+    def _extract_json_via_queue(
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        schema_name: str,
+        timeout_s: float,
+        max_tokens: int,
+        deadline: float | None,
+    ) -> LlmResult:
+        """Dispatch to the single-concurrency ``llm`` worker; degrade gracefully when absent."""
+        settings = get_settings()
+        started = time.perf_counter()
+        budget = float(timeout_s)
+        if deadline is not None:
+            budget = min(budget, max(0.1, deadline - time.perf_counter()))
+        try:
+            from .llm_tasks import llm_complete
+
+            async_result = llm_complete.apply_async(
+                kwargs={
+                    "system": system,
+                    "user": user,
+                    "schema": schema,
+                    "schema_name": schema_name,
+                    "timeout_s": timeout_s,
+                    "max_tokens": max_tokens,
+                    "budget_s": budget,
+                },
+                queue=settings.llm_queue_name,
+            )
+            raw: Any = async_result.get(timeout=budget + 1.0)
+        except Exception as exc:  # noqa: BLE001 - LLM tier must never fail the pipeline
+            return LlmResult(
+                ok=False,
+                model=self.model,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                error=f"llm_queue_unavailable:{type(exc).__name__}",
+            )
+        if not isinstance(raw, dict):
+            return LlmResult(
+                ok=False,
+                model=self.model,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                error="llm_queue_bad_result",
+            )
+        model = str(raw.get("model") or self.model)
+        data = raw.get("data") if isinstance(raw.get("data"), dict) else None
+        ok = bool(raw.get("ok")) and data is not None
+        result = LlmResult(
+            ok=ok,
+            model=model,
+            data=data if ok else None,
+            raw_text=raw.get("raw_text") if isinstance(raw.get("raw_text"), str) else None,
+            latency_ms=int(raw.get("latency_ms") or int((time.perf_counter() - started) * 1000)),
+            error=None if ok else str(raw.get("error") or "llm_queue_error"),
+            usage=dict(raw["usage"]) if isinstance(raw.get("usage"), dict) else {},
+            attempts=int(raw.get("attempts") or 1),
+        )
+        return result
+
+    def _extract_json_local(
         self,
         *,
         system: str,
