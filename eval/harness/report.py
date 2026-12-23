@@ -169,13 +169,14 @@ def render_results_block(report: dict[str, Any]) -> str:
         validation = metrics["validation"]
         hallucination = metrics["hallucination"]
         rec = metrics.get("reconciliation") or {}
+        rec_cell = _num(rec.get("f1")) if int(rec.get("total", 0)) else "—"
         lines.append(
             f"| {label} | {run['documents_completed']} | {len(run['expected_failures'])} | "
             f"{len(run['failures'])} | {_num(_macro_f1(metrics))} | "
             f"{_num(_macro_exact(metrics))} | {_pct(table.get('table_exact_rate'))} | "
             f"{_pct(validation.get('detection_rate'))} / "
             f"{_pct(validation.get('false_positive_rate'))} | "
-            f"{_pct(hallucination.get('hallucination_rate'))} | {_num(rec.get('f1'))} |"
+            f"{_pct(hallucination.get('hallucination_rate'))} | {rec_cell} |"
         )
     lines += [
         "",

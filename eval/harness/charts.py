@@ -45,7 +45,7 @@ def _bar_chart(
     suffix: str = "",
 ) -> None:
     width, height = 1100, 520
-    left, right, top, bottom = 70, 30, 70, 125
+    left, right, top, bottom = 70, 30, 92, 125
     plot_w = width - left - right
     plot_h = height - top - bottom
     image = Image.new("RGB", (width, height), (255, 255, 255))
@@ -71,14 +71,14 @@ def _bar_chart(
         for si, (_name, values, color) in enumerate(series):
             value = float(values[ci]) if ci < len(values) and values[ci] is not None else 0.0
             value = max(0.0, min(max_value, value))
-            bar_h = int(plot_h * value / max_value)
+            bar_h = max(2, int(plot_h * value / max_value))
             x0 = int(group_x + si * bar_w)
             y0 = top + plot_h - bar_h
             draw.rectangle([x0, y0, x0 + bar_w - 2, top + plot_h], fill=color)
             label = f"{value:.2f}{suffix}"
             box = draw.textbbox((0, 0), label, font=small_font)
             draw.text(
-                (x0 + (bar_w - (box[2] - box[0])) / 2, max(top - 2, y0 - 16)),
+                (x0 + (bar_w - (box[2] - box[0])) / 2, max(26, y0 - 17)),
                 label,
                 fill=COLORS["text"],
                 font=small_font,
@@ -165,10 +165,17 @@ def render_charts(report: dict[str, Any], out_dir: Path) -> dict[str, str]:
                 COLORS["hybrid"],
             )
         )
+    display_names = {
+        "confbench": "ConfBench",
+        "cord": "CORD-v2",
+        "sroie": "SROIE",
+        "synth": "InvoiceOCR-Synth",
+        "synthetic": "Synthetic suite",
+    }
     subset_path = out_dir / "accuracy_by_subset.png"
     _bar_chart(
         "Macro scalar exact accuracy by corpus",
-        subsets,
+        [display_names.get(name, name) for name in subsets],
         subset_series,
         subset_path,
     )
@@ -178,7 +185,13 @@ def render_charts(report: dict[str, Any], out_dir: Path) -> dict[str, str]:
     det_hal = det_metrics.get("hallucination") or {}
     det_inj = det_metrics.get("injection") or {}
     det_rec = det_metrics.get("reconciliation") or {}
-    reliability_labels = ["val det", "val FPR", "hal det", "inj leak", "reconcile F1"]
+    reliability_labels = [
+        "Validation detection",
+        "False-positive rate",
+        "Hallucination",
+        "Injection leak",
+        "Reconciliation F1",
+    ]
     reliability_values = [
         float(det_val.get("detection_rate", 0.0)),
         float(det_val.get("false_positive_rate", 0.0)),
