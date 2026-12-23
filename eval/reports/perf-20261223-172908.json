@@ -1,0 +1,128 @@
+{
+  "generated_at": "2026-12-23T11:30:27+00:00",
+  "measured_at": "2026-12-23T11:29:52+00:00",
+  "environment": {
+    "benchmark": "environment",
+    "python": "3.12.14",
+    "machine": "x86_64",
+    "cpu_count": 16,
+    "ocr_engine": "rapidocr",
+    "ocr_workers": 4
+  },
+  "ocr": {
+    "warm_pool_pages_per_second": 1.36,
+    "warm_pool_seconds": 5.884,
+    "warm_pool_pages": 8,
+    "cold_pool_pages_per_second": 0.974,
+    "cold_pool_seconds": 8.209,
+    "workers": 4,
+    "worker_threads": 2
+  },
+  "digital_1000_pipeline": {
+    "benchmark": "digital_1000_pages",
+    "pages": 1000,
+    "pdf_mb": 1.12,
+    "parse_seconds": 1.509,
+    "parse_and_extract_seconds": 2.787,
+    "pages_per_second": 662.7
+  },
+  "digital_1000_api": {
+    "pages": 1000,
+    "pdf_mb": 1.12,
+    "upload_ack_ms": 32.53,
+    "wall_seconds": 3.42,
+    "processing_ms": 3132,
+    "pages_per_second": 292.8,
+    "status": "completed",
+    "provider": "deterministic"
+  },
+  "api_reads": {
+    "documents_list": {
+      "count": 64,
+      "errors": 0,
+      "p50_ms": 50.09,
+      "p95_ms": 73.11,
+      "p99_ms": 82.14,
+      "mean_ms": 51.07,
+      "min_ms": 23.31,
+      "max_ms": 82.14,
+      "path": "/api/v1/documents?limit=20",
+      "concurrency": 8
+    },
+    "document_detail": {
+      "count": 64,
+      "errors": 0,
+      "p50_ms": 49.02,
+      "p95_ms": 61.94,
+      "p99_ms": 67.55,
+      "mean_ms": 49.43,
+      "min_ms": 31.62,
+      "max_ms": 67.55,
+      "path": "/api/v1/documents/1712e6f4-6ea3-4bf0-9c9e-8aaa89de21df",
+      "concurrency": 8
+    },
+    "stats_overview": {
+      "count": 64,
+      "errors": 0,
+      "p50_ms": 97.73,
+      "p95_ms": 197.94,
+      "p99_ms": 214.32,
+      "mean_ms": 112.06,
+      "min_ms": 65.64,
+      "max_ms": 214.32,
+      "path": "/api/v1/stats/overview",
+      "concurrency": 8
+    },
+    "search_keyword": {
+      "count": 64,
+      "errors": 0,
+      "p50_ms": 69.11,
+      "p95_ms": 83.62,
+      "p99_ms": 87.14,
+      "mean_ms": 66.93,
+      "min_ms": 29.8,
+      "max_ms": 87.14,
+      "path": "/api/v1/search?q=invoice&mode=keyword",
+      "concurrency": 8
+    },
+    "search_semantic": {
+      "count": 64,
+      "errors": 0,
+      "p50_ms": 59.72,
+      "p95_ms": 73.61,
+      "p99_ms": 82.52,
+      "mean_ms": 59.05,
+      "min_ms": 31.93,
+      "max_ms": 82.52,
+      "path": "/api/v1/search?q=invoice&mode=semantic",
+      "concurrency": 8
+    },
+    "search_hybrid": {
+      "count": 64,
+      "errors": 0,
+      "p50_ms": 80.85,
+      "p95_ms": 96.78,
+      "p99_ms": 103.61,
+      "mean_ms": 79.49,
+      "min_ms": 49.62,
+      "max_ms": 103.61,
+      "path": "/api/v1/search?q=invoice&mode=hybrid",
+      "concurrency": 8
+    }
+  },
+  "upload_ack": {
+    "count": 30,
+    "errors": 0,
+    "p50_ms": 15.21,
+    "p95_ms": 20.06,
+    "p99_ms": 23.41,
+    "mean_ms": 15.73,
+    "min_ms": 12.84,
+    "max_ms": 23.41
+  },
+  "api_config": {
+    "concurrency": 8,
+    "requests_per_endpoint": 64,
+    "api_base": "http://127.0.0.1:8000"
+  }
+}

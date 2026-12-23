@@ -46,7 +46,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - **Test/ops scripts:** `scripts/auth_smoke.sh` (fresh compose: 401 matrix → login → refresh rotation
   → token lifecycle → upload → search → metrics gating → login 429 → revoke/logout);
   `scripts/lib/api_curl.sh` lazy admin login for existing smoke scripts + auth-aware
-  `build_demo_snapshot.py`; tests +36 backend (278 total) and +16 web (325 total).
+  `build_demo_snapshot.py`; tests +43 backend (285 total) and +17 web (326 total).
+- **Panel hardening (fix `4dc7596`):** enforced API-token `read`/`write` scopes + tokens barred from
+  token management; admin-only `/api/v1/admin/stats` (403 tests); atomic refresh `SET NX` claim;
+  trusted-IP-only login rate limit (`X-Real-IP` / right-most XFF, forged Bearer ignored); seed
+  rotates admin password hash/role/active; GC serialised with uploads via Postgres advisory lock +
+  blob-reuse mtime touch; cross-tab refresh preserves winner; `GZipMiddleware` + nginx gzip; Celery
+  worker event heartbeat + derived hard time limit; per-machine secrets generated into gitignored
+  `deploy/.env` by `scripts/lib/ensure_env.sh` (no committed working defaults); bare-JWT log
+  redaction; bounded asset URL cache; `alembic_check.sh` added to the 6-command gate.
 
 ### Added (2026-12-23 — P5 frontend product + static demo snapshot)
 - **Web stack:** Vite 6 + React 18 + TypeScript strict + Tailwind v4 tokens (dark/light, WCAG AA
