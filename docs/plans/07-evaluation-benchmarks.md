@@ -1,44 +1,98 @@
 # Plan 7 — Evaluation corpus, harness, metrics, benchmarks
 
-- **Owner:** orchestrator · **Status:** draft (refine at session start) · **Est:** 7–8 h
+- **Owner:** orchestrator · **Status:** approved (refined at session start) · **Est:** 8–9 h + compute
 - **North-star link:** brief Task 7 + deliverable 7 — automated tests of processing/OCR/spreadsheet/
   AI/validation/API/failures; evaluation on a labeled dataset with **actual measured** accuracy,
   processing time, success rate, failure rate.
-- **Spec refs:** §12 testing, §13 evaluation methodology, ADR-0005, NORTH-STAR success metrics.
+- **Spec refs:** §12 testing, §13 evaluation methodology, §14/§17 deliverables, ADR-0005,
+  NORTH-STAR success metrics.
 
-## Scope
-- Dataset builder: `eval/datasets/build.py` (verify downloads, checksums, manifest with license,
-  split, seed; subsets sized for time: e.g. CORD-v2 test 100–150, SROIE 100, InvoiceOCR-Synth 100,
-  ConfBench original+2 degr. × 25); `inspect` step prints GT field coverage. GT adapters →
-  canonical schema (`eval/datasets/adapters/{cord,sroie,synth,confbench}.py`); absent fields excluded.
-- Synthetic suite `eval/synth/`: ≥150 invoice GT records, ≥10 layouts; render digital PDF (ReportLab),
-  scanned/degraded (render→augment: rotate/skew/blur/noise/JPEG/low-DPI/shadow/crop), images
-  (PNG/JPEG/TIFF), XLSX (multi-sheet key-value+table, flat), CSV; anomalies: missing fields,
-  arithmetic errors, tax-rate errors, dupes (newline/near), bad dates/currency; injection docs;
-  corrupt/edge files; **PDF↔XLSX / PDF↔CSV paired sets with 20 % perturbed negatives**; 1,000-page
-  PDF generator (digital + scanned-page slice). Deterministic seed.
-- Eval harness `eval/harness.py`: runs the real pipeline (in-process eager or against API) over a
-  corpus; computes: per-field normalized-exact accuracy + fuzzy accuracy + P/R/F1 (GT-present);
-  line-item field F1 + table exact match; hallucination rate (non-null vs GT-null); doc success/
-  failure by error class; validation detection rate/FP rate/F1; reconciliation P/R/F1; per-stage
-  timing p50/p95; throughput; option ablations (deterministic-only vs hybrid, OCR preprocess on/off,
-  degradation level); writes `eval/reports/<ts>/report.json` + summary markdown + matplotlib charts.
-- Search eval: labeled query set (30+ queries on synthetic corpus, relevance judgments) → MRR/nDCG@10
-  keyword vs semantic vs hybrid (+rerank).
-- Reports: `docs/EVALUATION.md` (method, datasets/licenses/limitations, tables with real numbers,
-  charts, error analysis with examples, hallucination findings), `docs/BENCHMARKS.md` (1000-page
-  wall time, OCR pages/s, API p95, memory, hardware/env), `docs/TESTING.md` (test inventory, coverage,
-  how to run, CI artifact links).
-- CI: eval smoke (≤2 min subset) job; full report command documented.
+## Refined decisions (approved)
+- **Reuse existing data:** `eval/data` already holds the 375 public files + per-subset `gt.json`
+  (CORD 100, SROIE 100, InvoiceOCR-Synth 100, ConfBench 75 = 25 originals + 2 degradations; 360
+  pages). Do not re-download unless a checksum/file is missing; raw data stays gitignored.
+  `eval/datasets/adapters.py` normalizes `gt.json` to canonical fields; absent GT fields are
+  excluded from denominators per ADR-0005.
+- **Synthetic suite (hold-safe):** deterministic generator `eval/synth/generate.py` (seed 42)
+  produces the ≥150-invoice corpus under gitignored `eval/data/synth_suite/`. Only generator,
+  spec and tests are committed — **never the generated dataset** (hold: never commit datasets).
+- **Run tiers:** full deterministic pass over all 375 public + synthetic core; live-Qwen hybrid on
+  a pre-registered seed-42 stratified sample (120 public: 30/corpus, ConfBench 10 originals + 20
+  variants; 60 synthetic: 30 digital + 30 scanned/degraded), same sample for deterministic-vs-
+  hybrid ablation; OCR preprocess on/off on 30 scanned docs. If a 10-doc warm timing projects all
+  375 public hybrid docs in ≤90 min, expand hybrid to all public and report the larger sample.
+- **Hallucination metric:** measured only where GT is explicitly null (synthetic suite) plus
+  prompt-injection docs; public dataset fields absent from GT are unlabeled, not "known null".
+- **Search eval:** 150-doc synthetic corpus, ≥30 labeled multi-relevant queries, MRR/nDCG@10 for
+  keyword / semantic / hybrid / hybrid+rerank.
+- **Stress/bench:** 1,000-page API + 3-repeat OCR/wall medians + memory; 200-doc mixed-batch
+  upload success/throughput; update `scripts/bench_ingest.py`, `scripts/render_benchmarks.py`,
+  `scripts/bench_api.py`, regenerate `docs/BENCHMARKS.md`.
+- **Reports:** `eval/reports/eval-<ts>/report.json` + `summary.md`, committed
+  `eval/reports/eval-latest.json`, PNG charts under `docs/assets/eval/`, rendered results block
+  in `docs/EVALUATION.md` with a `--check-report … --doc … --check` drift guard.
+- **CI:** provide `scripts/eval.sh --suite smoke` (≤2 min, generated mini-corpus, no LLM);
+  defer `.github/workflows` to P8 (no remote yet).
 
-## DoD
-`task-gate.sh`: `pytest -q` (all suites incl. eval unit tests on mini fixtures); `uv run python -m
-eval.harness --suite smoke` exits 0 and writes summary; full `--suite all` run produces
-`eval/reports/<ts>/report.json`; reports + charts committed. Exit 0.
+## Scope / files
+- New: `eval/__init__.py`, `eval/datasets/adapters.py`, `eval/synth/generate.py`,
+  `eval/harness/{__init__,__main__,corpus,metrics,runner,report,charts}.py`,
+  `scripts/eval.sh`, `apps/api/tests/test_eval_{metrics,corpus,harness}.py`,
+  `docs/EVALUATION.md`, `docs/TESTING.md`, `docs/evidence/p7/*`, `docs/assets/eval/*.png`.
+- Modified: `apps/api/pyproject.toml` (eval import path for tests), benchmark scripts,
+  `docs/BENCHMARKS.md`, `CHANGELOG.md`, plan/state/handoff. No web or P6 security changes.
+- Synthetic corpus: ≥150 base invoices, ≥10 layouts; digital PDF, scanned/degraded PDF, images
+  (PNG/JPG/TIFF), XLSX (multi-sheet KV + table, flat), CSV; anomalies mapped to rule codes;
+  prompt-injection docs; corrupt/edge files; paired PDF↔XLSX/CSV with 20% perturbed negatives;
+  1,000-page PDF.
+- Harness: API-driven (`scripts/eval.sh` sources `scripts/lib/ensure_env.sh`, isolated
+  `ledgerlens-eval` compose project, rate limits disabled, host llama-server started/stopped when
+  asked). Metrics: normalized-exact/fuzzy accuracy, P/R/F1, line-item field F1/exact match,
+  explicit-null hallucination + injection leakage, success/failure by error code, validation
+  detection/FPR, reconciliation P/R/F1, stage/total timing. Report JSON carries numerators/
+  denominators, seed, commit, environment.
+- Search: 150-doc synthetic corpus, ≥30 labeled multi-relevant queries, MRR/nDCG@10.
+- Reports: method, datasets/licenses/limitations, tables with real numbers, charts, error
+  analysis with concrete examples, hallucination findings; `docs/TESTING.md` inventory + commands.
+
+## DoD (runnable)
+Full run:
+```bash
+bash scripts/eval.sh --suite all --llm
+```
+Exit 0; writes report/latest/charts, renders and checks `docs/EVALUATION.md`; log
+`/var/tmp/opencode/p7-eval-all.log`.
+
+Final gate:
+```bash
+bash scripts/gates/task-gate.sh \
+  "bash scripts/api_checks.sh" \
+  "bash scripts/eval.sh --suite smoke" \
+  "bash scripts/bench.sh" \
+  "uv run --project apps/api python -m eval.harness --check-report eval/reports/eval-latest.json --doc docs/EVALUATION.md"
+```
+Expected `GATE PASSED (4 commands)`; ruff/mypy/pytest green (incl. eval tests), `EVAL OK`,
+`BENCH OK`, report/doc check clean. Charts reviewed visually by `@observer`; parallel review panel
+(≥2 `@reviewer` + ≥2 `@requirements-reviewer`) all lanes APPROVED with zero unresolved blockers.
 
 ## Acceptance
-- Reports contain real measured numbers (no placeholders), reproducible with seed 42 + command.
-- All metrics in NORTH-STAR table measured: accuracy/F1, hallucination (0), validation det/FP,
-  1000-page time, OCR pages/s, API p95, success/failure rates.
-- Every public dataset used is listed with license and not redistributed; synthetic suite committed.
-- Failure/error analysis written with concrete examples.
+- Reports contain real measured numbers (no placeholders), reproducible with seed 42 + commands.
+- NORTH-STAR metrics measured: field accuracy/F1, explicit-null hallucination, validation det/FP,
+  reconciliation P/R/F1, search MRR/nDCG, 1,000-page time, OCR pages/s with repeat spread, API p95,
+  200-doc batch success/failure rate.
+- Public datasets listed with license and not redistributed; synthetic generator/spec committed
+  and generated corpus kept under gitignored `eval/data/`.
+- Failure/error analysis written with concrete examples and limitations.
+
+## Weakest assumption / alternative
+- Weakest: cached public data/GT is intact and the pre-registered 180-doc hybrid sample is
+  representative enough within the 8 h burst on the 4 GB GPU.
+- Alternative: if 10-doc warm timing projects full public hybrid (375 docs) within ~90 min, run
+  the full public hybrid set and report the larger sample (harness supports it).
+
+## Blast radius / revert
+- R1 — local, reversible: repo files, isolated eval compose project/volumes, host llama-server
+  started/stopped, read-only models/datasets; no remote push, no secrets, no web changes.
+- Revert: `git -C /home/shafin/projects/ledgerlens revert --no-edit 22786c3..HEAD`; tear down eval
+  stack with `docker compose -p ledgerlens-eval -f deploy/docker-compose.yml down -v --remove-orphans`;
+  stop llama-server if started. Before committing: `git reset --hard 22786c3`.
