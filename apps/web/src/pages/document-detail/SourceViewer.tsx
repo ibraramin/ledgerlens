@@ -242,7 +242,14 @@ function PdfCanvas({
         if (cancelled) return;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-        const task = pdfjs.getDocument({ url: asset.url });
+        // Fetch the blob URL ourselves and hand PDF.js bytes: avoids PDF.js
+        // range-request support differences for blob: URLs.
+        const bytesResponse = await fetch(asset.url);
+        if (cancelled) return;
+        if (!bytesResponse.ok) throw new Error(`File download failed (${bytesResponse.status})`);
+        const bytes = new Uint8Array(await bytesResponse.arrayBuffer());
+        if (cancelled) return;
+        const task = pdfjs.getDocument({ data: bytes });
         loadingTask = task;
         const pdf = await task.promise;
         if (cancelled) return;

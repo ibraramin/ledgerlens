@@ -9,6 +9,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 API="${API_BASE:-http://localhost:8000}"
+# shellcheck source=scripts/lib/api_curl.sh
+source "$ROOT/scripts/lib/api_curl.sh"
 LOG="${DEMO_LOG:-/var/tmp/opencode/p5-demo-build.log}"
 TMP_DIR="${GATE_TMP_DIR:-/var/tmp/opencode}/p5-demo-build"
 OUT="$ROOT/apps/web/public/demo"
@@ -78,14 +80,19 @@ echo "== starting stack (extraction=never, embeddings=$EMBEDDING_MODE)"
 "${COMPOSE[@]}" up -d --build --wait db redis api worker
 
 for _ in $(seq 1 120); do
-  if curl -fsS "$API/ready" | grep -q '"status":"ready"'; then break; fi
+  if api_curl -fsS "$API/ready" | grep -q '"status":"ready"'; then break; fi
   sleep 1
 done
-curl -fsS "$API/ready" | grep -q '"status":"ready"' || {
-  echo "backend not ready: $(curl -fsS "$API/ready" || true)" >&2
+api_curl -fsS "$API/ready" | grep -q '"status":"ready"' || {
+  echo "backend not ready: $(api_curl -fsS "$API/ready" || true)" >&2
   exit 1
 }
-echo "backend ready: $(curl -fsS "$API/health")"
+echo "backend ready: $(api_curl -fsS "$API/health")"
+LL_LOGIN="$(api_curl -fsS -X POST "$API/api/v1/auth/login" -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg e "${LL_ADMIN_EMAIL}" --arg p "${LL_ADMIN_PASSWORD}" '{email:$e,password:$p}')")"
+LL_TOKEN="$(echo "$LL_LOGIN" | jq -r '.access_token // empty')"
+[ -n "$LL_TOKEN" ] || { echo "admin login failed: $LL_LOGIN" >&2; exit 1; }
+export LL_API_TOKEN="$LL_TOKEN"
 
 # --- upload fixture set (10 docs: PDFs, scans/OCR, spreadsheets, corrupt PDF) ---
 FIXTURES=(
@@ -108,7 +115,7 @@ for rel in "${FIXTURES[@]}"; do
   }
   UPLOAD_ARGS+=(-F "files=@$FIXTURE_DIR/$rel")
 done
-UPLOAD="$(curl -fsS -X POST "$API/api/v1/documents" "${UPLOAD_ARGS[@]}" -F "batch_name=p5-demo-snapshot")"
+UPLOAD="$(api_curl -fsS -X POST "$API/api/v1/documents" "${UPLOAD_ARGS[@]}" -F "batch_name=p5-demo-snapshot")"
 UPLOADED="$(echo "$UPLOAD" | jq -r '.documents | length')"
 DUPLICATES="$(echo "$UPLOAD" | jq -r '.duplicates | length')"
 echo "== uploaded documents=$UPLOADED duplicates=$DUPLICATES"
@@ -121,7 +128,7 @@ echo "== uploaded documents=$UPLOADED duplicates=$DUPLICATES"
 echo "== waiting for processing"
 DEADLINE=$(( $(date +%s) + 360 ))
 while :; do
-  LIST="$(curl -fsS "$API/api/v1/documents?limit=100")"
+  LIST="$(api_curl -fsS "$API/api/v1/documents?limit=100")"
   PENDING="$(echo "$LIST" | jq '[.items[] | select(.status == "queued" or .status == "processing")] | length')"
   if [ "$PENDING" -eq 0 ]; then break; fi
   if [ "$(date +%s)" -ge "$DEADLINE" ]; then

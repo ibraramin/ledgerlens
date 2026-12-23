@@ -5,6 +5,49 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-23 — P6 security, reliability & performance hardening)
+- **Auth (JWT + API tokens):** argon2id passwords (`argon2-cffi`), HS256 access tokens (15 min) +
+  single-use rotating refresh tokens (7 d) with Redis `jti` revocation, `POST /api/v1/auth/login`,
+  `/auth/refresh`, `/auth/logout`, `GET /auth/me`, idempotent admin seeding from `LL_ADMIN_EMAIL` /
+  `LL_ADMIN_PASSWORD`, `LL_JWT_SECRET` (ephemeral fallback with warning). Secure-by-default
+  (`LL_AUTH_DISABLED=false`); public allowlist only `/health`, `/ready`, `/api/v1/system/info`,
+  `/auth/login`, `/auth/refresh`; docs/OpenAPI/SSE/page images/metrics all auth-gated. API tokens
+  `ll_<prefix>_<secret>` stored as SHA-256 + prefix, plaintext shown once, list metadata, revoke
+  (idempotent), scopes/expiry/last-used throttling, ownership checks. `require_metrics_access`
+  accepts `LL_METRICS_TOKEN` or any valid principal.
+- **Web auth:** real login/refresh/logout in `AuthContext` (`src/auth/session.ts` single-flight
+  refresh, expiry pro-active refresh, localStorage `ledgerlens.auth.v1`), 401 refresh+retry in
+  `authorizedFetch`, `useAssetUrl` resolves protected original/page-image assets via authenticated
+  fetch → `blob:` URLs (no tokens in URLs), functional Settings **API tokens** card (create → shown
+  once, list status, revoke) + session card, updated login copy, Playwright live auth journey.
+- **Rate limiting:** Redis Lua sliding-window middleware — login 10/min (IP), upload 20/min,
+  default 120/min (bearer digest/IP); `429 RATE_LIMITED` + `Retry-After` + `X-RateLimit-*`;
+  fail-open with warning when Redis is down; `LL_RATE_LIMIT_ENABLED` toggle.
+- **Observability:** structlog JSON logs with request_id + redaction processor (Bearer tokens,
+  API tokens, password/secret keys masked), `http_request` access lines (no bodies/query strings),
+  traceable `X-Request-Id`; Prometheus `/metrics` (request count/latency histograms by route
+  template, pipeline stage durations, OCR pages, LLM calls/latency, job/document status gauges).
+- **Reliability:** Celery `acks_late`, `reject_on_worker_lost`, prefetch 1, soft/hard time limits
+  (`SoftTimeLimitExceeded` → `TIMEOUT`), transient DB errors retried with exponential backoff +
+  jitter (bounded attempts, claim released to queued), `worker` recorded on jobs; beat-driven
+  stale-claim recovery (`processing` lease expiry → requeue or `STALE_CLAIM` failure) and orphan
+  blob + `.part` GC after grace; dedicated single-concurrency `llm` queue (compose `worker-llm`,
+  `LL_LLM_QUEUE_ENABLED=true`, graceful `llm_queue_unavailable` deterministic fallback);
+  `worker-beat` service; configurable DB pool + `statement_timeout`; Redis-down read degradation
+  verified.
+- **Hardening & docs:** API security headers (`nosniff`, `DENY`, referrer-policy, `no-store`),
+  CORS allowlist tests, path-traversal/oversize/too-many-files tests, full-pipeline prompt-injection
+  test with a malicious mocked LLM (evidence gate rejects injected values), nginx CSP `connect-src
+  'self' blob:` for authenticated asset/PDF fetching; `docs/SECURITY.md` (auth model, tokens, rate
+  limits, hardening, prompt-injection defense, AI disclosure, residual risks).
+- **Performance:** `scripts/bench_api.py` + `scripts/bench.sh` (authenticated concurrent reads,
+  search p95, duplicate upload ack, 1,000-page digital PDF end-to-end) + `scripts/render_benchmarks.py`
+  renders/verifies `docs/BENCHMARKS.md` against `eval/reports/perf-*.json`.
+- **Test/ops scripts:** `scripts/auth_smoke.sh` (fresh compose: 401 matrix → login → refresh rotation
+  → token lifecycle → upload → search → metrics gating → login 429 → revoke/logout);
+  `scripts/lib/api_curl.sh` lazy admin login for existing smoke scripts + auth-aware
+  `build_demo_snapshot.py`; tests +36 backend (278 total) and +16 web (325 total).
+
 ### Added (2026-12-23 — P5 frontend product + static demo snapshot)
 - **Web stack:** Vite 6 + React 18 + TypeScript strict + Tailwind v4 tokens (dark/light, WCAG AA
   checked) + React Router 7 (BrowserRouter live, HashRouter demo) + TanStack Query 5 + lucide-react

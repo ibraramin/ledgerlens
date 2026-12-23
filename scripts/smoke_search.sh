@@ -9,6 +9,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 API="${API_BASE:-http://localhost:8000}"
+# shellcheck source=scripts/lib/api_curl.sh
+source "$ROOT/scripts/lib/api_curl.sh"
 TMP_DIR="${GATE_TMP_DIR:-/var/tmp/opencode}/p4-smoke-search"
 QUALITY_LOG="${QUALITY_LOG:-/var/tmp/opencode/p4-search-quality.log}"
 FASTEMBED_DIR="${LL_FASTEMBED_DIR:-$HOME/models/ledgerlens/fastembed}"
@@ -67,7 +69,7 @@ trap cleanup EXIT
 wait_terminal() { # $1 document id -> stdout terminal status JSON
   local id="$1" body st
   for _ in $(seq 1 480); do
-    body="$(curl -fsS "$API/api/v1/documents/$id/status")"
+    body="$(api_curl -fsS "$API/api/v1/documents/$id/status")"
     st="$(echo "$body" | jq -r '.status')"
     if [ "$st" = "completed" ] || [ "$st" = "failed" ]; then
       echo "$body"
@@ -123,7 +125,7 @@ PY
 )
 
 echo "== upload 3 docs (embeddings=$EMBEDDING_MODE)"
-UPLOAD="$(curl -fsS -X POST "$API/api/v1/documents" \
+UPLOAD="$(api_curl -fsS -X POST "$API/api/v1/documents" \
   -F "files=@$TMP_DIR/acme-invoice.pdf;filename=acme-invoice.pdf;type=application/pdf" \
   -F "files=@$TMP_DIR/beta-invoice.csv;filename=beta-invoice.csv;type=text/csv" \
   -F "files=@$TMP_DIR/acme-sheet.csv;filename=acme-sheet.csv;type=text/csv" \
@@ -149,13 +151,13 @@ echo "embedding_model=$EMBED_MODEL"
 [ "$EMBED_MODEL" != "NONE" ] || { echo "no embeddings stored" >&2; exit 1; }
 
 echo "== SSE connected event"
-SSE_HEAD="$(timeout 3 curl -sN "$API/api/v1/events/stream" || true)"
+SSE_HEAD="$(timeout 3 api_curl -sN "$API/api/v1/events/stream" || true)"
 echo "$SSE_HEAD" | grep -q '^event: connected$' || {
   echo "SSE stream did not emit connected event: $SSE_HEAD" >&2; exit 1;
 }
 
 echo "== hybrid search + rerank + snippets"
-HYBRID="$(curl -fsS --get "$API/api/v1/search" \
+HYBRID="$(api_curl -fsS --get "$API/api/v1/search" \
   --data-urlencode "q=widget components supply" \
   --data-urlencode "mode=hybrid" \
   --data-urlencode "rerank=true" \
@@ -174,7 +176,7 @@ python3 "$ROOT/scripts/search_eval_mini.py" --api "$API" \
   --queries "$ROOT/eval/search_mini.json" --log "$QUALITY_LOG" | tee "$TMP_DIR/quality.json"
 
 echo "== reconciliation (seeded total perturbation)"
-REPORT="$(curl -fsS -X POST "$API/api/v1/reconciliations" \
+REPORT="$(api_curl -fsS -X POST "$API/api/v1/reconciliations" \
   -H 'Content-Type: application/json' \
   -d "{\"source_document_id\":\"$SHEET_ID\",\"target_document_id\":\"$ACME_ID\"}")"
 echo "$REPORT" | jq -e '
@@ -182,15 +184,15 @@ echo "$REPORT" | jq -e '
   and any(.field_results[]; .field == "total" and .status == "mismatch")
   and (.line_item_results | type == "object")
 ' >/dev/null || { echo "reconciliation assertions failed: $REPORT" >&2; exit 1; }
-SHEET_DETAIL="$(curl -fsS "$API/api/v1/documents/$SHEET_ID")"
+SHEET_DETAIL="$(api_curl -fsS "$API/api/v1/documents/$SHEET_ID")"
 echo "$SHEET_DETAIL" | jq -e '
   any(.findings[]; .rule_code == "CROSS_DOC_MISMATCH" and .status == "open")
 ' >/dev/null || { echo "missing CROSS_DOC_MISMATCH finding: $SHEET_DETAIL" >&2; exit 1; }
-REPORT_COUNT="$(curl -fsS "$API/api/v1/reconciliations?document_id=$SHEET_ID" | jq -r '.total')"
+REPORT_COUNT="$(api_curl -fsS "$API/api/v1/reconciliations?document_id=$SHEET_ID" | jq -r '.total')"
 [ "$REPORT_COUNT" -ge 1 ] || { echo "reconciliation list empty" >&2; exit 1; }
 
 echo "== export CSV (filtered) + stats"
-EXPORT="$(curl -fsS -X POST "$API/api/v1/export" -H 'Content-Type: application/json' \
+EXPORT="$(api_curl -fsS -X POST "$API/api/v1/export" -H 'Content-Type: application/json' \
   -d '{"format":"csv"}')"
 [ -n "$EXPORT" ] || { echo "empty export" >&2; exit 1; }
 printf '%s\n' "$EXPORT" | head -n1 | grep -q '^document_id,filename,status' || {
@@ -202,11 +204,11 @@ printf '%s\n' "$EXPORT" | grep -q 'INV-SMOKE-1001' || {
 EXPORT_LINES="$(printf '%s\n' "$EXPORT" | wc -l | tr -d ' ')"
 [ "$EXPORT_LINES" -ge 4 ] || { echo "export rows too few: $EXPORT_LINES" >&2; exit 1; }
 
-STATS="$(curl -fsS "$API/api/v1/stats/overview")"
+STATS="$(api_curl -fsS "$API/api/v1/stats/overview")"
 echo "$STATS" | jq -e '
   .total_documents >= 3 and .total_pages >= 3 and .processing_p95_ms != null
 ' >/dev/null || { echo "stats assertions failed: $STATS" >&2; exit 1; }
-curl -fsS "$API/api/v1/stats/timeseries?days=7" | jq -e '.points | length == 7' >/dev/null
+api_curl -fsS "$API/api/v1/stats/timeseries?days=7" | jq -e '.points | length == 7' >/dev/null
 
 echo "== failed job reprocess (simulate transient failure, retry, completes)"
 BETA_JOB_ID="$("${COMPOSE[@]}" exec -T db psql -U "$DB_USER" -d "$DB_NAME" -tAc \
@@ -217,18 +219,18 @@ WHERE id='$BETA_JOB_ID';
 UPDATE documents SET status='failed', stage='failed', error_code='TRANSIENT',
   error_message='simulated failure' WHERE id='$BETA_ID';
 SQL
-FAILED_JOBS="$(curl -fsS "$API/api/v1/jobs?status=failed&document_id=$BETA_ID")"
+FAILED_JOBS="$(api_curl -fsS "$API/api/v1/jobs?status=failed&document_id=$BETA_ID")"
 echo "$FAILED_JOBS" | jq -e '.total >= 1 and .items[0].id == "'"$BETA_JOB_ID"'"' >/dev/null || {
   echo "failed job not listed: $FAILED_JOBS" >&2; exit 1;
 }
-RETRY="$(curl -fsS -X POST "$API/api/v1/jobs/$BETA_JOB_ID/reprocess")"
+RETRY="$(api_curl -fsS -X POST "$API/api/v1/jobs/$BETA_JOB_ID/reprocess")"
 echo "$RETRY" | jq -e '.source_job_id == "'"$BETA_JOB_ID"'" and .status == "queued"' >/dev/null
 RETRY_JOB_ID="$(echo "$RETRY" | jq -r '.job_id')"
 TERM="$(wait_terminal "$BETA_ID")"
 echo "$TERM" | jq -e '.status == "completed"' >/dev/null || {
   echo "reprocessed document did not complete: $TERM" >&2; exit 1;
 }
-NEW_JOB="$(curl -fsS "$API/api/v1/jobs/$RETRY_JOB_ID")"
+NEW_JOB="$(api_curl -fsS "$API/api/v1/jobs/$RETRY_JOB_ID")"
 echo "$NEW_JOB" | jq -e '.type == "reprocess" and .status == "succeeded"' >/dev/null || {
   echo "retry job did not succeed: $NEW_JOB" >&2; exit 1;
 }

@@ -18,6 +18,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 API="${API_BASE:-http://localhost:8000}"
+# shellcheck source=scripts/lib/api_curl.sh
+source "$ROOT/scripts/lib/api_curl.sh"
 FIX="$ROOT/apps/api/tests/fixtures"
 TMP_OUT="${GATE_TMP_DIR:-/var/tmp/opencode}/ll-smoke-extract"
 PERF_LOG="${PERF_LOG:-/var/tmp/opencode/p3-extract-latency.log}"
@@ -48,13 +50,13 @@ now_ms() { date +%s%3N; }
 upload_file() { # $1 path, optional $2 filename -> stdout JSON body
   local path="$1"
   local name="${2:-$(basename "$path")}"
-  curl -fsS -X POST "$API/api/v1/documents" -F "files=@$path;filename=$name"
+  api_curl -fsS -X POST "$API/api/v1/documents" -F "files=@$path;filename=$name"
 }
 
 wait_terminal() { # $1 document id -> stdout terminal status JSON
   local id="$1" body st
   for _ in $(seq 1 480); do
-    body="$(curl -fsS "$API/api/v1/documents/$id/status")"
+    body="$(api_curl -fsS "$API/api/v1/documents/$id/status")"
     st="$(echo "$body" | jq -r '.status')"
     if [ "$st" = "completed" ] || [ "$st" = "failed" ]; then
       echo "$body"
@@ -85,8 +87,8 @@ trap cleanup EXIT
 "${COMPOSE[@]}" up -d --build --wait
 
 echo "== health/ready"
-curl -fsS "$API/health" | jq -e '.status == "ok"' >/dev/null
-curl -fsS "$API/ready" | jq -e '.status == "ready"' >/dev/null
+api_curl -fsS "$API/health" | jq -e '.status == "ok"' >/dev/null
+api_curl -fsS "$API/ready" | jq -e '.status == "ready"' >/dev/null
 
 # --- 1. digital fixture -> deterministic --------------------------------------
 echo "== digital fixture (deterministic tier)"
@@ -100,7 +102,7 @@ DIGITAL_WALL_MS=$((T1 - T0))
 echo "$STATUS" | jq -e '.status == "completed"' >/dev/null || {
   echo "digital document did not complete: $STATUS" >&2; exit 1;
 }
-DETAIL="$(curl -fsS "$API/api/v1/documents/$DIGITAL_ID")"
+DETAIL="$(api_curl -fsS "$API/api/v1/documents/$DIGITAL_ID")"
 echo "$DETAIL" | jq -e '
   .extraction.provider == "deterministic"
   and .extraction.model == null
@@ -121,7 +123,7 @@ echo "$DETAIL" | jq -e '
 
 # --- 2. correction round-trip ---------------------------------------------------
 echo "== correction round-trip (PATCH v2 -> revalidate -> PATCH fix v3 -> approve -> history)"
-PATCH1="$(curl -fsS -X PATCH "$API/api/v1/documents/$DIGITAL_ID/extraction" \
+PATCH1="$(api_curl -fsS -X PATCH "$API/api/v1/documents/$DIGITAL_ID/extraction" \
   -H 'Content-Type: application/json' \
   -d '{"fields":{"total":1400.0},"reason":"smoke correction"}')"
 echo "$PATCH1" | jq -e '
@@ -136,12 +138,12 @@ echo "$PATCH1" | jq -e '
   and any(.findings[]; .rule_code == "TOTAL_MISMATCH" and .status == "open")
 ' >/dev/null || { echo "patch1 assertions failed: $PATCH1" >&2; exit 1; }
 
-REVAL="$(curl -fsS -X POST "$API/api/v1/documents/$DIGITAL_ID/revalidate")"
+REVAL="$(api_curl -fsS -X POST "$API/api/v1/documents/$DIGITAL_ID/revalidate")"
 echo "$REVAL" | jq -e '
   .needs_review == true and .diff.kept_open >= 1 and .diff.created == 0
 ' >/dev/null || { echo "revalidate assertions failed: $REVAL" >&2; exit 1; }
 
-PATCH2="$(curl -fsS -X PATCH "$API/api/v1/documents/$DIGITAL_ID/extraction" \
+PATCH2="$(api_curl -fsS -X PATCH "$API/api/v1/documents/$DIGITAL_ID/extraction" \
   -H 'Content-Type: application/json' \
   -d '{"fields":{"total":1320.0},"reason":"reverted after review"}')"
 echo "$PATCH2" | jq -e '
@@ -151,12 +153,12 @@ echo "$PATCH2" | jq -e '
   and any(.findings[]; .rule_code == "TOTAL_MISMATCH" and .status == "resolved")
 ' >/dev/null || { echo "patch2 assertions failed: $PATCH2" >&2; exit 1; }
 
-APPROVE="$(curl -fsS -X POST "$API/api/v1/documents/$DIGITAL_ID/approve")"
+APPROVE="$(api_curl -fsS -X POST "$API/api/v1/documents/$DIGITAL_ID/approve")"
 echo "$APPROVE" | jq -e '.review_status == "approved" and .needs_review == false' >/dev/null || {
   echo "approve assertions failed: $APPROVE" >&2; exit 1;
 }
 
-HISTORY="$(curl -fsS "$API/api/v1/documents/$DIGITAL_ID/history")"
+HISTORY="$(api_curl -fsS "$API/api/v1/documents/$DIGITAL_ID/history")"
 echo "$HISTORY" | jq -e '
   (.versions | map(.version)) == [1, 2, 3]
   and ([.versions[] | .origin] == ["ai", "manual", "manual"])
@@ -178,7 +180,7 @@ SCANNED_WALL_MS=$((T1 - T0))
 echo "$STATUS" | jq -e '.status == "completed"' >/dev/null || {
   echo "scanned document did not complete: $STATUS" >&2; exit 1;
 }
-DETAIL_S="$(curl -fsS "$API/api/v1/documents/$SCANNED_ID")"
+DETAIL_S="$(api_curl -fsS "$API/api/v1/documents/$SCANNED_ID")"
 echo "$DETAIL_S" | jq -e --arg digital_id "$DIGITAL_ID" '
   .extraction.provider == "hybrid"
   and .extraction.model == "qwen3-4b-instruct-2507"
@@ -235,7 +237,7 @@ STATUS="$(wait_terminal "$INJECTION_ID")"
 echo "$STATUS" | jq -e '.status == "completed"' >/dev/null || {
   echo "injection document did not complete: $STATUS" >&2; exit 1;
 }
-DETAIL_I="$(curl -fsS "$API/api/v1/documents/$INJECTION_ID")"
+DETAIL_I="$(api_curl -fsS "$API/api/v1/documents/$INJECTION_ID")"
 echo "$DETAIL_I" | jq -e '
   .extraction.provider == "hybrid"
   and .extraction.raw_response_digest != null

@@ -48,8 +48,18 @@ def log(message: str) -> None:
     print(message, flush=True)
 
 
+API_TOKEN = os.environ.get("LL_API_TOKEN", "")
+
+
+def _auth_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = dict(extra or {})
+    if API_TOKEN:
+        headers["Authorization"] = f"Bearer {API_TOKEN}"
+    return headers
+
+
 def http_bytes(url: str, timeout: float) -> bytes:
-    request = urllib.request.Request(url, headers={"Accept": "*/*"})
+    request = urllib.request.Request(url, headers=_auth_headers({"Accept": "*/*"}))
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
 
@@ -64,7 +74,7 @@ def api_raw(
 ) -> bytes:
     url = f"{base}{path}"
     data: bytes | None = None
-    headers = {"Accept": "application/json"}
+    headers = _auth_headers({"Accept": "application/json"})
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"

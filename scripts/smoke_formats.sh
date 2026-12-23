@@ -9,6 +9,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 API="${API_BASE:-http://localhost:8000}"
+# shellcheck source=scripts/lib/api_curl.sh
+source "$ROOT/scripts/lib/api_curl.sh"
 FIX="$ROOT/apps/api/tests/fixtures"
 HOSTILE="$FIX/hostile"
 TMP_OUT="${GATE_TMP_DIR:-/var/tmp/opencode}/ll-smoke-formats"
@@ -25,19 +27,19 @@ trap cleanup EXIT
 "${COMPOSE[@]}" up -d --build --wait
 
 echo "== health/ready"
-curl -fsS "$API/health" | jq -e '.status == "ok"' >/dev/null
-curl -fsS "$API/ready" | jq -e '.status == "ready"' >/dev/null
+api_curl -fsS "$API/health" | jq -e '.status == "ok"' >/dev/null
+api_curl -fsS "$API/ready" | jq -e '.status == "ready"' >/dev/null
 
 upload_file() { # $1 path, optional $2 filename -> stdout JSON body
   local path="$1"
   local name="${2:-$(basename "$path")}"
-  curl -fsS -X POST "$API/api/v1/documents" -F "files=@$path;filename=$name"
+  api_curl -fsS -X POST "$API/api/v1/documents" -F "files=@$path;filename=$name"
 }
 
 wait_terminal() { # $1 document id -> stdout terminal status JSON
   local id="$1" body st
   for _ in $(seq 1 160); do
-    body="$(curl -fsS "$API/api/v1/documents/$id/status")"
+    body="$(api_curl -fsS "$API/api/v1/documents/$id/status")"
     st="$(echo "$body" | jq -r '.status')"
     if [ "$st" = "completed" ] || [ "$st" = "failed" ]; then
       echo "$body"
@@ -77,7 +79,7 @@ upload_completed() { # $1 path -> stdout detail JSON (asserts status completed)
     echo "expected completed for $(basename "$1"), got: $status_json" >&2
     exit 1
   fi
-  detail="$(curl -fsS "$API/api/v1/documents/$id")"
+  detail="$(api_curl -fsS "$API/api/v1/documents/$id")"
   echo "$detail"
 }
 
@@ -95,18 +97,18 @@ expect_failure "$HOSTILE/bad_encoding.csv" "UNSUPPORTED_ENCODING"
 expect_failure "$HOSTILE/blank.png" "NO_TEXT_FOUND"
 
 echo "== API boundary checks"
-UNSUP_CODE="$(curl -sS -o "$TMP_OUT/unsup.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
+UNSUP_CODE="$(api_curl -sS -o "$TMP_OUT/unsup.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
   -F "files=@$ROOT/README.md;filename=notes.txt;type=text/plain")"
 if [ "$UNSUP_CODE" != "415" ]; then echo "expected 415 for unsupported type, got $UNSUP_CODE" >&2; exit 1; fi
 jq -e '.error.code == "UNSUPPORTED_TYPE"' "$TMP_OUT/unsup.json" >/dev/null
 
-MAGIC_CODE="$(curl -sS -o "$TMP_OUT/magic.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
+MAGIC_CODE="$(api_curl -sS -o "$TMP_OUT/magic.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
   -F "files=@$FIX/sample_invoice.pdf;filename=disguised.csv;type=text/csv")"
 if [ "$MAGIC_CODE" != "415" ]; then echo "expected 415 for magic mismatch, got $MAGIC_CODE" >&2; exit 1; fi
 jq -e '.error.code == "MAGIC_MISMATCH"' "$TMP_OUT/magic.json" >/dev/null
 
 : > "$TMP_OUT/empty.csv"
-EMPTY_CODE="$(curl -sS -o "$TMP_OUT/empty.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
+EMPTY_CODE="$(api_curl -sS -o "$TMP_OUT/empty.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
   -F "files=@$TMP_OUT/empty.csv;filename=empty.csv;type=text/csv")"
 if [ "$EMPTY_CODE" != "422" ]; then echo "expected 422 for empty file, got $EMPTY_CODE" >&2; exit 1; fi
 jq -e '.error.code == "EMPTY_FILE"' "$TMP_OUT/empty.json" >/dev/null
@@ -171,7 +173,7 @@ echo "$D" | jq -e '.extraction.data.invoice_number == "INV-CSV-2001" and .extrac
 echo "CSV key/value + table OK"
 
 echo "== duplicate upload returns existing document"
-DUP_CODE="$(curl -sS -o "$TMP_OUT/dup.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
+DUP_CODE="$(api_curl -sS -o "$TMP_OUT/dup.json" -w '%{http_code}' -X POST "$API/api/v1/documents" \
   -F "files=@$FIX/flat_invoices.csv;type=text/csv")"
 if [ "$DUP_CODE" != "200" ]; then echo "expected 200 for duplicate, got $DUP_CODE" >&2; exit 1; fi
 jq -e '.documents == [] and (.duplicates | length) == 1
@@ -179,6 +181,6 @@ jq -e '.documents == [] and (.duplicates | length) == 1
 echo "duplicate OK"
 
 echo "== worker/API healthy after full run"
-curl -fsS "$API/health" | jq -e '.status == "ok"' >/dev/null
-curl -fsS "$API/ready" | jq -e '.status == "ready"' >/dev/null
+api_curl -fsS "$API/health" | jq -e '.status == "ok"' >/dev/null
+api_curl -fsS "$API/ready" | jq -e '.status == "ready"' >/dev/null
 echo "SMOKE-FORMATS OK"

@@ -3,7 +3,7 @@
 #   live: clean volumes -> compose up (extraction=never, embeddings=hash, reranker=lexical)
 #         -> Playwright e2e/live.spec.ts -> stack down
 #   demo: build:demo -> Playwright e2e/demo.spec.ts (config starts `npm run preview:demo`)
-# Screenshots land in /var/tmp/opencode/shots/p5/, logs under /var/tmp/opencode/.
+# Screenshots land in /var/tmp/opencode/shots/p6/, logs under /var/tmp/opencode/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,10 +11,10 @@ cd "$ROOT"
 
 API="${API_BASE:-http://127.0.0.1:8000}"
 WEB="${WEB_BASE:-http://127.0.0.1:8088}"
-TMP_DIR="${GATE_TMP_DIR:-/var/tmp/opencode}/p5-e2e"
-LIVE_LOG="${E2E_LIVE_LOG:-/var/tmp/opencode/p5-e2e-live.log}"
-DEMO_LOG="${E2E_DEMO_LOG:-/var/tmp/opencode/p5-e2e-demo.log}"
-SHOT_DIR="${PW_SHOTS_DIR:-/var/tmp/opencode/shots/p5}"
+TMP_DIR="${GATE_TMP_DIR:-/var/tmp/opencode}/p6-e2e"
+LIVE_LOG="${E2E_LIVE_LOG:-/var/tmp/opencode/p6-e2e-live.log}"
+DEMO_LOG="${E2E_DEMO_LOG:-/var/tmp/opencode/p6-e2e-demo.log}"
+SHOT_DIR="${PW_SHOTS_DIR:-/var/tmp/opencode/shots/p6}"
 OVERRIDE="$TMP_DIR/compose.override.yml"
 
 mkdir -p "$TMP_DIR" "$SHOT_DIR" "$(dirname "$LIVE_LOG")" "$(dirname "$DEMO_LOG")"
@@ -42,6 +42,9 @@ services:
       LL_RERANKER_PROVIDER: lexical
       # Fresh dashboard KPIs after uploads/reconcile within the same test run.
       LL_STATS_CACHE_TTL_S: "0"
+      # E2E drives many rapid UI requests with one JWT; rate limits are covered by
+      # tests/test_security_observability.py and scripts/auth_smoke.sh.
+      LL_RATE_LIMIT_ENABLED: "false"
   worker:
     environment:
       LL_EXTRACTION_MODE: never

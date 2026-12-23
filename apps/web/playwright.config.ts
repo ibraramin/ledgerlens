@@ -6,7 +6,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const mode = process.env.PW_MODE === "demo" ? "demo" : "live";
 const isDemo = mode === "demo";
 
-const shotsDir = process.env.PW_SHOTS_DIR ?? "/var/tmp/opencode/shots/p5";
+const shotsDir = process.env.PW_SHOTS_DIR ?? "/var/tmp/opencode/shots/p6";
 process.env.PW_SHOTS_DIR = shotsDir;
 
 const liveUrl = process.env.PW_LIVE_URL ?? "http://127.0.0.1:8088";
@@ -22,9 +22,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [
     ["list"],
-    ["html", { outputFolder: "/var/tmp/opencode/p5-playwright-report", open: "never" }],
+    ["html", { outputFolder: "/var/tmp/opencode/p6-playwright-report", open: "never" }],
   ],
-  outputDir: "/var/tmp/opencode/p5-playwright-results",
+  outputDir: "/var/tmp/opencode/p6-playwright-results",
   use: {
     baseURL: isDemo ? demoUrl : liveUrl,
     trace: "retain-on-failure",
