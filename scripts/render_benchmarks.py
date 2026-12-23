@@ -58,6 +58,17 @@ def merge(api_report: dict[str, Any], ingest_rows: list[dict[str, Any]]) -> dict
             "warm_pool_pages_per_second": ocr["ocr_pages_warm_pool"]["pages_per_second"],
             "warm_pool_seconds": ocr["ocr_pages_warm_pool"]["seconds"],
             "warm_pool_pages": ocr["ocr_pages_warm_pool"]["pages"],
+            "warm_pool_runs": ocr["ocr_pages_warm_pool"].get("runs", 1),
+            "warm_pool_runs_seconds": ocr["ocr_pages_warm_pool"].get("runs_seconds", []),
+            "warm_pool_runs_pages_per_second": ocr["ocr_pages_warm_pool"].get(
+                "runs_pages_per_second", []
+            ),
+            "warm_pool_min_pages_per_second": ocr["ocr_pages_warm_pool"].get(
+                "min_pages_per_second"
+            ),
+            "warm_pool_max_pages_per_second": ocr["ocr_pages_warm_pool"].get(
+                "max_pages_per_second"
+            ),
             "cold_pool_pages_per_second": ocr["ocr_pages_cold_pool"]["pages_per_second"],
             "cold_pool_seconds": ocr["ocr_pages_cold_pool"]["seconds"],
             "workers": ocr["ocr_pages_warm_pool"]["workers"],
@@ -65,6 +76,8 @@ def merge(api_report: dict[str, Any], ingest_rows: list[dict[str, Any]]) -> dict
         },
         "digital_1000_pipeline": digital_parse,
         "digital_1000_api": api_report["digital_1000_api"],
+        "batch_200": api_report.get("batch_200"),
+        "memory": {"pipeline_peak_rss_mb": environment.get("peak_rss_mb")},
         "api_reads": api_report["reads"],
         "upload_ack": api_report["upload_ack"],
         "api_config": {
@@ -83,7 +96,7 @@ def render(report: dict[str, Any]) -> str:
     reads = report["api_reads"]
     ack = report["upload_ack"]
     lines = [
-        "# BENCHMARKS — measured performance (Plan 6)",
+        "# BENCHMARKS — measured performance (Plans 6–7)",
         "",
         f"- Measured: **{report.get('measured_at') or report['generated_at']}**",
         f"- Machine: {env.get('cpu_count')} logical CPUs, {env.get('machine')}, "
@@ -104,17 +117,21 @@ def render(report: dict[str, Any]) -> str:
         "| Benchmark | Measured | Notes |",
         "|---|---|---|",
         f"| OCR pages/s (warm pool) | **{ocr['warm_pool_pages_per_second']} pages/s** | "
-        f"{ocr['warm_pool_pages']} scanned pages in {ocr['warm_pool_seconds']} s, "
-        f"{ocr['workers']} workers × {ocr['worker_threads']} threads |",
+        f"median of {ocr.get('warm_pool_runs', 1)} runs, {ocr['warm_pool_pages']} scanned pages "
+        f"per run; {ocr['workers']} workers × {ocr['worker_threads']} threads; range "
+        f"{ocr.get('warm_pool_min_pages_per_second', 'n/a')}–"
+        f"{ocr.get('warm_pool_max_pages_per_second', 'n/a')} pages/s |",
         f"| OCR pages/s (cold pool) | {ocr['cold_pool_pages_per_second']} pages/s | "
         f"model load included ({ocr['cold_pool_seconds']} s) |",
         f"| 1,000-page digital PDF (pipeline, in-process) | {pipe['parse_seconds']} s parse / "
         f"{pipe['parse_and_extract_seconds']} s parse+extract | "
         f"{pipe['pages_per_second']} pages/s parse, {pipe['pdf_mb']} MB PDF |",
         f"| 1,000-page digital PDF (API end-to-end, extraction=never) | "
-        f"**{api_1k['wall_seconds']} s** | upload ack {api_1k['upload_ack_ms']} ms + queue + "
-        f"parse/extract/validate/index; {api_1k['pages_per_second']} pages/s; "
-        f"worker processing_ms={api_1k['processing_ms']} |",
+        f"**{api_1k['wall_seconds']} s** | median of {len(api_1k.get('runs', [api_1k]))} runs "
+        f"(range {api_1k.get('min_wall_seconds', api_1k['wall_seconds'])}–"
+        f"{api_1k.get('max_wall_seconds', api_1k['wall_seconds'])} s); upload ack "
+        f"{api_1k['upload_ack_ms']} ms + queue + parse/extract/validate/index; "
+        f"{api_1k['pages_per_second']} pages/s; worker processing_ms={api_1k['processing_ms']} |",
         f"| API GET `/api/v1/documents` p95 | **{reads['documents_list']['p95_ms']} ms** | "
         f"p50 {reads['documents_list']['p50_ms']} ms, {reads['documents_list']['count']} reqs, "
         f"{reads['documents_list']['errors']} errors |",
@@ -131,19 +148,39 @@ def render(report: dict[str, Any]) -> str:
         f"p50 {reads['search_hybrid']['p50_ms']} ms (hybrid = keyword + semantic, no rerank) |",
         f"| Upload acknowledgement p95 | **{ack['p95_ms']} ms** | "
         f"p50 {ack['p50_ms']} ms, {ack['count']} duplicate re-uploads |",
+    ]
+    batch = report.get("batch_200")
+    if batch:
+        lines.append(
+            f"| 200-doc mixed batch (API, extraction=never) | "
+            f"**{batch['completed']}/{batch['documents']} completed in {batch['wall_seconds']} s** | "
+            f"{batch['docs_per_second']} docs/s; {batch['failed']} failed, "
+            f"{len(batch.get('upload_errors', []))} upload errors; 100 CSV + 100 one-page PDFs |"
+        )
+    peak = (report.get("memory") or {}).get("pipeline_peak_rss_mb")
+    if peak is not None:
+        lines.append(
+            f"| In-process pipeline peak RSS | {peak} MB | `scripts/bench_ingest.py` process "
+            "(`ru_maxrss`), includes RapidOCR/PyMuPDF/ONNX runtime |"
+        )
+    lines += [
         "",
         "## Environment & method",
         "",
         "- **Stack:** `deploy/docker-compose.yml` (Postgres/ParadeDB + Redis + FastAPI API + "
         "Celery doc worker), `LL_EXTRACTION_MODE=never`, `LL_EMBEDDINGS_PROVIDER=hash`, "
-        "`LL_RERANKER_PROVIDER=lexical`, `LL_STATS_CACHE_TTL_S=0`; auth enabled (admin JWT).",
+        "`LL_RERANKER_PROVIDER=lexical`, `LL_STATS_CACHE_TTL_S=0`; auth enabled (local API token).",
         "- **API reads/search:** `scripts/bench_api.py` fires concurrent authenticated requests "
         "at the API container on 127.0.0.1:8000 and reports p50/p95/p99 from wall-clock latency.",
         "- **1,000-page API run:** generated by repeating the sample invoice fixture 1,000 times "
         "(`scripts/bench_api.py`), uploaded fresh, wall time measured from POST until the "
         "document reaches `completed`.",
         "- **OCR / in-process parse:** `scripts/bench_ingest.py` (RapidOCR CPU process pool, "
-        "PyMuPDF text layer).",
+        "PyMuPDF text layer); warm OCR is a median of 3 repeats (range shown in the table).",
+        "- **API repeats:** the 1,000-page digital API run is repeated 3 times on distinct PDF "
+        "bytes; the median run is shown with the observed range.",
+        "- **Batch:** `scripts/bench_api.py` uploads 200 unique mixed documents (100 CSV + 100 "
+        "one-page PDFs) and waits for all to reach a terminal state.",
         "",
         "## Notes / targets (from docs/NORTH-STAR.md)",
         "",

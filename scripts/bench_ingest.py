@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 import platform
+import resource
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -46,22 +48,48 @@ def _ocr_bench(settings: Settings) -> list[dict[str, object]]:
     reset_ocr_engine()
     recognize_page(png, dpi_hint=150.0, settings=settings)
     rows: list[dict[str, object]] = []
-    for label in ("cold_pool", "warm_pool"):
-        start = time.perf_counter()
+    cold_started = time.perf_counter()
+    cold_results = run_ocr_pages(pages, settings=settings)
+    cold_elapsed = time.perf_counter() - cold_started
+    assert len(cold_results) == OCR_PAGES
+    assert all("INV-2026-0042" in cold_results[page_no]["text"] for page_no in cold_results)
+    rows.append(
+        {
+            "benchmark": "ocr_pages_cold_pool",
+            "pages": OCR_PAGES,
+            "workers": settings.ocr_workers,
+            "worker_threads": settings.ocr_worker_threads,
+            "seconds": round(cold_elapsed, 3),
+            "pages_per_second": round(OCR_PAGES / cold_elapsed, 3),
+            "runs": 1,
+        }
+    )
+    repeats = max(1, int(os.environ.get("BENCH_OCR_REPEATS", "3")))
+    warm_elapsed: list[float] = []
+    warm_pps: list[float] = []
+    for _ in range(repeats):
+        started = time.perf_counter()
         results = run_ocr_pages(pages, settings=settings)
-        elapsed = time.perf_counter() - start
+        elapsed = time.perf_counter() - started
         assert len(results) == OCR_PAGES
         assert all("INV-2026-0042" in results[page_no]["text"] for page_no in results)
-        rows.append(
-            {
-                "benchmark": f"ocr_pages_{label}",
-                "pages": OCR_PAGES,
-                "workers": settings.ocr_workers,
-                "worker_threads": settings.ocr_worker_threads,
-                "seconds": round(elapsed, 3),
-                "pages_per_second": round(OCR_PAGES / elapsed, 3),
-            }
-        )
+        warm_elapsed.append(elapsed)
+        warm_pps.append(OCR_PAGES / elapsed)
+    rows.append(
+        {
+            "benchmark": "ocr_pages_warm_pool",
+            "pages": OCR_PAGES,
+            "workers": settings.ocr_workers,
+            "worker_threads": settings.ocr_worker_threads,
+            "seconds": round(statistics.median(warm_elapsed), 3),
+            "pages_per_second": round(statistics.median(warm_pps), 3),
+            "runs": repeats,
+            "runs_seconds": [round(value, 3) for value in warm_elapsed],
+            "runs_pages_per_second": [round(value, 3) for value in warm_pps],
+            "min_pages_per_second": round(min(warm_pps), 3),
+            "max_pages_per_second": round(max(warm_pps), 3),
+        }
+    )
     shutdown_ocr_pool()
     return rows
 
@@ -96,6 +124,10 @@ def _digital_bench(settings: Settings) -> dict[str, object]:
 
 def main() -> None:
     settings = get_settings()
+    ocr_rows = _ocr_bench(settings)
+    digital_row = _digital_bench(settings)
+    self_peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    child_peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024.0
     print(
         json.dumps(
             {
@@ -105,12 +137,14 @@ def main() -> None:
                 "cpu_count": os.cpu_count(),
                 "ocr_engine": settings.ocr_engine,
                 "ocr_workers": settings.ocr_workers,
+                "ocr_worker_threads": settings.ocr_worker_threads,
+                "peak_rss_mb": round(max(self_peak, child_peak), 1),
             }
         )
     )
-    for row in _ocr_bench(settings):
+    for row in ocr_rows:
         print(json.dumps(row))
-    print(json.dumps(_digital_bench(settings)))
+    print(json.dumps(digital_row))
 
 
 if __name__ == "__main__":

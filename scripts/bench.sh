@@ -61,17 +61,24 @@ trap cleanup EXIT
     exit 1
   }
 
-  TOKEN="$(curl -fsS -X POST "$API/api/v1/auth/login" -H 'Content-Type: application/json' \
+  ACCESS="$(curl -fsS -X POST "$API/api/v1/auth/login" -H 'Content-Type: application/json' \
     -d "$(jq -n --arg e "$ADMIN_EMAIL" --arg p "$ADMIN_PASSWORD" '{email:$e,password:$p}')" \
     | jq -r '.access_token // empty')"
-  [ -n "$TOKEN" ] || { echo "admin login failed" >&2; exit 1; }
+  [ -n "$ACCESS" ] || { echo "admin login failed" >&2; exit 1; }
+  TOKEN="$(curl -fsS -X POST "$API/api/v1/tokens" -H "Authorization: Bearer $ACCESS" \
+    -H 'Content-Type: application/json' \
+    -d "$(jq -n --arg n "bench-$STAMP" '{name:$n,scopes:["read","write"]}')" \
+    | jq -r '.token // empty')"
+  [ -n "$TOKEN" ] || { echo "API token creation failed" >&2; exit 1; }
 
   echo "== API benchmark (reads, search, upload ack, 1,000-page end-to-end)"
   (cd apps/api && uv run python ../../scripts/bench_api.py \
     --api "$API" --token "$TOKEN" --out "$TMP_DIR/api.json")
 
   echo "== OCR + in-process pipeline benchmark"
-  (cd apps/api && uv run python ../../scripts/bench_ingest.py > "$TMP_DIR/ingest.jsonl")
+  (cd apps/api && LL_EXTRACTION_MODE=never LL_EMBEDDINGS_PROVIDER=hash \
+    LL_RERANKER_PROVIDER=lexical uv run python ../../scripts/bench_ingest.py \
+    > "$TMP_DIR/ingest.jsonl")
   grep -E '"benchmark"' "$TMP_DIR/ingest.jsonl" | tail -4
 
   cleanup
