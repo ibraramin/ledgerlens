@@ -17,9 +17,9 @@
       "completed": 30,
       "failed": 0,
       "failures": [],
-      "seconds": 22.46,
-      "seconds_per_document": 0.749,
-      "scalar_gt_present": 231,
+      "seconds": 20.08,
+      "seconds_per_document": 0.669,
+      "scalar_gt_present": 230,
       "scalar_exact_accuracy": 0.9957,
       "scalar_fuzzy_accuracy": 1.0,
       "line_item_table_evaluated": 30,
@@ -31,19 +31,19 @@
       "completed": 30,
       "failed": 0,
       "failures": [],
-      "seconds": 20.91,
-      "seconds_per_document": 0.697,
-      "scalar_gt_present": 231,
+      "seconds": 18.29,
+      "seconds_per_document": 0.61,
+      "scalar_gt_present": 230,
       "scalar_exact_accuracy": 1.0,
       "scalar_fuzzy_accuracy": 1.0,
       "line_item_table_evaluated": 30,
-      "line_item_table_exact_rate": 0.3333
+      "line_item_table_exact_rate": 0.2333
     }
   },
   "delta_off_minus_on": {
     "scalar_exact_accuracy": 0.0043,
     "scalar_fuzzy_accuracy": 0.0,
-    "line_item_table_exact_rate": -0.6334,
-    "seconds_per_document": -0.052
+    "line_item_table_exact_rate": -0.7334,
+    "seconds_per_document": -0.059
   }
 }

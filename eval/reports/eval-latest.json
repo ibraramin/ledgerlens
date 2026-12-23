@@ -1,8 +1,8 @@
 {
   "schema": "ledgerlens-eval/1",
-  "generated_at": "2026-12-23T22:58:46.641212+00:00",
+  "generated_at": "2026-12-23T23:10:34.772381+00:00",
   "seed": 42,
-  "git_commit": "83d548e",
+  "git_commit": "7f64f73",
   "environment": {
     "python": "3.12.14",
     "platform": "Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44",
@@ -16,7 +16,7 @@
       "mode": "deterministic",
       "suite": "all",
       "generated_at": "2026-12-23T20:28:47.562588+00:00",
-      "git_commit": "83d548e",
+      "git_commit": "7f64f73",
       "environment": {
         "python": "3.12.14",
         "platform": "Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44",
@@ -92,7 +92,7 @@
       ],
       "failures": [],
       "timing": {
-        "run_wall_seconds": 1450.93,
+        "run_wall_seconds": 1563.7,
         "documents_total": 560,
         "documents_uploaded": 558,
         "documents_completed": 555,
@@ -315,165 +315,11 @@
           }
         },
         "table_exact": {
-          "evaluated_docs": 449,
+          "evaluated_docs": 280,
           "exact_docs": 179,
-          "table_exact_rate": 0.3987
+          "table_exact_rate": 0.6393
         },
         "by_subset": {
-          "synthetic": {
-            "documents_evaluated": 180,
-            "scalars": {
-              "invoice_number": {
-                "gt_present": 170,
-                "exact_correct": 170,
-                "fuzzy_correct": 170,
-                "tp": 170,
-                "fp": 0,
-                "fn": 0,
-                "exact_accuracy": 1.0,
-                "fuzzy_accuracy": 1.0,
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1": 1.0
-              },
-              "invoice_date": {
-                "gt_present": 180,
-                "exact_correct": 180,
-                "fuzzy_correct": 180,
-                "tp": 180,
-                "fp": 0,
-                "fn": 0,
-                "exact_accuracy": 1.0,
-                "fuzzy_accuracy": 1.0,
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1": 1.0
-              },
-              "supplier_name": {
-                "gt_present": 180,
-                "exact_correct": 179,
-                "fuzzy_correct": 180,
-                "tp": 179,
-                "fp": 1,
-                "fn": 1,
-                "exact_accuracy": 0.9944,
-                "fuzzy_accuracy": 1.0,
-                "precision": 0.9944,
-                "recall": 0.9944,
-                "f1": 0.9944
-              },
-              "customer_name": {
-                "gt_present": 158,
-                "exact_correct": 158,
-                "fuzzy_correct": 158,
-                "tp": 158,
-                "fp": 0,
-                "fn": 0,
-                "exact_accuracy": 1.0,
-                "fuzzy_accuracy": 1.0,
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1": 1.0
-              },
-              "currency": {
-                "gt_present": 170,
-                "exact_correct": 170,
-                "fuzzy_correct": 170,
-                "tp": 170,
-                "fp": 0,
-                "fn": 0,
-                "exact_accuracy": 1.0,
-                "fuzzy_accuracy": 1.0,
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1": 1.0
-              },
-              "subtotal": {
-                "gt_present": 170,
-                "exact_correct": 170,
-                "fuzzy_correct": 170,
-                "tp": 170,
-                "fp": 0,
-                "fn": 0,
-                "exact_accuracy": 1.0,
-                "fuzzy_accuracy": 1.0,
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1": 1.0
-              },
-              "tax": {
-                "gt_present": 180,
-                "exact_correct": 180,
-                "fuzzy_correct": 180,
-                "tp": 180,
-                "fp": 0,
-                "fn": 0,
-                "exact_accuracy": 1.0,
-                "fuzzy_accuracy": 1.0,
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1": 1.0
-              },
-              "total": {
-                "gt_present": 180,
-                "exact_correct": 180,
-                "fuzzy_correct": 180,
-                "tp": 180,
-                "fp": 0,
-                "fn": 0,
-                "exact_accuracy": 1.0,
-                "fuzzy_accuracy": 1.0,
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1": 1.0
-              }
-            },
-            "line_items": {
-              "description": {
-                "tp": 527,
-                "fp": 0,
-                "fn": 1,
-                "precision": 1.0,
-                "recall": 0.9981,
-                "f1": 0.999
-              },
-              "quantity": {
-                "tp": 527,
-                "fp": 0,
-                "fn": 1,
-                "precision": 1.0,
-                "recall": 0.9981,
-                "f1": 0.999
-              },
-              "unit_price": {
-                "tp": 527,
-                "fp": 0,
-                "fn": 1,
-                "precision": 1.0,
-                "recall": 0.9981,
-                "f1": 0.999
-              },
-              "tax_rate": {
-                "tp": 527,
-                "fp": 0,
-                "fn": 1,
-                "precision": 1.0,
-                "recall": 0.9981,
-                "f1": 0.999
-              },
-              "amount": {
-                "tp": 527,
-                "fp": 0,
-                "fn": 1,
-                "precision": 1.0,
-                "recall": 0.9981,
-                "f1": 0.999
-              }
-            },
-            "table_exact_docs": 179,
-            "table_evaluated_docs": 180,
-            "table_exact_rate": 0.9944
-          },
           "cord": {
             "documents_evaluated": 100,
             "scalars": {
@@ -625,7 +471,7 @@
               }
             },
             "table_exact_docs": 0,
-            "table_evaluated_docs": 100,
+            "table_evaluated_docs": 0,
             "table_exact_rate": 0.0
           },
           "sroie": {
@@ -1087,8 +933,162 @@
               }
             },
             "table_exact_docs": 0,
-            "table_evaluated_docs": 69,
+            "table_evaluated_docs": 0,
             "table_exact_rate": 0.0
+          },
+          "synthetic": {
+            "documents_evaluated": 180,
+            "scalars": {
+              "invoice_number": {
+                "gt_present": 170,
+                "exact_correct": 170,
+                "fuzzy_correct": 170,
+                "tp": 170,
+                "fp": 0,
+                "fn": 0,
+                "exact_accuracy": 1.0,
+                "fuzzy_accuracy": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0
+              },
+              "invoice_date": {
+                "gt_present": 180,
+                "exact_correct": 180,
+                "fuzzy_correct": 180,
+                "tp": 180,
+                "fp": 0,
+                "fn": 0,
+                "exact_accuracy": 1.0,
+                "fuzzy_accuracy": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0
+              },
+              "supplier_name": {
+                "gt_present": 180,
+                "exact_correct": 179,
+                "fuzzy_correct": 180,
+                "tp": 179,
+                "fp": 1,
+                "fn": 1,
+                "exact_accuracy": 0.9944,
+                "fuzzy_accuracy": 1.0,
+                "precision": 0.9944,
+                "recall": 0.9944,
+                "f1": 0.9944
+              },
+              "customer_name": {
+                "gt_present": 158,
+                "exact_correct": 158,
+                "fuzzy_correct": 158,
+                "tp": 158,
+                "fp": 0,
+                "fn": 0,
+                "exact_accuracy": 1.0,
+                "fuzzy_accuracy": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0
+              },
+              "currency": {
+                "gt_present": 170,
+                "exact_correct": 170,
+                "fuzzy_correct": 170,
+                "tp": 170,
+                "fp": 0,
+                "fn": 0,
+                "exact_accuracy": 1.0,
+                "fuzzy_accuracy": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0
+              },
+              "subtotal": {
+                "gt_present": 170,
+                "exact_correct": 170,
+                "fuzzy_correct": 170,
+                "tp": 170,
+                "fp": 0,
+                "fn": 0,
+                "exact_accuracy": 1.0,
+                "fuzzy_accuracy": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0
+              },
+              "tax": {
+                "gt_present": 180,
+                "exact_correct": 180,
+                "fuzzy_correct": 180,
+                "tp": 180,
+                "fp": 0,
+                "fn": 0,
+                "exact_accuracy": 1.0,
+                "fuzzy_accuracy": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0
+              },
+              "total": {
+                "gt_present": 180,
+                "exact_correct": 180,
+                "fuzzy_correct": 180,
+                "tp": 180,
+                "fp": 0,
+                "fn": 0,
+                "exact_accuracy": 1.0,
+                "fuzzy_accuracy": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0
+              }
+            },
+            "line_items": {
+              "description": {
+                "tp": 527,
+                "fp": 0,
+                "fn": 1,
+                "precision": 1.0,
+                "recall": 0.9981,
+                "f1": 0.999
+              },
+              "quantity": {
+                "tp": 527,
+                "fp": 0,
+                "fn": 1,
+                "precision": 1.0,
+                "recall": 0.9981,
+                "f1": 0.999
+              },
+              "unit_price": {
+                "tp": 527,
+                "fp": 0,
+                "fn": 1,
+                "precision": 1.0,
+                "recall": 0.9981,
+                "f1": 0.999
+              },
+              "tax_rate": {
+                "tp": 527,
+                "fp": 0,
+                "fn": 1,
+                "precision": 1.0,
+                "recall": 0.9981,
+                "f1": 0.999
+              },
+              "amount": {
+                "tp": 527,
+                "fp": 0,
+                "fn": 1,
+                "precision": 1.0,
+                "recall": 0.9981,
+                "f1": 0.999
+              }
+            },
+            "table_exact_docs": 179,
+            "table_evaluated_docs": 180,
+            "table_exact_rate": 0.9944
           }
         },
         "hallucination": {
@@ -1103,8 +1103,8 @@
           "leak_rate": 0.0
         },
         "validation": {
-          "expected_instances": 48,
-          "detected_instances": 48,
+          "expected_instances": 64,
+          "detected_instances": 64,
           "detection_rate": 1.0,
           "clean_docs": 72,
           "clean_docs_with_target_rule": 1,
@@ -1119,15 +1119,15 @@
           ],
           "missed": [],
           "by_rule": {
-            "CURRENCY_MISSING": 6,
-            "DATE_OUT_OF_RANGE": 6,
-            "DUPLICATE_LINE_ITEM": 6,
-            "INCOMPLETE_TOTALS": 6,
-            "LINE_ITEM_MATH": 6,
-            "MISSING_REQUIRED_FIELD": 6,
+            "CURRENCY_MISSING": 8,
+            "DATE_OUT_OF_RANGE": 8,
+            "DUPLICATE_LINE_ITEM": 8,
+            "INCOMPLETE_TOTALS": 8,
+            "LINE_ITEM_MATH": 8,
+            "MISSING_REQUIRED_FIELD": 8,
             "SUBTOTAL_MISMATCH": 1,
-            "TAX_RATE_MISMATCH": 6,
-            "TOTAL_MISMATCH": 6
+            "TAX_RATE_MISMATCH": 8,
+            "TOTAL_MISMATCH": 8
           }
         },
         "reconciliation": {
@@ -1360,15 +1360,15 @@
           "items": []
         },
         "rule_counts": {
-          "CURRENCY_MISSING": 6,
-          "DATE_OUT_OF_RANGE": 6,
-          "DUPLICATE_LINE_ITEM": 6,
-          "INCOMPLETE_TOTALS": 6,
-          "LINE_ITEM_MATH": 6,
-          "MISSING_REQUIRED_FIELD": 6,
+          "CURRENCY_MISSING": 8,
+          "DATE_OUT_OF_RANGE": 8,
+          "DUPLICATE_LINE_ITEM": 8,
+          "INCOMPLETE_TOTALS": 8,
+          "LINE_ITEM_MATH": 8,
+          "MISSING_REQUIRED_FIELD": 8,
           "SUBTOTAL_MISMATCH": 1,
-          "TAX_RATE_MISMATCH": 6,
-          "TOTAL_MISMATCH": 6
+          "TAX_RATE_MISMATCH": 8,
+          "TOTAL_MISMATCH": 8
         }
       },
       "reconciliation": {
@@ -1596,31 +1596,31 @@
         "errors": []
       },
       "search": {
-        "query_file": "/home/shafin/projects/ledgerlens/eval/search_eval_synth.json",
-        "batch_id": "78890585-9481-4cd8-82cf-f3c06f1d0abf",
+        "query_file": "eval/search_eval_synth.json",
+        "batch_id": "f550f532-67cd-4ab1-9cbb-ea0ed480819f",
         "modes": {
           "keyword": {
             "mode": "keyword",
             "rerank": false,
             "queries": 36,
             "errors": 0,
-            "mrr": 0.9398,
-            "ndcg@10": 0.9503,
+            "mrr": 0.935,
+            "ndcg@10": 0.9189,
             "wall_ms": {
               "count": 36,
-              "p50": 25.19,
-              "p95": 30.6,
-              "mean": 25.54,
-              "min": 22.67,
-              "max": 30.88
+              "p50": 23.52,
+              "p95": 26.93,
+              "mean": 24.04,
+              "min": 21.39,
+              "max": 27.94
             },
             "server_ms": {
               "count": 36,
-              "p50": 20.02,
-              "p95": 24.5,
-              "mean": 20.29,
-              "min": 17.85,
-              "max": 25.4
+              "p50": 17.81,
+              "p95": 21.33,
+              "mean": 18.55,
+              "min": 16.61,
+              "max": 22.12
             },
             "per_query": [
               {
@@ -1765,7 +1765,7 @@
                 "query": "Courier service from Northwind Traders Ltd",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 1.0
+                "ndcg@10": 0.9852
               },
               {
                 "query": "Annual maintenance from Harbor Trading Co",
@@ -1795,7 +1795,7 @@
                 "query": "office seating supplied by Northwind Traders Ltd",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.9364
+                "ndcg@10": 0.791
               },
               {
                 "query": "advisory hours supplied by Bluepeak Office Supplies",
@@ -1807,25 +1807,25 @@
                 "query": "delivery and logistics service supplied by Northwind Traders Ltd",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.9852
+                "ndcg@10": 0.7
               },
               {
                 "query": "network hardware device supplied by Summit Industrial Supply",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 1.0
+                "ndcg@10": 0.7543
               },
               {
                 "query": "document paper supplies supplied by Harbor Trading Co",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 1.0
+                "ndcg@10": 0.9149
               },
               {
                 "query": "ongoing upkeep plan supplied by Kestrel Paper & Print",
-                "first_relevant_rank": 3,
-                "mrr": 0.3333,
-                "ndcg@10": 0.5716
+                "first_relevant_rank": 5,
+                "mrr": 0.2,
+                "ndcg@10": 0.3726
               },
               {
                 "query": "protective workwear supplied by Acme Components Inc",
@@ -1835,9 +1835,9 @@
               },
               {
                 "query": "mechanical parts purchase supplied by Kestrel Paper & Print",
-                "first_relevant_rank": 6,
-                "mrr": 0.1667,
-                "ndcg@10": 0.3008
+                "first_relevant_rank": 8,
+                "mrr": 0.125,
+                "ndcg@10": 0.1449
               }
             ]
           },
@@ -1850,19 +1850,19 @@
             "ndcg@10": 0.7086,
             "wall_ms": {
               "count": 36,
-              "p50": 29.95,
-              "p95": 35.31,
-              "mean": 30.47,
-              "min": 27.8,
-              "max": 37.17
+              "p50": 30.93,
+              "p95": 37.49,
+              "mean": 31.04,
+              "min": 27.41,
+              "max": 37.77
             },
             "server_ms": {
               "count": 36,
-              "p50": 24.98,
-              "p95": 29.67,
-              "mean": 25.4,
-              "min": 23.08,
-              "max": 32.04
+              "p50": 25.73,
+              "p95": 30.93,
+              "mean": 25.89,
+              "min": 22.59,
+              "max": 32.56
             },
             "per_query": [
               {
@@ -2088,23 +2088,23 @@
             "rerank": false,
             "queries": 36,
             "errors": 0,
-            "mrr": 0.8715,
-            "ndcg@10": 0.8042,
+            "mrr": 0.884,
+            "ndcg@10": 0.7989,
             "wall_ms": {
               "count": 36,
-              "p50": 51.93,
-              "p95": 59.7,
-              "mean": 52.45,
-              "min": 47.09,
-              "max": 60.48
+              "p50": 48.92,
+              "p95": 54.76,
+              "mean": 51.9,
+              "min": 46.65,
+              "max": 140.29
             },
             "server_ms": {
               "count": 36,
-              "p50": 46.36,
-              "p95": 52.24,
-              "mean": 46.88,
-              "min": 42.15,
-              "max": 53.4
+              "p50": 43.61,
+              "p95": 49.22,
+              "mean": 46.53,
+              "min": 41.36,
+              "max": 134.58
             },
             "per_query": [
               {
@@ -2117,13 +2117,13 @@
                 "query": "Invoice SYN-2026-0005",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.6131
+                "ndcg@10": 0.7977
               },
               {
                 "query": "Invoice SYN-2026-0001",
-                "first_relevant_rank": 2,
-                "mrr": 0.5,
-                "ndcg@10": 0.3869
+                "first_relevant_rank": 1,
+                "mrr": 1.0,
+                "ndcg@10": 0.6131
               },
               {
                 "query": "Invoice SYN-2026-0026",
@@ -2237,7 +2237,7 @@
                 "query": "Network switch from Riverbend Logistics LLC",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.9951
+                "ndcg@10": 0.9848
               },
               {
                 "query": "Safety gloves from Acme Components Inc",
@@ -2249,7 +2249,7 @@
                 "query": "Courier service from Northwind Traders Ltd",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.7241
+                "ndcg@10": 0.6479
               },
               {
                 "query": "Annual maintenance from Harbor Trading Co",
@@ -2267,7 +2267,7 @@
                 "query": "Printer paper from Bluepeak Office Supplies",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.8972
+                "ndcg@10": 0.8937
               },
               {
                 "query": "Widget components from Kestrel Paper & Print",
@@ -2279,7 +2279,7 @@
                 "query": "office seating supplied by Northwind Traders Ltd",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.9364
+                "ndcg@10": 0.7917
               },
               {
                 "query": "advisory hours supplied by Bluepeak Office Supplies",
@@ -2291,25 +2291,25 @@
                 "query": "delivery and logistics service supplied by Northwind Traders Ltd",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.5947
+                "ndcg@10": 0.4902
               },
               {
                 "query": "network hardware device supplied by Summit Industrial Supply",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.8701
+                "ndcg@10": 0.7818
               },
               {
                 "query": "document paper supplies supplied by Harbor Trading Co",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.9364
+                "ndcg@10": 0.8454
               },
               {
                 "query": "ongoing upkeep plan supplied by Kestrel Paper & Print",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.8365
+                "ndcg@10": 0.8358
               },
               {
                 "query": "protective workwear supplied by Acme Components Inc",
@@ -2319,9 +2319,9 @@
               },
               {
                 "query": "mechanical parts purchase supplied by Kestrel Paper & Print",
-                "first_relevant_rank": 4,
-                "mrr": 0.25,
-                "ndcg@10": 0.4092
+                "first_relevant_rank": 5,
+                "mrr": 0.2,
+                "ndcg@10": 0.3272
               }
             ]
           },
@@ -2331,22 +2331,22 @@
             "queries": 36,
             "errors": 0,
             "mrr": 0.9167,
-            "ndcg@10": 0.8747,
+            "ndcg@10": 0.8774,
             "wall_ms": {
               "count": 36,
-              "p50": 1239.12,
-              "p95": 1412.01,
-              "mean": 1248.54,
-              "min": 1139.18,
-              "max": 1438.8
+              "p50": 1237.75,
+              "p95": 1385.53,
+              "mean": 1245.23,
+              "min": 1092.37,
+              "max": 1438.35
             },
             "server_ms": {
               "count": 36,
-              "p50": 1231.42,
-              "p95": 1405.02,
-              "mean": 1241.43,
-              "min": 1132.56,
-              "max": 1431.44
+              "p50": 1230.4,
+              "p95": 1378.24,
+              "mean": 1237.84,
+              "min": 1085.03,
+              "max": 1431.0
             },
             "per_query": [
               {
@@ -2377,7 +2377,7 @@
                 "query": "Invoice SYN-2026-0010",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 0.6131
+                "ndcg@10": 0.8066
               },
               {
                 "query": "Invoice SYN-2026-0009",
@@ -2539,7 +2539,7 @@
                 "query": "network hardware device supplied by Summit Industrial Supply",
                 "first_relevant_rank": 1,
                 "mrr": 1.0,
-                "ndcg@10": 1.0
+                "ndcg@10": 0.9052
               },
               {
                 "query": "document paper supplies supplied by Harbor Trading Co",
@@ -2574,7 +2574,7 @@
       "mode": "hybrid",
       "suite": "all",
       "generated_at": "2026-12-23T22:45:48.590475+00:00",
-      "git_commit": "83d548e",
+      "git_commit": "7f64f73",
       "environment": {
         "python": "3.12.14",
         "platform": "Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44",
@@ -2811,9 +2811,9 @@
           }
         },
         "table_exact": {
-          "evaluated_docs": 147,
+          "evaluated_docs": 90,
           "exact_docs": 64,
-          "table_exact_rate": 0.4354
+          "table_exact_rate": 0.7111
         },
         "by_subset": {
           "synthetic": {
@@ -3121,7 +3121,7 @@
               }
             },
             "table_exact_docs": 0,
-            "table_evaluated_docs": 30,
+            "table_evaluated_docs": 0,
             "table_exact_rate": 0.0
           },
           "sroie": {
@@ -3583,7 +3583,7 @@
               }
             },
             "table_exact_docs": 0,
-            "table_evaluated_docs": 27,
+            "table_evaluated_docs": 0,
             "table_exact_rate": 0.0
           }
         },
@@ -3599,8 +3599,8 @@
           "leak_rate": 0.0
         },
         "validation": {
-          "expected_instances": 14,
-          "detected_instances": 14,
+          "expected_instances": 27,
+          "detected_instances": 27,
           "detection_rate": 1.0,
           "clean_docs": 23,
           "clean_docs_with_target_rule": 2,
@@ -3623,15 +3623,16 @@
           ],
           "missed": [],
           "by_rule": {
-            "CURRENCY_MISSING": 2,
-            "DUPLICATE_LINE_ITEM": 2,
-            "INCOMPLETE_TOTALS": 1,
+            "CURRENCY_MISSING": 3,
+            "DATE_OUT_OF_RANGE": 2,
+            "DUPLICATE_LINE_ITEM": 4,
+            "INCOMPLETE_TOTALS": 3,
             "INVALID_FIELD_FORMAT": 2,
-            "LINE_ITEM_MATH": 2,
-            "MISSING_REQUIRED_FIELD": 2,
+            "LINE_ITEM_MATH": 4,
+            "MISSING_REQUIRED_FIELD": 3,
             "SUBTOTAL_MISMATCH": 2,
-            "TAX_RATE_MISMATCH": 3,
-            "TOTAL_MISMATCH": 2
+            "TAX_RATE_MISMATCH": 5,
+            "TOTAL_MISMATCH": 3
           }
         },
         "reconciliation": {
@@ -3653,15 +3654,16 @@
           "items": []
         },
         "rule_counts": {
-          "CURRENCY_MISSING": 2,
-          "DUPLICATE_LINE_ITEM": 2,
-          "INCOMPLETE_TOTALS": 1,
+          "CURRENCY_MISSING": 3,
+          "DATE_OUT_OF_RANGE": 2,
+          "DUPLICATE_LINE_ITEM": 4,
+          "INCOMPLETE_TOTALS": 3,
           "INVALID_FIELD_FORMAT": 2,
-          "LINE_ITEM_MATH": 2,
-          "MISSING_REQUIRED_FIELD": 2,
+          "LINE_ITEM_MATH": 4,
+          "MISSING_REQUIRED_FIELD": 3,
           "SUBTOTAL_MISMATCH": 2,
-          "TAX_RATE_MISMATCH": 3,
-          "TOTAL_MISMATCH": 2
+          "TAX_RATE_MISMATCH": 5,
+          "TOTAL_MISMATCH": 3
         }
       },
       "reconciliation": {
@@ -3832,165 +3834,11 @@
         }
       },
       "table_exact": {
-        "evaluated_docs": 147,
+        "evaluated_docs": 90,
         "exact_docs": 59,
-        "table_exact_rate": 0.4014
+        "table_exact_rate": 0.6556
       },
       "by_subset": {
-        "synthetic": {
-          "documents_evaluated": 60,
-          "scalars": {
-            "invoice_number": {
-              "gt_present": 57,
-              "exact_correct": 57,
-              "fuzzy_correct": 57,
-              "tp": 57,
-              "fp": 0,
-              "fn": 0,
-              "exact_accuracy": 1.0,
-              "fuzzy_accuracy": 1.0,
-              "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0
-            },
-            "invoice_date": {
-              "gt_present": 60,
-              "exact_correct": 60,
-              "fuzzy_correct": 60,
-              "tp": 60,
-              "fp": 0,
-              "fn": 0,
-              "exact_accuracy": 1.0,
-              "fuzzy_accuracy": 1.0,
-              "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0
-            },
-            "supplier_name": {
-              "gt_present": 60,
-              "exact_correct": 59,
-              "fuzzy_correct": 60,
-              "tp": 59,
-              "fp": 1,
-              "fn": 1,
-              "exact_accuracy": 0.9833,
-              "fuzzy_accuracy": 1.0,
-              "precision": 0.9833,
-              "recall": 0.9833,
-              "f1": 0.9833
-            },
-            "customer_name": {
-              "gt_present": 52,
-              "exact_correct": 52,
-              "fuzzy_correct": 52,
-              "tp": 52,
-              "fp": 0,
-              "fn": 0,
-              "exact_accuracy": 1.0,
-              "fuzzy_accuracy": 1.0,
-              "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0
-            },
-            "currency": {
-              "gt_present": 57,
-              "exact_correct": 57,
-              "fuzzy_correct": 57,
-              "tp": 57,
-              "fp": 0,
-              "fn": 0,
-              "exact_accuracy": 1.0,
-              "fuzzy_accuracy": 1.0,
-              "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0
-            },
-            "subtotal": {
-              "gt_present": 57,
-              "exact_correct": 57,
-              "fuzzy_correct": 57,
-              "tp": 57,
-              "fp": 0,
-              "fn": 0,
-              "exact_accuracy": 1.0,
-              "fuzzy_accuracy": 1.0,
-              "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0
-            },
-            "tax": {
-              "gt_present": 60,
-              "exact_correct": 60,
-              "fuzzy_correct": 60,
-              "tp": 60,
-              "fp": 0,
-              "fn": 0,
-              "exact_accuracy": 1.0,
-              "fuzzy_accuracy": 1.0,
-              "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0
-            },
-            "total": {
-              "gt_present": 60,
-              "exact_correct": 60,
-              "fuzzy_correct": 60,
-              "tp": 60,
-              "fp": 0,
-              "fn": 0,
-              "exact_accuracy": 1.0,
-              "fuzzy_accuracy": 1.0,
-              "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0
-            }
-          },
-          "line_items": {
-            "description": {
-              "tp": 191,
-              "fp": 0,
-              "fn": 1,
-              "precision": 1.0,
-              "recall": 0.9948,
-              "f1": 0.9974
-            },
-            "quantity": {
-              "tp": 191,
-              "fp": 0,
-              "fn": 1,
-              "precision": 1.0,
-              "recall": 0.9948,
-              "f1": 0.9974
-            },
-            "unit_price": {
-              "tp": 191,
-              "fp": 0,
-              "fn": 1,
-              "precision": 1.0,
-              "recall": 0.9948,
-              "f1": 0.9974
-            },
-            "tax_rate": {
-              "tp": 191,
-              "fp": 0,
-              "fn": 1,
-              "precision": 1.0,
-              "recall": 0.9948,
-              "f1": 0.9974
-            },
-            "amount": {
-              "tp": 191,
-              "fp": 0,
-              "fn": 1,
-              "precision": 1.0,
-              "recall": 0.9948,
-              "f1": 0.9974
-            }
-          },
-          "table_exact_docs": 59,
-          "table_evaluated_docs": 60,
-          "table_exact_rate": 0.9833
-        },
         "cord": {
           "documents_evaluated": 30,
           "scalars": {
@@ -4142,7 +3990,7 @@
             }
           },
           "table_exact_docs": 0,
-          "table_evaluated_docs": 30,
+          "table_evaluated_docs": 0,
           "table_exact_rate": 0.0
         },
         "sroie": {
@@ -4604,8 +4452,162 @@
             }
           },
           "table_exact_docs": 0,
-          "table_evaluated_docs": 27,
+          "table_evaluated_docs": 0,
           "table_exact_rate": 0.0
+        },
+        "synthetic": {
+          "documents_evaluated": 60,
+          "scalars": {
+            "invoice_number": {
+              "gt_present": 57,
+              "exact_correct": 57,
+              "fuzzy_correct": 57,
+              "tp": 57,
+              "fp": 0,
+              "fn": 0,
+              "exact_accuracy": 1.0,
+              "fuzzy_accuracy": 1.0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "invoice_date": {
+              "gt_present": 60,
+              "exact_correct": 60,
+              "fuzzy_correct": 60,
+              "tp": 60,
+              "fp": 0,
+              "fn": 0,
+              "exact_accuracy": 1.0,
+              "fuzzy_accuracy": 1.0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "supplier_name": {
+              "gt_present": 60,
+              "exact_correct": 59,
+              "fuzzy_correct": 60,
+              "tp": 59,
+              "fp": 1,
+              "fn": 1,
+              "exact_accuracy": 0.9833,
+              "fuzzy_accuracy": 1.0,
+              "precision": 0.9833,
+              "recall": 0.9833,
+              "f1": 0.9833
+            },
+            "customer_name": {
+              "gt_present": 52,
+              "exact_correct": 52,
+              "fuzzy_correct": 52,
+              "tp": 52,
+              "fp": 0,
+              "fn": 0,
+              "exact_accuracy": 1.0,
+              "fuzzy_accuracy": 1.0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "currency": {
+              "gt_present": 57,
+              "exact_correct": 57,
+              "fuzzy_correct": 57,
+              "tp": 57,
+              "fp": 0,
+              "fn": 0,
+              "exact_accuracy": 1.0,
+              "fuzzy_accuracy": 1.0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "subtotal": {
+              "gt_present": 57,
+              "exact_correct": 57,
+              "fuzzy_correct": 57,
+              "tp": 57,
+              "fp": 0,
+              "fn": 0,
+              "exact_accuracy": 1.0,
+              "fuzzy_accuracy": 1.0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "tax": {
+              "gt_present": 60,
+              "exact_correct": 60,
+              "fuzzy_correct": 60,
+              "tp": 60,
+              "fp": 0,
+              "fn": 0,
+              "exact_accuracy": 1.0,
+              "fuzzy_accuracy": 1.0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "total": {
+              "gt_present": 60,
+              "exact_correct": 60,
+              "fuzzy_correct": 60,
+              "tp": 60,
+              "fp": 0,
+              "fn": 0,
+              "exact_accuracy": 1.0,
+              "fuzzy_accuracy": 1.0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          },
+          "line_items": {
+            "description": {
+              "tp": 191,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.9948,
+              "f1": 0.9974
+            },
+            "quantity": {
+              "tp": 191,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.9948,
+              "f1": 0.9974
+            },
+            "unit_price": {
+              "tp": 191,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.9948,
+              "f1": 0.9974
+            },
+            "tax_rate": {
+              "tp": 191,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.9948,
+              "f1": 0.9974
+            },
+            "amount": {
+              "tp": 191,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.9948,
+              "f1": 0.9974
+            }
+          },
+          "table_exact_docs": 59,
+          "table_evaluated_docs": 60,
+          "table_exact_rate": 0.9833
         }
       },
       "hallucination": {
@@ -4620,8 +4622,8 @@
         "leak_rate": 0.0
       },
       "validation": {
-        "expected_instances": 14,
-        "detected_instances": 14,
+        "expected_instances": 27,
+        "detected_instances": 27,
         "detection_rate": 1.0,
         "clean_docs": 23,
         "clean_docs_with_target_rule": 1,
@@ -4636,254 +4638,33 @@
         ],
         "missed": [],
         "by_rule": {
-          "CURRENCY_MISSING": 2,
-          "DUPLICATE_LINE_ITEM": 2,
-          "INCOMPLETE_TOTALS": 1,
-          "LINE_ITEM_MATH": 2,
-          "MISSING_REQUIRED_FIELD": 2,
+          "CURRENCY_MISSING": 3,
+          "DATE_OUT_OF_RANGE": 2,
+          "DUPLICATE_LINE_ITEM": 4,
+          "INCOMPLETE_TOTALS": 3,
+          "LINE_ITEM_MATH": 4,
+          "MISSING_REQUIRED_FIELD": 3,
           "SUBTOTAL_MISMATCH": 1,
-          "TAX_RATE_MISMATCH": 3,
-          "TOTAL_MISMATCH": 2
+          "TAX_RATE_MISMATCH": 5,
+          "TOTAL_MISMATCH": 3
         }
       },
-      "reconciliation": {
-        "total": 30,
-        "tp": 6,
-        "fp": 0,
-        "tn": 24,
-        "fn": 0,
-        "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0,
-        "accuracy": 1.0,
-        "rows": [
-          {
-            "pair_id": "pair-000",
-            "expected_mismatch": true,
-            "status": "partial",
-            "predicted_mismatch": true,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-001",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-002",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-003",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-004",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-005",
-            "expected_mismatch": true,
-            "status": "partial",
-            "predicted_mismatch": true,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-006",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-007",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-008",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-009",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-010",
-            "expected_mismatch": true,
-            "status": "partial",
-            "predicted_mismatch": true,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-011",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-012",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-013",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-014",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-015",
-            "expected_mismatch": true,
-            "status": "partial",
-            "predicted_mismatch": true,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-016",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-017",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-018",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-019",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-020",
-            "expected_mismatch": true,
-            "status": "partial",
-            "predicted_mismatch": true,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-021",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-022",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-023",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-024",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-025",
-            "expected_mismatch": true,
-            "status": "partial",
-            "predicted_mismatch": true,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-026",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-027",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-028",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          },
-          {
-            "pair_id": "pair-029",
-            "expected_mismatch": false,
-            "status": "matched",
-            "predicted_mismatch": false,
-            "correct": true
-          }
-        ],
-        "errors": []
-      },
+      "reconciliation": {},
       "failures": {
         "count": 0,
         "by_code": {},
         "items": []
       },
       "rule_counts": {
-        "CURRENCY_MISSING": 2,
-        "DUPLICATE_LINE_ITEM": 2,
-        "INCOMPLETE_TOTALS": 1,
-        "LINE_ITEM_MATH": 2,
-        "MISSING_REQUIRED_FIELD": 2,
+        "CURRENCY_MISSING": 3,
+        "DATE_OUT_OF_RANGE": 2,
+        "DUPLICATE_LINE_ITEM": 4,
+        "INCOMPLETE_TOTALS": 3,
+        "LINE_ITEM_MATH": 4,
+        "MISSING_REQUIRED_FIELD": 3,
         "SUBTOTAL_MISMATCH": 1,
-        "TAX_RATE_MISMATCH": 3,
-        "TOTAL_MISMATCH": 2
+        "TAX_RATE_MISMATCH": 5,
+        "TOTAL_MISMATCH": 3
       }
     },
     "hybrid": {
@@ -5036,9 +4817,9 @@
         }
       },
       "table_exact": {
-        "evaluated_docs": 147,
+        "evaluated_docs": 90,
         "exact_docs": 64,
-        "table_exact_rate": 0.4354
+        "table_exact_rate": 0.7111
       },
       "by_subset": {
         "synthetic": {
@@ -5346,7 +5127,7 @@
             }
           },
           "table_exact_docs": 0,
-          "table_evaluated_docs": 30,
+          "table_evaluated_docs": 0,
           "table_exact_rate": 0.0
         },
         "sroie": {
@@ -5808,7 +5589,7 @@
             }
           },
           "table_exact_docs": 0,
-          "table_evaluated_docs": 27,
+          "table_evaluated_docs": 0,
           "table_exact_rate": 0.0
         }
       },
@@ -5824,8 +5605,8 @@
         "leak_rate": 0.0
       },
       "validation": {
-        "expected_instances": 14,
-        "detected_instances": 14,
+        "expected_instances": 27,
+        "detected_instances": 27,
         "detection_rate": 1.0,
         "clean_docs": 23,
         "clean_docs_with_target_rule": 2,
@@ -5848,45 +5629,35 @@
         ],
         "missed": [],
         "by_rule": {
-          "CURRENCY_MISSING": 2,
-          "DUPLICATE_LINE_ITEM": 2,
-          "INCOMPLETE_TOTALS": 1,
+          "CURRENCY_MISSING": 3,
+          "DATE_OUT_OF_RANGE": 2,
+          "DUPLICATE_LINE_ITEM": 4,
+          "INCOMPLETE_TOTALS": 3,
           "INVALID_FIELD_FORMAT": 2,
-          "LINE_ITEM_MATH": 2,
-          "MISSING_REQUIRED_FIELD": 2,
+          "LINE_ITEM_MATH": 4,
+          "MISSING_REQUIRED_FIELD": 3,
           "SUBTOTAL_MISMATCH": 2,
-          "TAX_RATE_MISMATCH": 3,
-          "TOTAL_MISMATCH": 2
+          "TAX_RATE_MISMATCH": 5,
+          "TOTAL_MISMATCH": 3
         }
       },
-      "reconciliation": {
-        "total": 0,
-        "tp": 0,
-        "fp": 0,
-        "tn": 0,
-        "fn": 0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0,
-        "accuracy": 0.0,
-        "rows": [],
-        "errors": []
-      },
+      "reconciliation": {},
       "failures": {
         "count": 0,
         "by_code": {},
         "items": []
       },
       "rule_counts": {
-        "CURRENCY_MISSING": 2,
-        "DUPLICATE_LINE_ITEM": 2,
-        "INCOMPLETE_TOTALS": 1,
+        "CURRENCY_MISSING": 3,
+        "DATE_OUT_OF_RANGE": 2,
+        "DUPLICATE_LINE_ITEM": 4,
+        "INCOMPLETE_TOTALS": 3,
         "INVALID_FIELD_FORMAT": 2,
-        "LINE_ITEM_MATH": 2,
-        "MISSING_REQUIRED_FIELD": 2,
+        "LINE_ITEM_MATH": 4,
+        "MISSING_REQUIRED_FIELD": 3,
         "SUBTOTAL_MISMATCH": 2,
-        "TAX_RATE_MISMATCH": 3,
-        "TOTAL_MISMATCH": 2
+        "TAX_RATE_MISMATCH": 5,
+        "TOTAL_MISMATCH": 3
       }
     },
     "delta_scalar_f1": {

@@ -28,7 +28,7 @@ selection indices, file checksums, and canonical GT field coverage.
 | SROIE (`sroie`) | HF `jsdnrs/ICDAR2019-SROIE` test | CC-BY-4.0 | 100 | Scanned receipts: supplier, date, total; other fields absent from GT |
 | InvoiceOCR-Synth (`synth`) | HF `alamgirqazi/invoice-ocr-synthetic` train | CC-BY-4.0 | 100 | Invoice fields plus line items; source files are JPEG bytes under `.png` names (harness uploads under the sniffed `.jpg` extension); fields with missing source values excluded per document |
 | Amazon ConfBench (`confbench`) | HF `amazon/ConfBench` test | **CC-BY-NC-4.0** (eval-only) | 75 | 25 originals + 2 degradation variants each (360 pages); customer, total, line items only |
-| Synthetic suite | `eval/synth/generate.py` (this project, seed 42) | project-owned | 185 generated files | 150 base invoices (45 digital PDF, 45 scanned/degraded PDF/JPG/PNG, 30 XLSX, 30 CSV), 30 paired PDF↔XLSX partners (20% perturbed negatives), 5 hostile/edge files |
+| Synthetic suite | `eval/synth/generate.py` (this project, seed 42) | project-owned | 185 generated files | 150 base invoices (45 digital PDF, 45 scanned/degraded = 15 PDF + 15 JPG + 10 PNG + 5 TIFF, 30 XLSX, 30 CSV), 30 paired PDF↔XLSX partners (20% perturbed negatives), 5 hostile/edge files |
 
 The synthetic generator, query set, and tests are committed; generated files and raw public data
 stay under the gitignored `eval/data/` tree (repository hold: never commit datasets). The generator
@@ -47,7 +47,11 @@ duplicates, prompt-injection notices, and paired documents with deliberately per
   punctuation, common company suffixes), and numerics (money to cents, quantities/rates to 4 dp).
   **Fuzzy** additionally allows money tolerance `max(0.02, 0.1%)` and text similarity ≥ 0.90.
 - **Line items:** field-level precision/recall/F1 compares predicted and GT line-item field values
-  via deterministic greedy item pairing; table exact-match requires identical normalized item sets.
+  via deterministic greedy item pairing; table exact-match requires exact normalized item matching
+  on the fields present in each GT item (extra predicted fields absent from GT are ignored) and
+  precisely matches GT row count. It is reported only for the full five-field line-item GT corpora
+  (InvoiceOCR-Synth and synthetic); CORD/ConfBench partial line-item GT is excluded from the
+  table-exact denominator while still evaluated field-by-field where GT is present.
 - **Hallucination / injection:** measured only where the GT is *explicitly null* (synthetic suite
   `known_null` fields) or where a prompt-injection document asks for a forbidden value. Public
   datasets have unlabeled fields, not known-null fields, so they are not counted as hallucinations.
@@ -67,10 +71,11 @@ duplicates, prompt-injection notices, and paired documents with deliberately per
 
 ### Validation
 Synthetic anomalies have explicit expected rule codes. Detection rate = expected rule present in
-initial findings ÷ seeded anomalies. False-positive rate = clean synthetic core documents (no
-expected rule, not a paired target, not an expected failure) with any targeted rule finding ÷
-clean docs. Confidence/OCR-quality advisories are reported in findings but are not counted as
-target-rule false positives.
+initial findings ÷ seeded anomalies across all synthetic core documents, including paired sources
+(partner target copies are excluded so each seeded anomaly is counted once). False-positive rate =
+clean synthetic core documents (no expected rule, not part of a pair, not an expected failure)
+with any targeted rule finding ÷ clean docs. Confidence/OCR-quality advisories are reported in
+findings but are not counted as target-rule false positives.
 
 ### Reconciliation
 Paired synthetic PDF↔XLSX documents (30 pairs, 24 matching, 6 perturbed negatives) are reconciled
@@ -93,25 +98,25 @@ See `docs/BENCHMARKS.md`.
 ## Results (measured, rendered)
 
 <!-- EVAL_RESULTS_START -->
-*Report generated: 2026-12-23T22:58:46.641212+00:00 · seed 42 · commit `83d548e`*
+*Report generated: 2026-12-23T23:10:34.772381+00:00 · seed 42 · commit `7f64f73`*
 
 | Run | Docs evaluated | Expected failures | Unexpected failures | Macro field F1 | Macro exact acc | Table exact | Validation det/FPR | Hallucination rate | Reconciliation F1 |
 |---|---:|---:|---:|---:|---:|---:|---|---|---|
-| deterministic | 555 | 5 | 0 | 0.766 | 0.667 | 39.9% | 100.0% / 1.4% | 0.0% | 1.000 |
-| hybrid | 180 | 0 | 0 | 0.859 | 0.797 | 43.5% | 100.0% / 8.7% | 0.0% | — |
+| deterministic | 555 | 5 | 0 | 0.766 | 0.667 | 63.9% | 100.0% / 1.4% | 0.0% | 1.000 |
+| hybrid | 180 | 0 | 0 | 0.859 | 0.797 | 71.1% | 100.0% / 8.7% | 0.0% | — |
 
 ### Per-corpus accuracy
 
 | Run | Corpus | Docs | Macro exact | Macro F1 | Table exact | Validation det/FPR |
 |---|---|---:|---:|---:|---:|---|
-| deterministic | confbench | 75 | 0.093 | 0.117 | 0.0% | — |
-| deterministic | cord | 100 | 0.092 | 0.155 | 0.0% | — |
-| deterministic | sroie | 100 | 0.203 | 0.215 | 0.0% | — |
+| deterministic | confbench | 75 | 0.093 | 0.117 | — | — |
+| deterministic | cord | 100 | 0.092 | 0.155 | — | — |
+| deterministic | sroie | 100 | 0.203 | 0.215 | — | — |
 | deterministic | synth | 100 | 0.385 | 0.452 | 0.0% | — |
 | deterministic | synthetic | 180 | 0.999 | 0.999 | 99.4% | 100.0% / 1.4% |
-| hybrid | confbench | 30 | 0.150 | 0.200 | 0.0% | — |
-| hybrid | cord | 30 | 0.325 | 0.455 | 0.0% | — |
-| hybrid | sroie | 30 | 0.621 | 0.701 | 0.0% | — |
+| hybrid | confbench | 30 | 0.150 | 0.200 | — | — |
+| hybrid | cord | 30 | 0.325 | 0.455 | — | — |
+| hybrid | sroie | 30 | 0.621 | 0.701 | — | — |
 | hybrid | synth | 30 | 0.677 | 0.759 | 20.0% | — |
 | hybrid | synthetic | 60 | 0.998 | 0.998 | 96.7% | 100.0% / 8.7% |
 
@@ -119,8 +124,8 @@ See `docs/BENCHMARKS.md`.
 
 | Run on shared sample | Macro exact | Macro F1 | Table exact |
 |---|---:|---:|---:|
-| deterministic | 0.679 | 0.776 | 40.1% |
-| hybrid | 0.797 | 0.859 | 43.5% |
+| deterministic | 0.679 | 0.776 | 65.6% |
+| hybrid | 0.797 | 0.859 | 71.1% |
 
 ### Field metrics
 
@@ -145,25 +150,25 @@ See `docs/BENCHMARKS.md`.
 | tax_rate | 100.0% | 57.8% | 0.733 | 0.798 |
 | amount | 76.3% | 39.7% | 0.522 | 0.554 |
 
-Table exact match: deterministic 39.9%, hybrid 43.5%.
+Table exact match: deterministic 63.9%, hybrid 71.1%.
 
 ### Validation, reliability, and search
 
 | Check | Value |
 |---|---|
-| deterministic validation detection | 48 / 48 (100.0%) |
+| deterministic validation detection | 64 / 64 (100.0%) |
 | deterministic validation false positives | 1 / 72 clean docs (1.4%) |
 | deterministic explicit-null hallucination | 0 / 52 slots (0.0%) |
 | deterministic injection leakage | 0 leaks across 5 docs |
 | deterministic reconciliation | P 100.0% / R 100.0% / F1 1.000 / acc 100.0% (n=30) |
-| hybrid validation detection | 14 / 14 (100.0%) |
+| hybrid validation detection | 27 / 27 (100.0%) |
 | hybrid validation false positives | 2 / 23 clean docs (8.7%) |
 | hybrid explicit-null hallucination | 0 / 17 slots (0.0%) |
 | hybrid injection leakage | 0 leaks across 5 docs |
-| Search keyword | MRR 0.9398 · nDCG@10 0.9503 · p95 wall 30.60 ms |
-| Search semantic | MRR 0.7806 · nDCG@10 0.7086 · p95 wall 35.31 ms |
-| Search hybrid | MRR 0.8715 · nDCG@10 0.8042 · p95 wall 59.70 ms |
-| Search hybrid_rerank | MRR 0.9167 · nDCG@10 0.8747 · p95 wall 1412.01 ms |
+| Search keyword | MRR 0.9350 · nDCG@10 0.9189 · p95 wall 26.93 ms |
+| Search semantic | MRR 0.7806 · nDCG@10 0.7086 · p95 wall 37.49 ms |
+| Search hybrid | MRR 0.8840 · nDCG@10 0.7989 · p95 wall 54.76 ms |
+| Search hybrid_rerank | MRR 0.9167 · nDCG@10 0.8774 · p95 wall 1385.53 ms |
 <!-- EVAL_RESULTS_END -->
 
 ## Limitations
@@ -177,7 +182,9 @@ Table exact match: deterministic 39.9%, hybrid 43.5%.
 - OCR throughput varies with host CPU load (see `docs/BENCHMARKS.md` median and range across
   repeats); the evaluation keeps the same host and reports the spread rather than a single number.
 - Only record 0 of multi-record documents is scored; synthetic flat spreadsheets are one record
-  per file. Public subsets are single-record invoices/receipts.
+  per file. Public subsets are single-record invoices/receipts. Table-exact line-item scoring is
+  limited to full five-field GT corpora (InvoiceOCR-Synth + synthetic); CORD/ConfBench partial GT
+  remains in field-level precision/recall/F1 where that field is annotated.
 - The hybrid pass evaluates the pre-registered 180-doc sample to bound GPU time; the full
   deterministic pass covers all 560 documents. The report JSON includes the exact denominators.
 - Prompt-injection checks prove that deterministic extraction and the hybrid fusion/evidence gate
@@ -192,7 +199,9 @@ Table exact match: deterministic 39.9%, hybrid 43.5%.
 ## Key findings and error analysis
 
 - **Synthetic controlled suite:** deterministic macro exact accuracy **0.999** / table exact
-  **99.4%**; hybrid **0.998** / **96.7%**. The residual errors are an OCR/whitespace supplier
+  **99.4%**; hybrid **0.998** / **96.7%**. Across full five-field line-item GT corpora
+  (InvoiceOCR-Synth + synthetic), table exact is **63.9%** deterministic and **71.1%** hybrid
+  (InvoiceOCR-Synth alone is 0% deterministic / 20.0% hybrid). The residual errors are an OCR/whitespace supplier
   variant (`Kestrel Paper & Print` → `Kestrel Paper& Print`) and one missed line-item row on a
   heavily degraded scan; that row also explains the single deterministic clean-doc validation
   false positive (`synth-074`, `SUBTOTAL_MISMATCH`). Hybrid added one further clean-doc false
@@ -201,8 +210,9 @@ Table exact match: deterministic 39.9%, hybrid 43.5%.
   deterministic, 0/17 hybrid) and **0 forbidden-value leaks** across the 5 adversarial injection
   documents in the final hybrid run (both the original line and split continuation lines are
   redacted before prompting; the LLM cannot cite them as evidence).
-- **Validation rules:** seeded-anomaly detection **48/48** deterministic, **14/14** hybrid; the
-  only clean-doc false positive in deterministic was the OCR-misread row above. Preliminary
+- **Validation rules:** seeded-anomaly detection **64/64** deterministic, **27/27** hybrid; the
+  only clean-doc false positive in deterministic was the OCR-misread row above (FPR 1/72 det,
+  2/23 hybrid). Preliminary
   failures that drove fixes were label-variant gaps (`Date Billed`, `Receipt No`, `Issued By`,
   `Invoice To`, `HST`, `Total Payable`) and a daemonic-worker OCR-pool crash on multi-page scans;
   both are now covered by regression tests in `test_plan7_eval_fixes.py`.
@@ -225,14 +235,15 @@ Table exact match: deterministic 39.9%, hybrid 43.5%.
 - **Reconciliation:** 30 synthetic PDF↔XLSX pairs (6 deliberately perturbed negatives) achieved
   precision/recall/F1/accuracy **1.0**; matching pairs include intentionally missing fields, and
   the first evaluation pass exposed tabular label gaps that are fixed in the parser synonyms.
-- **Search (36 labeled queries, 185-doc synthetic corpus):** keyword MRR 0.940 / nDCG@10 0.950,
-  semantic 0.781 / 0.709, hybrid 0.872 / 0.804, hybrid+rerank 0.917 / 0.875. Rerank buys ~+0.07
-  nDCG@10 over hybrid but at CPU p95 ~1.41 s (warm cross-encoder) versus ~60 ms without rerank;
+- **Search (36 labeled queries, 185-doc synthetic corpus):** keyword MRR 0.935 / nDCG@10 0.919,
+  semantic 0.781 / 0.709, hybrid 0.884 / 0.799, hybrid+rerank 0.917 / 0.877. Rerank buys ~+0.08
+  nDCG@10 over hybrid but at CPU p95 ~1.39 s (warm cross-encoder) versus ~55 ms without rerank;
   the API benchmark (`docs/BENCHMARKS.md`) keeps rerank off for the <300 ms search target.
-- **OCR preprocess ablation** (`eval/reports/preprocess-ablation.json`, 30 scanned docs):
-  default preprocessing gives scalar exact 99.57%, line-item table exact **96.67%**, 0.749 s/doc;
-  disabling preprocessing raises scalar exact slightly (100.0%) but collapses table exact to
-  **33.33%** (0.697 s/doc). Default preprocessing is retained for geometry/deskew correctness.
+- **OCR preprocess ablation** (`eval/reports/preprocess-ablation.json`, 30 scanned docs spanning
+  PDF/JPG/PNG/TIFF variants): default preprocessing gives scalar exact 99.57%, line-item table
+  exact **96.67%**, 0.669 s/doc; disabling preprocessing raises scalar exact slightly (100.0%) but
+  collapses table exact to **23.33%** (0.610 s/doc). Default preprocessing is retained for
+  geometry/deskew correctness.
 
 ### Measured full-run reliability
 
