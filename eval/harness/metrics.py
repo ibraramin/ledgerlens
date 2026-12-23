@@ -196,13 +196,54 @@ def prf(tp: int, fp: int, fn: int) -> dict[str, float | int]:
     return {"tp": tp, "fp": fp, "fn": fn, "precision": precision, "recall": recall, "f1": f1}
 
 
-def _line_item_sort_key(item: dict[str, Any]) -> tuple[str, ...]:
-    # Use typed strings so mixed present/absent fields remain comparable when sorted.
-    return tuple(
-        ""
-        if item.get(field) is None
-        else f"v:{normalize_value(field, item.get(field))}"
-        for field in LINE_ITEM_FIELDS
+def _line_items_table_exact(
+    gt_items: list[dict[str, Any]], pred_items: list[dict[str, Any]]
+) -> bool:
+    """Exact table match over only the fields present in each GT item (ADR-0005).
+
+    Predicted extra fields the GT omits are ignored; missing/extra rows or any
+    mismatch on a GT-present field fail. Uses exact bipartite matching.
+    """
+    if not gt_items or len(gt_items) != len(pred_items):
+        return False
+    options: list[list[int]] = []
+    for gt_item in gt_items:
+        fields = [field for field in LINE_ITEM_FIELDS if gt_item.get(field) is not None]
+        opts = [
+            pi
+            for pi, pred_item in enumerate(pred_items)
+            if all(
+                pred_item.get(field) is not None
+                and values_exact(field, gt_item.get(field), pred_item.get(field))
+                for field in fields
+            )
+        ]
+        if not opts:
+            return False
+        options.append(opts)
+    matched_pred: dict[int, int] = {}
+
+    def _assign(gi: int, seen: set[int]) -> bool:
+        for pi in options[gi]:
+            if pi in seen:
+                continue
+            seen.add(pi)
+            if pi not in matched_pred or _assign(matched_pred[pi], seen):
+                matched_pred[pi] = gi
+                return True
+        return False
+
+    return all(_assign(gi, set()) for gi in range(len(gt_items)))
+
+
+def _complete_line_item_gt(doc: dict[str, Any]) -> bool:
+    items = (doc.get("gt") or {}).get("line_items")
+    if not isinstance(items, list) or not items:
+        return False
+    return all(
+        isinstance(item, dict)
+        and all(item.get(field) is not None for field in LINE_ITEM_FIELDS)
+        for item in items
     )
 
 
@@ -303,9 +344,8 @@ def evaluate_extraction(
                 "evaluated": True,
                 **prf(tp, pred_count - tp, gt_count - tp),
             }
-        gt_keys = sorted(_line_item_sort_key(item) for item in gt_items)
-        pred_keys = sorted(_line_item_sort_key(item) for item in pred_items)
-        line_result["table_exact"] = bool(gt_items) and gt_keys == pred_keys
+        line_result["table_exact"] = _line_items_table_exact(gt_items, pred_items)
+        line_result["table_exact_version"] = 2
         line_result["gt_count"] = len(gt_items)
         line_result["pred_count"] = len(pred_items)
         line_result["matched_count"] = len(pairs)
@@ -440,11 +480,15 @@ def aggregate_results(
 
         line = result.get("line_items") or {}
         if line.get("evaluated"):
-            section["table_evaluated_docs"] += 1
-            overall_table["evaluated_docs"] += 1
-            if line.get("table_exact"):
-                section["table_exact_docs"] += 1
-                overall_table["exact_docs"] += 1
+            # Old raw artifacts only carry the legacy table_exact; restrict those to
+            # full-schema GT docs. New evaluations mark version 2 and can include all.
+            table_eligible = line.get("table_exact_version") == 2 or _complete_line_item_gt(doc)
+            if table_eligible:
+                section["table_evaluated_docs"] += 1
+                overall_table["evaluated_docs"] += 1
+                if line.get("table_exact"):
+                    section["table_exact_docs"] += 1
+                    overall_table["exact_docs"] += 1
             for field in LINE_ITEM_FIELDS:
                 fmetrics = (line.get("fields") or {}).get(field) or {}
                 if not fmetrics.get("evaluated"):
@@ -468,7 +512,7 @@ def aggregate_results(
         detected = set(result.get("detected_rules") or [])
         # Validation detection/FPR is defined on the synthetic suite only; paired
         # documents intentionally share invoice numbers/totals and are excluded.
-        validation_scope = subset == "synthetic" and not doc.get("pair_id")
+        validation_scope = subset == "synthetic" and doc.get("pair_role") != "target"
         if validation_scope:
             for rule in expected:
                 validation["expected_instances"] += 1
@@ -480,7 +524,13 @@ def aggregate_results(
                     )
             for rule in detected:
                 rule_counts[rule] += 1
-            if not expected and not doc.get("expected_failure_codes"):
+            # Clean FPR excludes pair sources/targets (their intentional shared invoice
+            # key would otherwise produce legitimate duplicate advisories).
+            if (
+                not expected
+                and not doc.get("expected_failure_codes")
+                and not doc.get("pair_id")
+            ):
                 validation["clean_docs"] += 1
                 unexpected = result.get("unexpected_target_rules") or []
                 if unexpected:

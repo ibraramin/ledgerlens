@@ -45,6 +45,8 @@ def test_synthetic_full_corpus_counts_and_holds(tmp_path):
     layouts = {d["layout"] for d in core}
     assert len(layouts) >= 10
     assert len({d["variant"] for d in core}) >= 5
+    suffixes = {Path(d["filename"]).suffix for d in core if d["kind"] == "image"}
+    assert {".jpg", ".png", ".tiff"} <= suffixes
     assert any(d["forbidden_values"] for d in core)
     pairs = [d for d in docs if d["pair_id"]]
     assert len({d["pair_id"] for d in pairs}) == 30

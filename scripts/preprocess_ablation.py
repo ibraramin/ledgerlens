@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 import time
 from pathlib import Path
@@ -48,7 +49,12 @@ def _select_docs(count: int) -> list[dict[str, Any]]:
         and not doc.get("expected_failure_codes")
     ]
     docs.sort(key=lambda item: int((item.get("meta") or {}).get("index", 0)))
-    return docs[:count]
+    if len(docs) <= count:
+        return docs
+    # Deterministic spread across PDF/JPG/PNG/TIFF variants (not just first indexes).
+    selected = random.Random(42).sample(docs, count)
+    selected.sort(key=lambda item: int((item.get("meta") or {}).get("index", 0)))
+    return selected
 
 
 def _run_mode(

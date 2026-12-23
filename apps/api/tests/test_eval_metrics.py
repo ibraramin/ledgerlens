@@ -201,3 +201,58 @@ def test_reconciliation_metrics_confusion():
     assert metrics["precision"] == 0.6667
     assert metrics["accuracy"] == 0.6
     assert metrics["total"] == 5
+
+
+def test_table_exact_ignores_fields_absent_from_gt():
+    doc = _doc(
+        present_fields=["line_items"],
+        gt={"line_items": [{"description": "Widget", "quantity": 2, "amount": 50.0}]},
+    )
+    pred = {
+        "line_items": [
+            {
+                "description": "Widget",
+                "quantity": 2,
+                "amount": 50.0,
+                "unit_price": 25.0,  # GT does not annotate unit_price/tax_rate
+                "tax_rate": 10.0,
+            }
+        ]
+    }
+    result = evaluate_extraction(doc, pred, [])
+    assert result["line_items"]["table_exact"] is True
+    assert result["line_items"]["table_exact_version"] == 2
+
+
+def test_validation_includes_pair_sources_in_detection_but_excludes_pair_fpr():
+    source = _doc(
+        id="pair-src",
+        expected_rules=["TOTAL_MISMATCH"],
+        pair_id="pair-1",
+        pair_role="source",
+    )
+    target = _doc(
+        id="pair-tgt",
+        expected_rules=["TOTAL_MISMATCH"],
+        pair_id="pair-1",
+        pair_role="target",
+    )
+    clean_pair = _doc(id="pair-clean", expected_rules=[], pair_id="pair-2", pair_role="source")
+    clean = _doc(id="clean", expected_rules=[])
+    data = dict(source["gt"])
+    findings = [{"rule_code": "TOTAL_MISMATCH"}]
+    results = [
+        evaluate_extraction(source, data, findings),
+        evaluate_extraction(target, data, findings),
+        evaluate_extraction(clean_pair, dict(clean_pair["gt"]), [{"rule_code": "TOTAL_MISMATCH"}]),
+        evaluate_extraction(clean, dict(clean["gt"]), [{"rule_code": "TOTAL_MISMATCH"}]),
+    ]
+    agg = aggregate_results(
+        {"pair-src": source, "pair-tgt": target, "pair-clean": clean_pair, "clean": clean},
+        results,
+    )
+    validation = agg["validation"]
+    assert validation["expected_instances"] == 1  # target excluded, source included
+    assert validation["detected_instances"] == 1
+    assert validation["clean_docs"] == 1  # pair docs excluded from FPR denominator
+    assert validation["clean_docs_with_target_rule"] == 1

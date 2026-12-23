@@ -71,13 +71,13 @@ def merge_reports(
         det_sample = aggregate_results(
             shared_docs,
             det_subset,
-            reconciliation=deterministic_raw.get("reconciliation") or {},
+            reconciliation={},
             failures=[],
         )
         hyb_sample = aggregate_results(
             hyb_docs,
             hybrid_raw.get("results", []),
-            reconciliation=hybrid_raw.get("reconciliation") or {},
+            reconciliation={},
             failures=[],
         )
         delta_fields: dict[str, float] = {}
@@ -96,7 +96,7 @@ def merge_reports(
     report = {
         "schema": "ledgerlens-eval/1",
         "generated_at": datetime.now(UTC).isoformat(),
-        "seed": 42,
+        "seed": int(deterministic_raw.get("seed", 42)),
         "git_commit": deterministic_raw.get("git_commit"),
         "environment": deterministic_raw.get("environment"),
         "runs": runs,
@@ -201,11 +201,15 @@ def render_results_block(report: dict[str, Any]) -> str:
                     f"{_pct(val.get('detection_rate'))} / "
                     f"{_pct(val.get('false_positive_rate'))}"
                 )
+            table_cell = (
+                _pct(section.get("table_exact_rate"))
+                if section.get("table_evaluated_docs")
+                else "—"
+            )
             lines.append(
                 f"| {label} | {subset} | {section.get('documents_evaluated', 0)} | "
                 f"{_num(_macro(scalars, 'exact_accuracy'))} | "
-                f"{_num(_macro(scalars, 'f1'))} | "
-                f"{_pct(section.get('table_exact_rate'))} | {det_rate or '—'} |"
+                f"{_num(_macro(scalars, 'f1'))} | {table_cell} | {det_rate or '—'} |"
             )
     ablation = report.get("ablation")
     if ablation:
@@ -218,10 +222,11 @@ def render_results_block(report: dict[str, Any]) -> str:
         ]
         for label, key in (("deterministic", "deterministic"), ("hybrid", "hybrid")):
             sample = (ablation or {}).get(key) or {}
+            table = sample.get("table_exact") or {}
+            table_cell = _pct(table.get("table_exact_rate")) if table.get("evaluated_docs") else "—"
             lines.append(
                 f"| {label} | {_num(_macro(sample.get('scalar') or {}, 'exact_accuracy'))} | "
-                f"{_num(_macro(sample.get('scalar') or {}, 'f1'))} | "
-                f"{_pct((sample.get('table_exact') or {}).get('table_exact_rate'))} |"
+                f"{_num(_macro(sample.get('scalar') or {}, 'f1'))} | {table_cell} |"
             )
     lines += [
         "",

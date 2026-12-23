@@ -295,6 +295,7 @@ def run_eval(
     token_label: str = "provided",
     mode: str = "deterministic",
     suite: str = "all",
+    seed: int = 42,
     batch_prefix: str = "eval",
     document_timeout_s: float = 600.0,
     wait_workers: int = 16,
@@ -555,6 +556,10 @@ def run_eval(
         search: dict[str, Any] | None = None
         if search_queries_path is not None and search_queries_path.exists():
             query_payload = json.loads(search_queries_path.read_text(encoding="utf-8"))
+            try:
+                query_label = str(search_queries_path.resolve().relative_to(repo_root.resolve()))
+            except ValueError:
+                query_label = str(search_queries_path)
             queries = (
                 query_payload.get("queries")
                 if isinstance(query_payload, dict)
@@ -562,7 +567,7 @@ def run_eval(
             )
             synthetic_batch = batch_ids.get("synthetic")
             search = {
-                "query_file": str(search_queries_path),
+                "query_file": query_label,
                 "batch_id": synthetic_batch,
                 "modes": _search_metrics(
                     api,
@@ -595,7 +600,7 @@ def run_eval(
             "generated_at": _now_iso(),
             "mode": mode,
             "suite": suite,
-            "seed": 42,
+            "seed": seed,
             "git_commit": _git_commit(repo_root),
             "environment": env,
             "documents": docs,

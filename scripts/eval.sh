@@ -77,8 +77,8 @@ ensure_llm() {
     return 0
   fi
   echo "== starting local llama-server"
-  bash "$ROOT/scripts/start_llm.sh"
   LLM_STARTED=1
+  bash "$ROOT/scripts/start_llm.sh"
   for _ in $(seq 1 180); do
     if curl -fsS --max-time 2 http://127.0.0.1:8081/health 2>/dev/null | grep -q ok; then
       echo "== llama-server healthy"
@@ -160,8 +160,8 @@ start_stack() { # $1 = deterministic|hybrid
   if [ "$mode" = "hybrid" ]; then
     services+=(worker-llm)
   fi
-  "${CURRENT_COMPOSE[@]}" up -d --build --wait "${services[@]}"
   STACK_STARTED=1
+  "${CURRENT_COMPOSE[@]}" up -d --build --wait "${services[@]}"
   for _ in $(seq 1 120); do
     if curl -fsS "$API/ready" | grep -q '"status":"ready"'; then
       break
@@ -197,13 +197,13 @@ run_pass() { # $1 = deterministic|hybrid, $2 = raw output path, $3 = extra args
   token="$(make_token "$mode")"
   if [ "$mode" = "hybrid" ]; then
     # shellcheck disable=SC2086
-    uv run --project "$ROOT/apps/api" python -m eval.harness run \
-      --suite all --mode hybrid --api "$API" --token "$token" \
+    LL_EVAL_TOKEN="$token" uv run --project "$ROOT/apps/api" python -m eval.harness run \
+      --suite all --mode hybrid --api "$API" \
       --hybrid-sample --out "$out" --timeout 900 --batch-prefix "eval-$STAMP-hybrid" $extra
   else
     # shellcheck disable=SC2086
-    uv run --project "$ROOT/apps/api" python -m eval.harness run \
-      --suite "$SUITE" --mode deterministic --api "$API" --token "$token" \
+    LL_EVAL_TOKEN="$token" uv run --project "$ROOT/apps/api" python -m eval.harness run \
+      --suite "$SUITE" --mode deterministic --api "$API" \
       --out "$out" --timeout 900 --batch-prefix "eval-$STAMP-det" $extra
   fi
   stop_stack

@@ -790,13 +790,18 @@ def generate_synthetic_corpus(
             variant = f"degraded_L{(index - 60) % 3}"
             filename = path.name
         elif index < 90:
-            ext = "png"
-            path = out_dir / f"{base}_scan.png"
             tmp = out_dir / f".{base}_src.pdf"
             _write_pdf(lines, tmp, template)
             image = _render_scan(tmp, (index - 75) % 3, seed + index)
             tmp.unlink(missing_ok=True)
-            image.save(path, format="PNG")
+            if index in {75, 79, 85, 87, 88}:
+                ext = "tiff"
+                path = out_dir / f"{base}_scan.tiff"
+                image.save(path, format="TIFF")
+            else:
+                ext = "png"
+                path = out_dir / f"{base}_scan.png"
+                image.save(path, format="PNG")
             kind = "image"
             variant = f"degraded_L{(index - 75) % 3}"
             filename = path.name

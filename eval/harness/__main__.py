@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -39,6 +40,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         token=args.token,
         mode=args.mode,
         suite=args.suite,
+        seed=args.seed,
         batch_prefix=args.batch_prefix,
         document_timeout_s=args.timeout,
         wait_workers=args.wait_workers,
@@ -50,10 +52,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(raw, indent=2, default=str) + "\n", encoding="utf-8")
     print(
-        f"EVAL RUN OK mode={raw['mode']} docs={len(docs)} completed={len(raw['results'])} "
+        f"EVAL RUN mode={raw['mode']} docs={len(docs)} completed={len(raw['results'])} "
         f"failures={len(raw['failures'])} expected_failures={len(raw['expected_failures'])}",
         flush=True,
     )
+    if raw["failures"]:
+        print(
+            f"ERROR: {len(raw['failures'])} unexpected document failures; see {out}",
+            file=sys.stderr,
+        )
+        return 1
+    print("EVAL RUN OK", flush=True)
     return 0
 
 
@@ -110,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--suite", choices=SUITES, default="all")
     run.add_argument("--mode", choices=("deterministic", "hybrid"), default="deterministic")
     run.add_argument("--api", default="http://127.0.0.1:8000")
-    run.add_argument("--token", required=True)
+    run.add_argument("--token", default=os.environ.get("LL_EVAL_TOKEN", ""))
     run.add_argument("--out", required=True)
     run.add_argument("--repo-root", default=".")
     run.add_argument("--seed", type=int, default=42)
@@ -158,6 +167,8 @@ def main(argv: list[str] | None = None) -> int:
         argv = ["check-report", *argv]
     parser = build_parser()
     args = parser.parse_args(argv)
+    if getattr(args, "func", None) is _cmd_run and not args.token:
+        parser.error("--token or LL_EVAL_TOKEN is required")
     return int(args.func(args))
 
 
