@@ -51,7 +51,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   token management; admin-only `/api/v1/admin/stats` (403 tests); atomic refresh `SET NX` claim;
   trusted-IP-only login rate limit (`X-Real-IP` / right-most XFF, forged Bearer ignored); seed
   rotates admin password hash/role/active; GC serialised with uploads via Postgres advisory lock +
-  blob-reuse mtime touch; cross-tab refresh preserves winner; `GZipMiddleware` + nginx gzip; Celery
+  blob-reuse mtime touch; cross-tab refresh preserves winner; API `GZipMiddleware` JSON gzip; Celery
   worker event heartbeat + derived hard time limit; per-machine secrets generated into gitignored
   `deploy/.env` by `scripts/lib/ensure_env.sh` (no committed working defaults); bare-JWT log
   redaction; bounded asset URL cache; `alembic_check.sh` added to the 6-command gate.

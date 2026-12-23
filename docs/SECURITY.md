@@ -16,7 +16,7 @@ no cloud LLM/OCR key requirement and no public deployment in the default compose
 | Refresh token | HS256 JWT (`type=refresh`, `jti`), 7 day TTL (`LL_REFRESH_TOKEN_TTL_S`); **single-use atomic rotation** — the presented refresh `jti` is consumed with Redis `SET NX` (concurrent replays cannot both succeed); replay returns 401. Cross-tab refresh failures only clear storage if the stored refresh token is still the one that failed (a tab never wipes another tab's freshly rotated session) |
 | Logout | `POST /api/v1/auth/logout` revokes both the Bearer access `jti` and the supplied refresh `jti` in Redis until their natural expiry (204) |
 | Admin seed | On startup lifespan, `LL_ADMIN_EMAIL` + `LL_ADMIN_PASSWORD` are hashed and upserted (idempotent); when the env password differs from the stored hash the hash is rotated, and role/active state are restored. Secrets are never logged |
-| JWT secret | `LL_JWT_SECRET` env only; if unset an ephemeral per-process secret is generated (restart invalidates tokens). **No working secrets are committed:** `.env.example` leaves the secret/Admin-password blank and `scripts/lib/ensure_env.sh` generates random per-machine values into gitignored `deploy/.env` (compose requires them) |
+| JWT secret | `LL_JWT_SECRET` env only; if unset an ephemeral per-process secret is generated (restart invalidates tokens). **No working auth secrets are committed:** `.env.example` leaves the JWT secret and admin password blank and `scripts/lib/ensure_env.sh` generates random per-machine values into gitignored `deploy/.env` (compose requires them). The compose Postgres password remains the documented local-development value for the 127.0.0.1-bound DB |
 | Local bypass | `LL_AUTH_DISABLED=true` disables auth checks. **Default is `false`** (secure by default); only tests/conftest and explicit local use set it |
 | Protected surface | Every data router (`documents`, `content`, `extraction`, `search`, `reconciliations`, `exports`, `stats`, `jobs`, `events` SSE, `tokens`, `/metrics`, `/api/v1/admin/stats`) requires a valid Bearer principal; `/docs`, `/redoc`, `/openapi.json` are gated too when auth is enabled. Public: `/health`, `/ready`, `/api/v1/system/info` (non-secret config), `/api/v1/auth/login`, `/api/v1/auth/refresh` |
 | Roles | `require_admin` gates `GET /api/v1/admin/stats` (operational counters: documents/jobs by status, users, tokens); non-admin principals get 403 `FORBIDDEN` |
@@ -78,10 +78,11 @@ benchmarks via `LL_RATE_LIMIT_ENABLED=false`.
   jobs; the worker survives and a following valid document completes.
 - API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: strict-origin-when-cross-origin`, `Cache-Control: no-store` (unless set by the
-  route, e.g. page images) and CORS restricted to `LL_CORS_ORIGINS`. JSON responses ≥500 bytes are
-  gzip-compressed by `GZipMiddleware`; nginx enables gzip for static/API text assets and adds a
-  strict CSP (`default-src 'self'; … connect-src 'self' blob:; worker-src 'self' blob:;
-  frame-ancestors 'none'`). The Vite demo meta-CSP includes the same `connect-src blob:`.
+  route, e.g. page images) and CORS restricted to `LL_CORS_ORIGINS`. API JSON responses ≥500 bytes
+  are gzip-compressed by `GZipMiddleware`; nginx does not enable gzip for the static web bundle in
+  this local deployment profile, and adds a strict CSP (`default-src 'self'; … connect-src 'self'
+  blob:; worker-src 'self' blob:; frame-ancestors 'none'`). The Vite demo meta-CSP includes the
+  same `connect-src blob:`.
 
 ## Prompt-injection defense & AI disclosure
 
@@ -159,7 +160,11 @@ and deterministic code; no cloud API keys are required.
 - Refresh-token revocation state is in Redis (not durable across Redis loss): after an outage a
   rotated/revoked refresh token can work until its 7-day expiry unless Redis data persists.
 - Local HTTP compose is for laptop use; TLS termination and secret rotation belong to a real
-  deployment (out of scope per ADR-0004).
+  deployment (out of scope per ADR-0004). nginx static-asset gzip is not enabled (API JSON is
+  gzipped by middleware); the default bucket keys on the presented Bearer digest so a caller
+  rotating junk Bearer headers on unauthenticated endpoints can avoid the 120/min bucket (they
+  still receive 401/429 from auth/login rules); the web asset cache keeps up to 50 blob URLs until
+  page unload.
 
 ## Verification commands
 

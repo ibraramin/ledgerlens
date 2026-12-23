@@ -78,7 +78,7 @@
   admin password hash/role/active state on env change, atomic refresh `SET NX` claim, rate-limit
   login bucket keyed by trusted IP (right-most XFF / `X-Real-IP`, ignoring forged bearer), GC/upload
   serialised via Postgres advisory lock + blob-reuse mtime touch, cross-tab refresh preserves the
-  winning tab session, gzip middleware + nginx gzip, worker event heartbeat config, alembic check
+  winning tab session, API `GZipMiddleware` gzip (nginx static gzip intentionally not enabled), worker event heartbeat config, alembic check
   added to the gate, no committed working secrets (`scripts/lib/ensure_env.sh` generates per-machine
   secrets into gitignored `deploy/.env`).
 
