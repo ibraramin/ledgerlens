@@ -165,41 +165,39 @@ def gc_orphan_blobs(
     removed_temp = 0
     with factory() as session:
         # Serialise GC against upload commits (which take the same transaction-level
-        # advisory lock before committing blobs), so a blob reused by an in-flight
-        # upload can never be deleted between the reference snapshot and unlink.
-        session.execute(text("SELECT pg_advisory_lock(:key)"), {"key": BLOB_GC_LOCK_KEY})
-        try:
-            referenced = {
-                str(path)
-                for path in session.scalars(select(Document.storage_path)).all()
-                if path
-            }
-            blobs_dir = root / "blobs"
-            if blobs_dir.is_dir():
-                for path in blobs_dir.glob("*/*"):
-                    if not path.is_file():
+        # advisory lock before committing blobs). Using a TRANSACTION-scoped lock means
+        # commit/rollback/connection-close always releases it — an error during the scan
+        # can never leak a session-level lock onto a pooled connection.
+        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": BLOB_GC_LOCK_KEY})
+        referenced = {
+            str(path)
+            for path in session.scalars(select(Document.storage_path)).all()
+            if path
+        }
+        blobs_dir = root / "blobs"
+        if blobs_dir.is_dir():
+            for path in blobs_dir.glob("*/*"):
+                if not path.is_file():
+                    continue
+                try:
+                    rel = path.relative_to(root).as_posix()
+                    if rel in referenced:
                         continue
-                    try:
-                        rel = path.relative_to(root).as_posix()
-                        if rel in referenced:
-                            continue
-                        if path.stat().st_mtime < cutoff:
-                            path.unlink(missing_ok=True)
-                            removed_blobs += 1
-                    except OSError:
-                        continue
-            tmp_dir = root / "tmp"
-            if tmp_dir.is_dir():
-                for path in tmp_dir.glob("*.part"):
-                    try:
-                        if path.is_file() and path.stat().st_mtime < cutoff:
-                            path.unlink(missing_ok=True)
-                            removed_temp += 1
-                    except OSError:
-                        continue
-            session.commit()
-        finally:
-            session.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": BLOB_GC_LOCK_KEY})
+                    if path.stat().st_mtime < cutoff:
+                        path.unlink(missing_ok=True)
+                        removed_blobs += 1
+                except OSError:
+                    continue
+        tmp_dir = root / "tmp"
+        if tmp_dir.is_dir():
+            for path in tmp_dir.glob("*.part"):
+                try:
+                    if path.is_file() and path.stat().st_mtime < cutoff:
+                        path.unlink(missing_ok=True)
+                        removed_temp += 1
+                except OSError:
+                    continue
+        session.commit()
     return {
         "removed_blobs": removed_blobs,
         "removed_temp": removed_temp,

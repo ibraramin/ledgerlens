@@ -305,6 +305,29 @@ def test_gc_orphan_blobs_and_staging_files(client: TestClient) -> None:
         assert (root / doc.storage_path).is_file()
 
 
+def test_gc_releases_advisory_lock_on_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A scan error must not leak a session-level advisory lock onto the pool."""
+    from sqlalchemy import text
+
+    from ledgerlens.storage import BLOB_GC_LOCK_KEY
+
+    (tmp_path / "blobs").mkdir(parents=True, exist_ok=True)
+
+    def boom(self: Path, pattern: str) -> Any:
+        raise RuntimeError("simulated scan failure")
+
+    monkeypatch.setattr(Path, "glob", boom)
+    with pytest.raises(RuntimeError):
+        gc_orphan_blobs(grace_s=0, storage_dir=tmp_path)
+    # The transaction-scoped lock was released by rollback/close: we can take it again
+    # immediately (a leaked session lock would block this forever).
+    with get_sessionmaker()() as session:
+        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": BLOB_GC_LOCK_KEY})
+        session.rollback()
+
+
 def test_redis_down_reads_degrade_without_failing(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

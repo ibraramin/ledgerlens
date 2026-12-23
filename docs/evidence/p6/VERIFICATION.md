@@ -28,6 +28,14 @@ Final log: `/var/tmp/opencode/gates/gate-20261223-172506.log` — ends `--- PASS
 | 5 | `bash scripts/bench.sh` | writes `eval/reports/perf-20261223-172908.json`; renders `docs/BENCHMARKS.md`; verifies the doc directly against the merged report (`render_benchmarks.py --report … --check`) → `BENCH OK` |
 | 6 | `bash scripts/alembic_check.sh` | compose DB up, `alembic upgrade head`, `alembic check` → **PASS** (no schema drift; no new migration required — `users`/`api_tokens` already existed) |
 
+**Post-panel GC lock fix (code tip after `1af8258` docs + `4dc7596`):** `recovery.py` now uses a
+transaction-scoped `pg_advisory_xact_lock` (leak-proof on scan errors) with regression test
+`test_gc_releases_advisory_lock_on_error`. Affected checks re-run via
+`bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/auth_smoke.sh"` →
+`/var/tmp/opencode/gates/gate-20261223-173445.log` **PASS 2/2** (pytest **286 passed**, ruff/mypy
+clean, `AUTH-SMOKE OK`). The full 6-command gate above ran on the code tip before this two-line
+recovery change; all other commands (web/e2e/bench/alembic) are unaffected by it.
+
 ## Claim → evidence
 
 | Claim | Evidence (code / test / artifact) | Observed |
@@ -45,7 +53,7 @@ Final log: `/var/tmp/opencode/gates/gate-20261223-172506.log` — ends `--- PASS
 | Structured logs + redaction + request_id | `observability/logging_config.py`; `test_redact_processor_scrubs_keys_and_token_patterns`, `test_json_request_log_has_request_id_and_no_bearer`, `test_structured_logger_redacts_stdio` | Bearer tokens, `ll_…` API tokens, bare JWTs (`eyJ…`) and password/secret fields `[REDACTED]`; `http_request` has request_id/method/path/status/duration_ms |
 | Metrics | `observability/metrics.py` + `health.py /metrics` (`require_metrics_access`); `test_metrics_endpoint_open_when_auth_disabled`, `test_metrics_requires_metrics_token_or_principal`, `test_ocr_pages_metric_increments`; auth smoke | 401 unauth; `LL_METRICS_TOKEN` or valid principal 200; request count/histograms, jobs/documents gauges, OCR pages, LLM, stage durations; no tokens/passwords in output |
 | Stale-claim recovery (`processing` lease expiry) | `pipeline/recovery.py`, beat task `ledgerlens.recover_stale_claims`; `test_stale_claim_requeues_and_ignores_fresh_processing`, `test_stale_claim_exhausted_marks_failed_structured`, `test_recovery_requeues_real_document_and_reprocesses` | stale doc requeued (attempt 2) + `document.recovered`; fresh untouched; exhausted → failed `STALE_CLAIM`; real fixture re-completed |
-| Orphan blob GC under lock; blob reuse touches mtime | `pipeline/recovery.py::gc_orphan_blobs` (Postgres advisory lock shared with upload phase 3), `storage.py` (`BLOB_GC_LOCK_KEY`, `commit` touch), `documents.py` phase 3 xact lock; `test_gc_orphan_blobs_and_staging_files`, `test_blob_reuse_refreshes_mtime` | old orphan blob + old `.part` removed; fresh orphans + referenced blob retained; reused blob mtime refreshed |
+| Orphan blob GC under lock; blob reuse touches mtime | `pipeline/recovery.py::gc_orphan_blobs` (transaction-scoped `pg_advisory_xact_lock` shared with upload phase 3; auto-released on commit/rollback so scan errors cannot leak it), `storage.py` (`BLOB_GC_LOCK_KEY`, `commit` touch), `documents.py` phase 3 xact lock; `test_gc_orphan_blobs_and_staging_files`, `test_blob_reuse_refreshes_mtime`, `test_gc_releases_advisory_lock_on_error` | old orphan blob + old `.part` removed; fresh orphans + referenced blob retained; reused blob mtime refreshed; lock acquirable immediately after a simulated scan failure |
 | Retries/backoff/timeouts + soft limit + worker heartbeat | `pipeline/tasks.py`, `celery_app.py`; `test_compute_retry_delay_backoff_and_cap`, `test_transient_db_error_requeues_then_completes`, `test_transient_retries_exhausted_fail_structured`, `test_soft_time_limit_marks_timeout`, `test_celery_reliability_configuration` | OperationalError → queued/attempt+1/`job.retry_scheduled` → next delivery completes; exhausted → failed `INTERNAL_ERROR`; soft limit → failed `TIMEOUT`; config asserts acks_late/reject_on_worker_lost/soft limit/hard `max(660, soft+60)`/visibility/beat/routes/worker event heartbeat (`worker_send_task_events`, `task_send_sent_event`) |
 | Dedicated `llm` queue + deterministic fallback | `ai/llm_tasks.py`, `ai/llm.py`, `celery_app.py`, compose `worker-llm`/`worker-beat`; `test_llm_queue_dispatch_eager_and_unavailable_fallback` | eager queue path returns schema result; broker/worker outage returns `LlmResult(ok=False, error="llm_queue_unavailable:ConnectionError")` without raising |
 | DB pool + statement timeout | `db.py`; `test_db_pool_and_statement_timeout_from_settings` | pool sizes/timeout match settings; `SHOW statement_timeout` = `15s` default |
@@ -90,5 +98,40 @@ SSE probe added to `auth_smoke.sh`; `render_benchmarks.py --report … --check` 
 report; `alembic_check.sh` added to the gate (6 commands); evidence numbers refreshed from final
 artifact; `docs/SECURITY.md` updated.
 
-**Round 2 (post-fix, commit `4dc7596` + close):** pending — re-review of affected lanes R1/R2/Q1/Q2
-plus fresh confirmation lanes R3/Q3; verdicts to be recorded here and in the handoff once returned.
+**Round 2 (post-fix, commit `4dc7596` / evidence `624fbd8`):**
+
+- **R1 reviewer — APPROVED.** All six Round-1 blockers verified fixed
+  (trusted-IP login bucket, atomic refresh `SET NX`, scopes + token-management restriction, seed
+  rotation, GC advisory lock/mtime touch, cross-tab refresh); non-blocking items also addressed.
+  Remaining suggestions: `rate_limit_trust_proxy=True` default allows loopback callers to spoof
+  `X-Real-IP` (nginx overwrites in compose; API bound 127.0.0.1); asset cache eviction does not
+  revoke object URLs; one test fixture still sets ignored `LL_RATE_LIMIT_DISABLED` (harmless;
+  conftest now sets `LL_RATE_LIMIT_ENABLED=false`).
+- **R2 reviewer — APPROVED.** All three Round-1 blockers re-verified; non-blocking fixes verified.
+  Notes: local compose Postgres password remains documented local-dev value; dead legacy fallbacks
+  in `scripts/lib/api_curl.sh`; default bucket still keys on presented Bearer digest (junk rotation
+  avoids 120/min on unauthenticated endpoints, which still 401). `docs/SECURITY.md` wording
+  corrected for the DB credential and gzip scope.
+- **Q1 requirements-reviewer — CHANGES_REQUESTED (low, docs only).** All four Round-1 gaps closed
+  except the claim that nginx gzip was enabled — false (`deploy/nginx.conf` had no gzip directives).
+  Fixed in docs commit `1af8258` and `4dc7596` follow-up: plan/CHANGELOG/SECURITY now claim API
+  `GZipMiddleware` only and list nginx static gzip as a documented residual.
+- **Q2 requirements-reviewer — APPROVED.** Evidence numbers match
+  `eval/reports/perf-20261223-172908.json` and `docs/BENCHMARKS.md`; SSE probe present in
+  `auth_smoke.sh`; `render_benchmarks.py --report … --check` verifies the doc against the merged
+  report; 24 screenshots; 6-command gate matches plan; holds clean.
+- **Q3 fresh confirmation (requirements-reviewer) — APPROVED.** Scope/no creep, holds, gate 6/6,
+  counts, screenshots, auth smoke, bench matching, alembic PASS all spot-checked; OCR 1.36 pages/s
+  vs 2 goal disclosed (earlier runs 2.101/2.092; median 2.09).
+- **R3 fresh confirmation (reviewer) — CHANGES_REQUESTED (blocking: GC lock leak).** Session-level
+  `pg_advisory_lock` + `pg_advisory_unlock` in `finally` could leak onto a pooled connection if a
+  DB error aborted the transaction (later uploads block on the xact lock). Fixed by switching GC to
+  transaction-scoped `pg_advisory_xact_lock` (auto-released on rollback/close) + regression test
+  `test_gc_releases_advisory_lock_on_error`; affected checks re-run `gate-20261223-173445.log`
+  PASS 2/2 (286 API tests, auth smoke). Non-blocking notes: GC holds the lock across the filesystem
+  scan (bounded by orphan count; local deployment); `GZipMiddleware` has no explicit SSE exclusion
+  (SSE progress still verified by live E2E upload flow on the 6/6 gate).
+
+**Round 3 (verification of Round-2 fixes, docs `1af8258` + GC lock fix):** pending — Q1 (gzip docs),
+R3 (GC lock), Q2 (evidence addendum) + fresh R4 confirmation; verdicts recorded in the handoff once
+returned.
