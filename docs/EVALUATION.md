@@ -98,7 +98,7 @@ See `docs/BENCHMARKS.md`.
 ## Results (measured, rendered)
 
 <!-- EVAL_RESULTS_START -->
-*Report generated: 2026-12-23T23:10:34.772381+00:00 · seed 42 · commit `7f64f73`*
+*Report generated: 2026-12-23T23:19:45.124835+00:00 · seed 42 · commit `004dc20`*
 
 | Run | Docs evaluated | Expected failures | Unexpected failures | Macro field F1 | Macro exact acc | Table exact | Validation det/FPR | Hallucination rate | Reconciliation F1 |
 |---|---:|---:|---:|---:|---:|---:|---|---|---|
@@ -240,9 +240,9 @@ Table exact match: deterministic 63.9%, hybrid 71.1%.
   nDCG@10 over hybrid but at CPU p95 ~1.39 s (warm cross-encoder) versus ~55 ms without rerank;
   the API benchmark (`docs/BENCHMARKS.md`) keeps rerank off for the <300 ms search target.
 - **OCR preprocess ablation** (`eval/reports/preprocess-ablation.json`, 30 scanned docs spanning
-  PDF/JPG/PNG/TIFF variants): default preprocessing gives scalar exact 99.57%, line-item table
-  exact **96.67%**, 0.669 s/doc; disabling preprocessing raises scalar exact slightly (100.0%) but
-  collapses table exact to **23.33%** (0.610 s/doc). Default preprocessing is retained for
+  PDF/JPG/PNG/TIFF variants; IDs/formats in artifact): default preprocessing gives scalar exact 99.57%, line-item table
+  exact **96.67%**, 0.661 s/doc; disabling preprocessing raises scalar exact slightly (100.0%) but
+  collapses table exact to **23.33%** (0.604 s/doc). Default preprocessing is retained for
   geometry/deskew correctness.
 
 ### Measured full-run reliability

@@ -98,12 +98,17 @@ Expected `GATE PASSED (4 commands)`; ruff/mypy/pytest green (incl. eval tests), 
   stop llama-server if started. Before committing: `git reset --hard 22786c3`.
 
 ## Close evidence (2026-12-24)
-- Final gate **PASS 4/4**: `/var/tmp/opencode/gates/gate-20261224-045455.log`
-  (`api_checks` 311 tests ruff/mypy clean; `eval.sh --suite smoke` OK; `bench.sh` BENCH OK;
-  eval docs `--check-report` OK).
+- Final gate **PASS 4/4**: `/var/tmp/opencode/gates/gate-20261224-051608.log`
+  (`api_checks` **315 tests** ruff/mypy clean; `eval.sh --suite smoke` OK; `bench.sh` BENCH OK;
+  eval docs `--check-report` OK). Earlier gate `gate-20261224-045455.log` PASS 4/4.
 - Full evaluation report: `eval/reports/eval-latest.json` + `eval/reports/eval-20261224-020420/report.json`
   (deterministic 555 completed / 5 expected failures / 0 unexpected; hybrid 180 completed / 0 failures;
-  report commit `83d548e`); details in `docs/EVALUATION.md`, `docs/BENCHMARKS.md`,
+  report commit `004dc20`); details in `docs/EVALUATION.md`, `docs/BENCHMARKS.md`,
   `docs/evidence/p7/{VERIFICATION,SCREENSHOT-REVIEW}.md`.
-- Benchmark artifact: `eval/reports/perf-20261224-045711.json`; preprocess ablation
-  `eval/reports/preprocess-ablation.json`; charts `docs/assets/eval/*.png` (observer PASS).
+- Benchmark artifact: `eval/reports/perf-20261224-051746.json` (earlier `…051219.json`, `…045711.json`); preprocess
+  ablation `eval/reports/preprocess-ablation.json` (on 96.67% table exact vs off 23.33%; 30 scans
+  across PDF/JPG/PNG/TIFF); charts `docs/assets/eval/*.png` (observer PASS).
+- Post-panel corrections: GT-aware table exact (partial-GT CORD/ConfBench excluded from table-exact
+  denominator; predicted extra fields ignored) and paired-source validation scope (detection
+ 64/64 deterministic, 27/27 hybrid; clean FPR excludes all paired docs: 1/72 and 2/23); 5 TIFF
+  synthetic scans added; 315 backend tests incl. `test_eval_harness.py`.

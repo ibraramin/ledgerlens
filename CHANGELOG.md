@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   public files / GT (CORD 100, SROIE 100, InvoiceOCR-Synth 100, ConfBench 75; absent GT fields
   excluded per ADR-0005; detects InvoiceOCR-Synth's JPEG-under-`.png` files and uploads with the
   sniffed `.jpg` extension). `eval/synth/generate.py` (seed 42) generates 150 core invoices across
-  10 layouts (digital PDF, scanned/degraded PDF/JPG/PNG, XLSX multi-sheet/flat, CSV), 8 anomaly
+  10 layouts (digital PDF, scanned/degraded PDF/images JPG/PNG/TIFF, XLSX multi-sheet/flat, CSV), 8 anomaly
   types, 5 prompt-injection docs, 30 PDF↔XLSX pairs (6 perturbed negatives), 5 hostile/edge files,
   and unique subtle page hash patterns; generator/spec committed, corpus stays gitignored under
   `eval/data/`.
@@ -18,23 +18,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   project, generated env via `ensure_env.sh`, local API token, optional host llama-server, fresh
   volumes), metrics module (normalized-exact/fuzzy accuracy, P/R/F1, line-item field F1/table
   exact, explicit-null hallucination, injection leakage, validation detection/FPR, reconciliation
-  confusion, timing), report merge, SVG/PNG charts, and `--check-report` docs drift guard.
+  confusion, timing), report merge, PNG charts, and `--check-report` docs drift guard.
   `scripts/eval.sh --suite smoke|public|synthetic|all [--llm]`; `scripts/preprocess_ablation.py`.
-  Search eval `eval/search_eval_synth.json` (36 labeled queries, MRR/nDCG@10: keyword 0.9398/0.9503,
-  semantic 0.7806/0.7086, hybrid 0.8715/0.8042, hybrid+rerank 0.9167/0.8747).
+  Search eval `eval/search_eval_synth.json` (36 labeled queries, MRR/nDCG@10: keyword 0.9350/0.9189,
+  semantic 0.7806/0.7086, hybrid 0.8840/0.7989, hybrid+rerank 0.9167/0.8774).
 - **Measured results (committed report `eval/reports/eval-latest.json`):**
   deterministic full — **555 completed / 0 unexpected failures / 5 expected hostile rejections**;
   hybrid — **180 completed / 0 failures** (126 live-Qwen hybrid, 54 deterministic-only). Synthetic
   suite exact/table: deterministic 0.999 / 99.4%, hybrid 0.998 / 96.7%. Validation detection
-  48/48 deterministic (FPR 1/72 = 1.4%), 14/14 hybrid (FPR 2/23 = 8.7%). Hallucination 0/52 and
+  **64/64** deterministic (FPR 1/72 = 1.4%), **27/27** hybrid (FPR 2/23 = 8.7%; paired sources
+  counted once in detection, all paired docs excluded from clean FPR). Hallucination 0/52 and
   0/17 explicit-null slots; injection leakage 0/5 docs after hardening. Reconciliation 30 pairs:
-  P/R/F1/accuracy 1.0. Public datasets reported honestly with GT-coverage caveats (CORD/SROIE/
-  InvoiceOCR-Synth/ConfBench; hybrid raises shared-sample macro exact 0.679 → 0.797).
-- **Benchmarks:** `scripts/bench_api.py` now runs three 1,000-page API runs (median 2.86 s, range
-  2.63–2.87 s), a 200-doc mixed batch (200/200 in 6.94 s, 28.83 docs/s), and `bench_ingest.py` runs
-  three warm OCR repeats (median 2.12 p/s, range 2.086–2.129) plus peak RSS 636 MB;
-  `render_benchmarks.py` renders and verifies `docs/BENCHMARKS.md`. Preprocess ablation (30 scans):
-  line-item table exact 96.7% on vs 33.3% off (0.749 vs 0.697 s/doc) — default retained.
+  P/R/F1/accuracy 1.0. Table-exact (GT-present fields only; full five-field line-item GT corpora:
+  InvoiceOCR-Synth + synthetic) 63.9% deterministic / 71.1% hybrid; synthetic alone 99.4% / 96.7%.
+  Public datasets reported honestly with GT-coverage caveats (CORD/SROIE/InvoiceOCR-Synth/
+  ConfBench; hybrid raises shared-sample macro exact 0.679 → 0.797, table exact 65.6% → 71.1%).
+- **Benchmarks:** `scripts/bench_api.py` now runs three 1,000-page API runs (final median 3.12 s,
+  range 2.91–3.14 s; earlier runs 2.86 s), a 200-doc mixed batch (final 200/200 in 15.62 s, 12.8
+  docs/s; earlier fast run 5.49 s — host-load variance), and `bench_ingest.py` runs three warm OCR
+  repeats (median 2.137 p/s, range 2.114–2.148) plus peak RSS 634.5 MB; `render_benchmarks.py`
+  renders and verifies `docs/BENCHMARKS.md`. Preprocess ablation (30 scans across PDF/JPG/PNG/TIFF):
+  line-item table exact 96.7% on vs 23.3% off (0.661 vs 0.604 s/doc) — default retained.
 - **Defects found by evaluation and fixed:** daemonic Celery OCR children cannot spawn the OCR
   process pool (in-process watchdog fallback now used); real LLM queue calls now wait with
   `celery.result.allow_join_result()`; instruction-like untrusted lines are redacted before
@@ -43,10 +47,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   `HST`, `Total Payable`, `Total Before Tax`); line-item sort key handles mixed missing fields.
 - **Docs/tests:** `docs/EVALUATION.md` (method, licenses, measured tables, error analysis,
   limitations), `docs/TESTING.md`, updated `docs/SECURITY.md`, evidence `docs/evidence/p7/`
-  (`VERIFICATION`, `SCREENSHOT-REVIEW`), charts `docs/assets/eval/*.png`; 25 new backend tests
-  (311 total) incl. `test_eval_metrics`, `test_eval_corpus`, `test_plan7_eval_fixes`; final gate
-  **PASS 4/4** `gate-20261224-045455.log` (ruff/mypy clean, 311 pytest, eval smoke OK, BENCH OK,
-  eval docs check OK).
+  (`VERIFICATION`, `SCREENSHOT-REVIEW`), charts `docs/assets/eval/*.png`; 29 new backend tests
+  (315 total) incl. `test_eval_metrics`, `test_eval_corpus`, `test_eval_harness`,
+  `test_plan7_eval_fixes`; final gate **PASS 4/4** `gate-20261224-051608.log` (ruff/mypy clean,
+  315 pytest, eval smoke OK, BENCH OK, eval docs check OK). All review panel lanes approved
+  (R1/R2/R3 + Q1/Q2/Q3) with zero unresolved blocking findings.
 
 ### Added (2026-12-23 — P6 security, reliability & performance hardening)
 - **Auth (JWT + API tokens):** argon2id passwords (`argon2-cffi`), HS256 access tokens (15 min) +

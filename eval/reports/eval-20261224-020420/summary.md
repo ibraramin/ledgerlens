@@ -1,7 +1,7 @@
 # LedgerLens evaluation summary
 
 <!-- EVAL_RESULTS_START -->
-*Report generated: 2026-12-23T23:10:34.772381+00:00 · seed 42 · commit `7f64f73`*
+*Report generated: 2026-12-23T23:19:45.124835+00:00 · seed 42 · commit `004dc20`*
 
 | Run | Docs evaluated | Expected failures | Unexpected failures | Macro field F1 | Macro exact acc | Table exact | Validation det/FPR | Hallucination rate | Reconciliation F1 |
 |---|---:|---:|---:|---:|---:|---:|---|---|---|

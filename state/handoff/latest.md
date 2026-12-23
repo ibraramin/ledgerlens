@@ -2,9 +2,10 @@
 
 ## Objective (this session)
 Execute Plan 7 on the existing LedgerLens repo: public-dataset adapters, deterministic synthetic
-suite (150 invoices / 10 layouts / anomalies / degraded scans / paired PDF↔XLSX / injection /
-hostile), API-driven eval harness and metrics, search MRR/nDCG evaluation, repeated benchmarks +
-200-doc batch + preprocess ablation, real measured reports/charts, gates and review panel.
+suite (150 invoices / 10 layouts / anomalies / degraded scans incl. TIFF / paired PDF↔XLSX /
+injection / hostile), API-driven eval harness and metrics, search MRR/nDCG evaluation, repeated
+benchmarks + 200-doc batch + preprocess ablation, real measured reports/charts, gates, parallel
+review panel and fixes.
 
 ## Phase / plan
 - Phase: **P7 — DONE** · Plan: `docs/plans/07-evaluation-benchmarks.md` (approved `20ccc98`, closed)
@@ -14,33 +15,41 @@ hostile), API-driven eval harness and metrics, search MRR/nDCG evaluation, repea
 
 ## Decisions made (append-only; full list in `state/session-state.json`)
 - Reused existing 375 public files + GT (no re-download; raw stays gitignored `eval/data/`);
-  canonical adapters exclude absent GT fields; InvoiceOCR-Synth's JPEG-under-`.png` files upload
+  canonical adapters exclude absent GT fields; InvoiceOCR-Synth JPEG-under-`.png` files upload
   with sniffed `.jpg` (API magic check preserved).
-- Synthetic generator/spec/query set committed; generated 185-file corpus stays gitignored. Every
-  scanned page gets a unique subtle 9×8 tint pattern (0 accidental perceptual near-duplicates).
+- Synthetic generator/spec/query set committed; generated 185-file corpus stays gitignored.
+  45 scanned docs = 15 PDF + 15 JPG + 10 PNG + 5 TIFF; every page gets a unique subtle 9×8 tint
+  pattern (0 accidental perceptual near-duplicates); 30 pairs (6 perturbed), 5 injection docs,
+  5 hostile/edge files.
 - Full deterministic pass over 375 public + 185 synthetic docs; hybrid pass on pre-registered
   180-doc sample (120 public = 30/corpus; ConfBench 10 originals ×3; 60 synthetic = 30 digital +
-  30 scanned incl. all injection docs). Clean FPR measured only on synthetic non-pair docs;
-  hallucination only explicit-null synthetic GT.
-- Report drift guard `--check-report`; charts rendered by Pillow PNG; observer reviewed and
-  passed after label/zero-bar/corpus-name fixes.
-- Evaluation exposed and fixed: Celery daemonic OCR children can't spawn OCR pool (fallback
-  watchdog), real LLM queue wait needs `allow_join_result()`, instruction-like untrusted lines
-  redacted before prompting/evidence mapping, tabular label synonyms, mixed-type line-item sort.
-- Modernized `bench.sh`/`bench_api.py`/`bench_ingest.py`/`render_benchmarks.py`: 3×1000-page
-  API runs (median/range), 3 warm OCR repeats, 200-doc mixed batch, peak RSS; benchmark docs
-  regenerated/verified.
-- Never committed datasets, secrets or models; no remote/push; compose stack down.
+  30 scanned incl. all injection docs).
+- Validation detection counts each synthetic core anomaly once, including paired sources, excluding
+  partner targets (64/64 det, 27/27 hybrid); clean FPR excludes all paired docs (1/72, 2/23);
+  hallucination only explicit-null synthetic GT (0/52, 0/17).
+- Table-exact compares only GT-present line-item fields (bipartite matching), ignores predicted
+  fields absent from GT, and is uniformly reported only on full five-field line-item GT corpora
+  (InvoiceOCR-Synth + synthetic); partial-GT CORD/ConfBench remains in field-level F1 only.
+- Report drift guard `--check-report`; Pillow PNG charts; observer PASS after label/zero-bar/
+  corpus-name/FPR-label fixes.
+- Evaluation exposed and fixed: Celery daemonic OCR children can't spawn OCR pool (watchdog
+  fallback), real LLM queue wait requires `allow_join_result()`, instruction-like untrusted lines
+  redacted before prompting/evidence mapping (direct + split lines), tabular label synonyms,
+  mixed-type line-item sort key; scope waiver for these production defects recorded in evidence.
+- CLI hardening from review: non-zero exit on unexpected failures, token via `LL_EVAL_TOKEN` env,
+  seed threaded into report, relative query path, cleanup flags set pre-start.
+- Never committed datasets, secrets or models; no remote/push; compose stack down; llama stopped.
 
 ## Risks / open questions
 - Public extraction accuracy remains low (CORD/SROIE/InvoiceOCR-Synth/ConfBench) due to GT
   schema/layout differences (e.g. ConfBench `GrossTotal`/`Advertiser` vs `NetAmountDue`/agency);
   reported honestly with concrete examples. Hybrid clean-doc FPR 2/23 from OCR noise.
-- Search rerank improves nDCG +0.07 but CPU p95 ~1.41 s (default off; no-rerank search p95 <90 ms).
-- Injection redaction is heuristic line filtering, not a formal guarantee; hybrid sample is 180
-  docs; evaluation scores record 0 only; preprocess ablation n=30 synthetic scans.
+- Search rerank improves nDCG ~+0.08 but CPU p95 ~1.39 s (default off; no-rerank search p95 <83 ms).
+- Injection redaction is line-heuristic (paraphrases rely on fencing/evidence gate); hybrid sample
+  180 docs; evaluation scores record 0 only; preprocess ablation n=30 synthetic scans; benchmark
+  OCR/batch spreads vary with host load (documented across runs).
 - Pending founder confirmations: north-star draft, repo name `ibraramin/ledgerlens`, walkthrough
-  recording method, optional hosted backend. `docs/NORTH-STAR.md` "Current stage" is still stale
+  recording method, optional hosted backend. `docs/NORTH-STAR.md` "Current stage" is stale
   (founder-owned; flagged, not edited).
 - Earlier P4/P5/P6 residuals remain recorded in `state/session-state.json`.
 
@@ -60,29 +69,30 @@ hostile), API-driven eval harness and metrics, search MRR/nDCG evaluation, repea
 ## Verification table (claim → evidence)
 | Claim | Evidence (command / artifact) | Observed result |
 |---|---|---|
-| Final Plan 7 gate | `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/eval.sh --suite smoke" "bash scripts/bench.sh" "uv run --project apps/api python -m eval.harness --check-report eval/reports/eval-latest.json --doc docs/EVALUATION.md"` → `/var/tmp/opencode/gates/gate-20261224-045455.log` | **PASS 4/4** (`GATE PASSED (4 command(s))`) |
-| Backend checks | gate step 1 | ruff `All checks passed!`; mypy `Success: no issues found in 68 source files`; pytest **311 passed** (44.89 s) incl. eval + P7 regression tests |
-| Eval smoke | gate step 2 | `EVAL SMOKE OK` (`/var/tmp/opencode/p7-eval/smoke-20261224-045551/smoke-report.json`) |
-| Full evaluation | `bash scripts/eval.sh --suite all --llm` deterministic pass + hybrid v2 rerun (logs `/var/tmp/opencode/p7-eval-all.log`, `/var/tmp/opencode/p7-eval-hybrid-v2.log`); raw `/var/tmp/opencode/p7-eval/all-20261224-020420/{deterministic-raw,hybrid-raw-v2}.json`; report `eval/reports/eval-latest.json` | deterministic **555 completed, 0 unexpected failures, 5 expected hostile rejections**; hybrid **180 completed, 0 failures** (126 hybrid + 54 deterministic-only); report commit `83d548e` |
-| Extraction / validation / hallucination stats | `eval/reports/eval-latest.json`; `docs/EVALUATION.md` | synthetic deterministic 0.999 exact / 99.4% table; hybrid 0.998 / 96.7%; validation 48/48 det + 14/14 hybrid; FPR 1/72 det + 2/23 hybrid; hallucination 0/52 + 0/17; injection 0/5 leaks; reconciliation 30 pairs P/R/F1/acc 1.0; ablation exact 0.679→0.797 |
-| Search evaluation | `eval/search_eval_synth.json` (36 queries) + report | keyword MRR 0.9398 / nDCG 0.9503; semantic 0.7806 / 0.7086; hybrid 0.8715 / 0.8042; hybrid+rerank 0.9167 / 0.8747 |
-| Benchmarks | `bash scripts/bench.sh` → `eval/reports/perf-20261224-045711.json` → `docs/BENCHMARKS.md` (gate step 3) | `BENCH OK`; 1000-page API median **2.86 s** (2.63–2.87, 3); OCR warm **2.12 p/s** (2.086–2.129); 200-doc batch **200/200 in 6.94 s**; docs p95 47.89 ms; upload ack 17.04 ms; peak RSS 636 MB |
-| Preprocess ablation | `cd apps/api && uv run python ../../scripts/preprocess_ablation.py` → `eval/reports/preprocess-ablation.json` | 30 scanned docs: on 99.57% scalar / 96.67% table exact / 0.749 s/doc; off 100% scalar / 33.33% table exact / 0.697 s/doc |
-| Charts visual review | `docs/evidence/p7/SCREENSHOT-REVIEW.md`; observer round 1 FAIL → fixes → round 2/3 **PASS** | 4 PNGs `docs/assets/eval/*.png` legible, zero bars marked, corpus labels expanded |
-| Review panel | `docs/evidence/p7/VERIFICATION.md` → Review panel | (pending final panel message) |
+| Final Plan 7 gate | `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/eval.sh --suite smoke" "bash scripts/bench.sh" "uv run --project apps/api python -m eval.harness --check-report eval/reports/eval-latest.json --doc docs/EVALUATION.md"` → `/var/tmp/opencode/gates/gate-20261224-051608.log` | **PASS 4/4** (`GATE PASSED (4 command(s))`) |
+| Backend checks | gate step 1 | ruff `All checks passed!`; mypy `Success: no issues found in 68 source files`; pytest **315 passed** (46.80 s) |
+| Eval smoke | gate step 2 | `EVAL SMOKE OK` (`/var/tmp/opencode/p7-eval/smoke-20261224-051709/smoke-report.json`) |
+| Full evaluation | deterministic combined raw `…/deterministic-raw-v3.json` (public + synthetic rerun with TIFF/GT fixes) + hybrid `…/hybrid-raw-v2.json` (rerun after injection redaction); merge → `eval/reports/eval-latest.json` + `eval/reports/eval-20261224-020420/report.json` (`git_commit 004dc20`) | deterministic **555 completed, 0 unexpected failures, 5 expected hostile rejections**; hybrid **180 completed, 0 failures** (126 hybrid + 54 deterministic-only); logs `/var/tmp/opencode/p7-eval-all.log`, `/var/tmp/opencode/p7-eval-hybrid-v2.log` |
+| Extraction / validation / hallucination stats | `eval/reports/eval-latest.json`; `docs/EVALUATION.md` | synthetic deterministic 0.999 exact / 99.4% table; hybrid 0.998 / 96.7%; validation **64/64** det (FPR 1/72) + **27/27** hybrid (FPR 2/23); hallucination 0/52 + 0/17; injection 0/5 both; reconciliation 30 pairs P/R/F1/acc 1.0; full-five-field table exact 63.9% det / 71.1% hybrid; ablation exact 0.679→0.797 and table exact 65.6%→71.1% |
+| Search evaluation | `eval/search_eval_synth.json` (36 queries, 185 docs) + report | keyword 0.9350/0.9189; semantic 0.7806/0.7086; hybrid 0.8840/0.7989; hybrid+rerank 0.9167/0.8774 (MRR / nDCG@10) |
+| Benchmarks | gate step 3; `eval/reports/perf-20261224-051746.json` → `docs/BENCHMARKS.md` | `BENCH OK`; 1000-page API median **3.12 s** (2.91–3.14, 3); OCR warm **2.137 p/s** (2.114–2.148); 200-doc batch **200/200 in 15.62 s** (12.8 docs/s); docs p95 44.88 ms; upload ack 15.84 ms; peak RSS 634.5 MB |
+| Preprocess ablation | `cd apps/api && uv run python ../../scripts/preprocess_ablation.py` → `eval/reports/preprocess-ablation.json` | 30 seeded-random scans (10 JPG/9 PDF/6 PNG/5 TIFF): on 99.57% scalar / 96.67% table / 0.661 s/doc; off 100% / 23.33% / 0.604 s/doc |
+| Charts visual review | `docs/evidence/p7/SCREENSHOT-REVIEW.md`; observer round 1 FAIL → fixes → final **PASS** | 4 PNGs `docs/assets/eval/*.png` legible; zero bars marked; corpus/reliability labels expanded |
+| Review panel | `docs/evidence/p7/VERIFICATION.md` → Review panel | R1 **APPROVE** (round 1 CHANGES → fixed); R2 **APPROVED**; R3 fresh **APPROVE**; Q1 **APPROVE** (round 1 CHANGES → fixed); Q2 **APPROVE**; Q3 fresh **APPROVE**; zero unresolved blockers |
 | Holds honored | `git ls-files` / `.gitignore` / `git status`; compose down; llama stopped | no `eval/data`, `deploy/.env`, models or secrets tracked; no remote added; one plan only |
 
 ## Screenshots / artifacts
 - `docs/assets/eval/{field_f1,accuracy_by_subset,validation_reliability,search_quality}.png` —
-  observer PASS (legible labels above bars; zero markers visible; corpus names distinct).
+  observer final PASS.
 - `eval/reports/eval-latest.json` + `eval/reports/eval-20261224-020420/{report.json,summary.md}` —
-  committed measured report (also commits `eval/reports/preprocess-ablation.json`).
-- `eval/reports/perf-20261224-045711.json` + `docs/BENCHMARKS.md` — final bench artifact verified.
+  committed measured report (`git_commit 004dc20`); `eval/reports/preprocess-ablation.json` (30
+  docs with IDs/formats).
+- `eval/reports/perf-20261224-051746.json` + `docs/BENCHMARKS.md` — final bench artifact verified.
 - Evidence docs: `docs/EVALUATION.md`, `docs/TESTING.md`, `docs/SECURITY.md`,
   `docs/evidence/p7/{VERIFICATION,SCREENSHOT-REVIEW}.md`.
 
 ## Next session signposts
-- Branch/tip: `main@27eba75` (code tip `83d548e`; panel-close commit follows after review)
+- Branch/tip: `main@<close commit>` (code tip `004dc20`; prior docs `32260e4`)
 - State: `state/session-state.json` (phase `P7-complete`; decisions/open_risks/next_actions/artifacts appended)
 - Handoff: `state/handoff/latest.md` · Context: `docs/activeContext.md`
 - Plan: `docs/plans/07-evaluation-benchmarks.md` (DONE) · Next: `docs/plans/08-delivery.md`
