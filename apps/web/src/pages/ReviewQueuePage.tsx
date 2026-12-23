@@ -19,6 +19,7 @@ import {
   useToast,
 } from "../components/ui";
 import { useApi } from "../data/DataContext";
+import { useAssetUrl } from "../lib/useAssetUrl";
 import { errorMessage, isApiError } from "../lib/api-error";
 import { ruleLabel } from "../lib/domain";
 import { fmtDate, fmtMoney } from "../lib/format";
@@ -132,6 +133,13 @@ export default function ReviewQueuePage() {
     enabled: Boolean(selectedId),
   });
   const [previewImageFailed, setPreviewImageFailed] = useState(false);
+  const previewDetail = detailQuery.data;
+  const previewImagePage = pagesQuery.data?.pages.find((page) => page.has_image) ?? null;
+  const previewRawUrl =
+    previewDetail && previewImagePage
+      ? api.pageImageUrl(previewDetail.id, previewImagePage.page_no, 110)
+      : "";
+  const previewAsset = useAssetUrl(api, previewRawUrl);
 
   useEffect(() => {
     setPreviewImageFailed(false);
@@ -308,13 +316,18 @@ export default function ReviewQueuePage() {
             ) : pagesQuery.isError ? (
               <p className="text-xs text-muted">Preview unavailable.</p>
             ) : imagePage ? (
-              previewImageFailed ? (
+              previewImageFailed || previewAsset.error ? (
                 <p className="text-xs text-muted">Preview unavailable.</p>
+              ) : !previewAsset.url ? (
+                <div role="status" aria-live="polite">
+                  <Skeleton className="h-40 w-full rounded-lg" />
+                  <span className="sr-only">Loading source preview…</span>
+                </div>
               ) : (
                 <>
                   <img
                     data-testid="review-source-preview"
-                    src={api.pageImageUrl(detail.id, imagePage.page_no, 110)}
+                    src={previewAsset.url}
                     alt={`Page ${imagePage.page_no} of ${detail.filename}`}
                     className="max-h-56 w-full rounded-lg border border-border bg-white object-contain"
                     loading="lazy"

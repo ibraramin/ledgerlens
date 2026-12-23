@@ -177,11 +177,13 @@ function createReviewApi(
     if (index >= 0) queue.splice(index, 1);
     return { document_id: id, review_status: "approved", needs_review: false };
   });
+  const resolveAsset = vi.fn((url: string) => Promise.resolve(url));
   const api = {
     listDocuments,
     getDocument,
     getDocumentPages,
     pageImageUrl,
+    resolveAsset,
     approveDocument,
   } as unknown as LedgerApi;
   return { api, listDocuments, getDocument, getDocumentPages, pageImageUrl, approveDocument, queue };

@@ -1,13 +1,9 @@
-import { getStoredAuth } from "../auth/tokenStore";
+import { ensureAccessToken, refreshAccessToken } from "../auth/session";
+import { readRawAuth } from "../auth/tokenStore";
 import { ApiError, parseErrorEnvelope } from "../lib/api-error";
+import { API_BASE, apiUrl } from "./url";
 
-export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
-
-/** Absolute (or base-prefixed) URL for a backend path. */
-export function apiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
-  return `${API_BASE}${path}`;
-}
+export { API_BASE, apiUrl };
 
 /**
  * Serialize query params, dropping undefined / null / empty-string values.
@@ -35,11 +31,43 @@ export function qs(params?: object | null): string {
   return encoded ? `?${encoded}` : "";
 }
 
-function authHeaders(target: Headers): void {
-  const auth = getStoredAuth();
-  if (auth?.token) {
-    target.set("Authorization", `Bearer ${auth.token}`);
+function authHeaders(target: Headers, token?: string | null): void {
+  if (token) target.set("Authorization", `Bearer ${token}`);
+}
+
+/**
+ * Fetch wrapper that attaches a valid access token (refreshing first if expired)
+ * and retries once after a single-flight refresh on 401.
+ */
+export async function authorizedFetch(
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const url = apiUrl(path);
+  const token = await ensureAccessToken();
+  const firstHeaders = new Headers(init.headers);
+  authHeaders(firstHeaders, token);
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, headers: firstHeaders });
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw networkError();
   }
+  if (response.status === 401 && readRawAuth()?.refreshToken) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      const retryHeaders = new Headers(init.headers);
+      authHeaders(retryHeaders, refreshed);
+      try {
+        response = await fetch(url, { ...init, headers: retryHeaders });
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw networkError();
+      }
+    }
+  }
+  return response;
 }
 
 function networkError(): ApiError {
@@ -94,15 +122,7 @@ export async function apiFetch<T>(
   if (body !== undefined && body !== null && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  authHeaders(headers);
-
-  let response: Response;
-  try {
-    response = await fetch(apiUrl(path), { ...init, headers });
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    throw networkError();
-  }
+  const response = await authorizedFetch(path, { ...init, headers });
 
   if (!response.ok) {
     await throwFromResponse(response);
@@ -168,11 +188,9 @@ export async function apiDownload(
       ? pathOrUrl
       : apiUrl(pathOrUrl);
   const headers = new Headers(init.headers);
-  authHeaders(headers);
-
   let response: Response;
   try {
-    response = await fetch(url, { ...init, headers });
+    response = await authorizedFetch(url, { ...init, headers });
   } catch {
     throw networkError();
   }

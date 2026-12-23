@@ -83,7 +83,7 @@ export function Topbar({ menuOpen, onOpenMenu, menuId = "mobile-navigation" }: T
           <div className="ml-0.5 flex items-center gap-1 border-l border-border pl-2 sm:pl-3">
             <span
               className="hidden max-w-[13rem] truncate px-1 text-[0.8125rem] text-muted lg:inline-block"
-              title={`${user.email} — Preview sign-in (P6)`}
+              title={user.email}
             >
               {user.email}
             </span>
@@ -92,7 +92,7 @@ export function Topbar({ menuOpen, onOpenMenu, menuId = "mobile-navigation" }: T
               size="sm"
               onClick={handleSignOut}
               leftIcon={<LogOut />}
-              title="Sign out — Preview sign-in (P6)"
+              title="Sign out"
             >
               <span className="sr-only sm:not-sr-only">Sign out</span>
             </Button>

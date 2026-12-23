@@ -1,13 +1,13 @@
 /**
- * Auth token storage — P5 stub seam for Plan 6 (real JWT / refresh / API tokens).
+ * Auth token storage for real JWT sessions (Plan 6).
  *
- * Stored in localStorage under `ledgerlens.auth.v1` with a 12-hour expiry. The
- * P5 login issues a local-only stub token (`stub.<random>`); when Plan 6 lands
- * the same storage shape carries the real access token and `Authorization:
- * Bearer ...` header without UI changes.
+ * Stored in localStorage under `ledgerlens.auth.v1`: short-lived access token,
+ * rotating refresh token, user identity and expiry. Demo mode keeps using a
+ * local stub session (`stub.<random>`) that never leaves the browser.
  */
 
 export const AUTH_STORAGE_KEY = "ledgerlens.auth.v1";
+export const AUTH_STORAGE_EVENT = "ledgerlens:auth";
 export const AUTH_TTL_MS = 12 * 60 * 60 * 1000;
 
 export interface StoredAuth {
@@ -15,6 +15,9 @@ export interface StoredAuth {
   email: string;
   name: string;
   expiresAt: number;
+  refreshToken?: string;
+  role?: string;
+  userId?: string;
 }
 
 export interface AuthInput {
@@ -22,6 +25,9 @@ export interface AuthInput {
   email: string;
   name: string;
   expiresAt?: number;
+  refreshToken?: string;
+  role?: string;
+  userId?: string;
 }
 
 function storage(): Storage | null {
@@ -47,6 +53,15 @@ function isStoredAuth(value: unknown): value is StoredAuth {
     typeof candidate.expiresAt === "number" &&
     Number.isFinite(candidate.expiresAt)
   );
+}
+
+function notifyAuthChange(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new Event(AUTH_STORAGE_EVENT));
+  } catch {
+    // ignore
+  }
 }
 
 /** Read raw stored auth (even if expired). Returns null when missing/corrupt. */
@@ -83,6 +98,9 @@ export function setStoredAuth(input: AuthInput): StoredAuth {
     email: input.email,
     name: input.name,
     expiresAt: input.expiresAt ?? Date.now() + AUTH_TTL_MS,
+    ...(input.refreshToken ? { refreshToken: input.refreshToken } : {}),
+    ...(input.role ? { role: input.role } : {}),
+    ...(input.userId ? { userId: input.userId } : {}),
   };
   const store = storage();
   if (store) {
@@ -92,17 +110,20 @@ export function setStoredAuth(input: AuthInput): StoredAuth {
       // Quota/blocked storage: session stays in memory only.
     }
   }
+  notifyAuthChange();
   return entry;
 }
 
 export function clearStoredAuth(): void {
   const store = storage();
-  if (!store) return;
-  try {
-    store.removeItem(AUTH_STORAGE_KEY);
-  } catch {
-    // ignore
+  if (store) {
+    try {
+      store.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
   }
+  notifyAuthChange();
 }
 
 function randomSuffix(): string {
@@ -129,7 +150,7 @@ function displayNameFromEmail(email: string): string {
 }
 
 /**
- * Issue a local-only P5 session. P6 seam: replace with the real login response.
+ * Issue a local-only demo session (offline snapshot mode only; never talks to the API).
  */
 export function createStubAuth(email: string, password: string): StoredAuth {
   const normalized = email.trim().toLowerCase();

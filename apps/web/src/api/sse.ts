@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getStoredAuth } from "../auth/tokenStore";
-import { apiUrl, qs } from "./client";
+import { apiUrl, qs, authorizedFetch } from "./client";
 
 export interface DocumentEventPayload {
   type: string;
@@ -143,11 +142,8 @@ export function useDocumentEvents(
         `/api/v1/events/stream${qs({ document_id: documentId ?? undefined })}`,
       );
       try {
-        const auth = getStoredAuth();
-        const headers: Record<string, string> = { Accept: "text/event-stream" };
-        if (auth?.token) headers.Authorization = `Bearer ${auth.token}`;
-        const response = await fetch(url, {
-          headers,
+        const response = await authorizedFetch(url, {
+          headers: { Accept: "text/event-stream" },
           signal: controller.signal,
         });
         if (!response.ok) {

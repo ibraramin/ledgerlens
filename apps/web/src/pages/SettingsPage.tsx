@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
-  Info,
   Moon,
   Sun,
   XCircle,
@@ -26,6 +25,7 @@ import {
 } from "../components/ui";
 import type { ReadyOut } from "../types";
 import { displayModeLabel, flattenSystemInfo } from "./settings/helpers";
+import { TokensCard } from "./settings/TokensCard";
 
 export default function SettingsPage() {
   const api = useApi();
@@ -52,7 +52,9 @@ export default function SettingsPage() {
 
   const modeLabel = displayModeLabel(IS_DEMO);
   const sessionLabel =
-    isStub || user?.isStub ? "Preview placeholder sign-in" : "Signed in";
+    isStub || user?.isStub
+      ? "Offline demo (local browser session)"
+      : "Signed in — JWT session";
 
   return (
     <div data-testid="settings-page">
@@ -153,23 +155,12 @@ export default function SettingsPage() {
           )}
         </Card>
 
-        <Card data-testid="tokens-placeholder">
+        <Card data-testid="session-card">
           <CardHeader
-            title="Sign-in & API tokens"
-            description="How this preview signs you in, and when real tokens arrive."
+            title="Sign-in & session"
+            description="How you are signed in to this workspace."
           />
           <CardContent className="space-y-4">
-            <div
-              role="note"
-              className="flex items-start gap-3 rounded-xl border border-info/30 bg-info-soft p-3.5 text-[0.8125rem] leading-5 text-info-strong"
-            >
-              <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                API tokens and JWT sign-in arrive in the final hardening phase (Plan 6). This
-                preview uses a local placeholder sign-in; token endpoints are not enabled yet.
-              </p>
-            </div>
-
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
               <dt className="text-[0.8125rem] leading-6 text-muted">Signed in as</dt>
               <dd className="text-sm leading-6 text-text">{user?.email ?? "Not signed in"}</dd>
@@ -179,18 +170,23 @@ export default function SettingsPage() {
               <dd className="text-sm leading-6 text-text">{modeLabel}</dd>
               {systemQuery.data?.auth?.note ? (
                 <>
-                  <dt className="text-[0.8125rem] leading-6 text-muted">Roadmap note</dt>
+                  <dt className="text-[0.8125rem] leading-6 text-muted">Auth note</dt>
                   <dd className="text-sm leading-6 text-text">{systemQuery.data.auth.note}</dd>
                 </>
               ) : null}
             </dl>
-
             <p className="text-xs leading-5 text-muted">
-              Your current sign-in is a preview placeholder stored in this browser and is not a
-              security boundary.
+              {isStub || user?.isStub
+                ? "Demo mode keeps your session in this browser only; it is not a security boundary."
+                : "Access tokens are short-lived and refreshed automatically; signing out revokes the session."}
             </p>
           </CardContent>
         </Card>
+
+        <TokensCard
+          isDemo={IS_DEMO}
+          authEnabled={systemQuery.data?.auth?.enabled ?? false}
+        />
 
         <Card data-testid="appearance-section">
           <CardHeader

@@ -31,6 +31,7 @@ import { useDocumentEvents } from "../api/sse";
 import { errorMessage, isApiError } from "../lib/api-error";
 import { DEFAULT_CONFIDENCE_THRESHOLD, docTypeLabel } from "../lib/domain";
 import { downloadJson } from "../lib/download";
+import { useAssetUrl } from "../lib/useAssetUrl";
 import { fmtDurationMs, fmtPercent, pluralize } from "../lib/format";
 import type { DocumentDetail, Extraction, Finding } from "../types";
 import { ExtractionPanel } from "./document-detail/ExtractionPanel";
@@ -76,6 +77,7 @@ export default function DocumentDetailPage() {
   const { documentId } = useParams<{ documentId: string }>();
   const id = documentId ?? "";
   const api = useApi();
+  const originalAsset = useAssetUrl(api, id ? api.documentFileUrl(id) : "");
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -636,7 +638,7 @@ export default function DocumentDetailPage() {
               Download JSON
             </Button>
             <a
-              href={api.documentFileUrl(id)}
+              href={originalAsset.url}
               target="_blank"
               rel="noopener noreferrer"
               data-testid="open-original"
@@ -708,7 +710,7 @@ export default function DocumentDetailPage() {
           filename={doc.filename || "document"}
           errorCode={doc.error_code ?? live?.error_code ?? null}
           errorMessage={doc.error_message ?? live?.error_message ?? null}
-          openOriginalUrl={api.documentFileUrl(id)}
+          openOriginalUrl={originalAsset.url}
           onReprocess={() => setReprocessOpen(true)}
           onDelete={() => setDeleteOpen(true)}
         />

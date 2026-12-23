@@ -202,6 +202,7 @@ function makeApi(overrides: Partial<LedgerApi> = {}): LedgerApi {
     }),
     documentFileUrl: vi.fn((docId: string) => `/api/v1/documents/${docId}/file`),
     pageImageUrl: vi.fn((docId: string, pageNo: number) => `/api/v1/documents/${docId}/pages/${pageNo}/image`),
+    resolveAsset: vi.fn((url: string) => Promise.resolve(url)),
     ...overrides,
   };
   return base as unknown as LedgerApi;

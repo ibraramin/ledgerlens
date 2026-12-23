@@ -24,6 +24,9 @@ const DURATION = String.raw`(\d+ ms|\d+\.\d+ s)`;
 
 test.describe.configure({ mode: "serial" });
 
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@ledgerlens.local";
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "ledgerlens-admin";
+
 test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
   let context: BrowserContext;
   let page: Page;
@@ -75,21 +78,44 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("aria-invalid", "true");
     });
 
-    await test.step("sign in lands on the Dashboard", async () => {
-      await page.getByLabel("Work email").fill("analyst@example.com");
-      await page.getByLabel("Password", { exact: true }).fill("secret");
+    await test.step("wrong credentials are rejected by the API", async () => {
+      await page.getByLabel("Work email").fill(ADMIN_EMAIL);
+      await page.getByLabel("Password", { exact: true }).fill("definitely-wrong");
+      await page.getByRole("button", { name: "Sign in" }).click();
+      const alert = page.locator('[role="alert"]').filter({ hasText: /Invalid email or password/i });
+      await expect(alert).toBeVisible();
+      await expect(page).toHaveURL(/\/login$/);
+    });
+
+    await test.step("real JWT sign in lands on the Dashboard", async () => {
+      await page.getByLabel("Work email").fill(ADMIN_EMAIL);
+      await page.getByLabel("Password", { exact: true }).fill(ADMIN_PASSWORD);
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).toHaveURL(`${LIVE_URL}/`);
       await expect(page.getByTestId("dashboard-page")).toBeVisible();
       await expect(page.getByTestId("dashboard-system-status")).toContainText("Healthy");
+      // Session is a real bearer JWT stored in localStorage.
+      const session = await page.evaluate(() =>
+        JSON.parse(window.localStorage.getItem("ledgerlens.auth.v1") ?? "{}"),
+      );
+      expect(typeof session.token).toBe("string");
+      expect(session.token).not.toMatch(/^stub\./);
+      expect(session.token.split(".")).toHaveLength(3);
+      expect(session.refreshToken).toBeTruthy();
     });
 
-    await test.step("sign out returns to /login, then sign in again", async () => {
+    await test.step("sign out revokes the session and returns to /login", async () => {
       await page.getByRole("button", { name: "Sign out" }).click();
       await expect(page).toHaveURL(/\/login$/);
       await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
-      await page.getByLabel("Work email").fill("analyst@example.com");
-      await page.getByLabel("Password", { exact: true }).fill("secret");
+      await expect
+        .poll(async () => page.evaluate(() => window.localStorage.getItem("ledgerlens.auth.v1")))
+        .toBeNull();
+    });
+
+    await test.step("sign in again from the login screen", async () => {
+      await page.getByLabel("Work email").fill(ADMIN_EMAIL);
+      await page.getByLabel("Password", { exact: true }).fill(ADMIN_PASSWORD);
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).toHaveURL(`${LIVE_URL}/`);
       await expect(page.getByTestId("dashboard-page")).toBeVisible();
@@ -565,12 +591,34 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       await expect(systemInfo).toContainText("Service healthy");
       await expect(systemInfo).toContainText("Ready");
       await expect(systemInfo).not.toContainText(/unavailable|not ready/i);
-      await expect(page.getByTestId("tokens-placeholder")).toBeVisible();
+      await expect(page.getByTestId("tokens-card")).toBeVisible();
       await expect(page.getByTestId("appearance-section")).toBeVisible();
+
+      await test.step("create an API token (shown once), then revoke it", async () => {
+        await page.getByLabel("Token name").fill("E2E smoke token");
+        await page.getByTestId("token-create").click();
+        const created = page.getByTestId("token-created");
+        await expect(created).toBeVisible();
+        const plaintext = (await page.getByTestId("token-created-value").innerText()).trim();
+        expect(plaintext.startsWith("ll_")).toBe(true);
+        await page.getByTestId("token-created-dismiss").click();
+        await expect(page.getByTestId("token-created")).toHaveCount(0);
+        const row = page.getByTestId("token-row").filter({ hasText: "E2E smoke token" });
+        await expect(row).toBeVisible();
+        await expect(row).toContainText("Active");
+        await expect(row).toContainText(plaintext.slice(0, 11));
+      });
 
       await page.getByTestId("settings-theme-dark").click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await shotExpanded(page, "13-settings-dark");
+
+      await test.step("revoke the token from the list", async () => {
+        const row = page.getByTestId("token-row").filter({ hasText: "E2E smoke token" });
+        await row.getByTestId("token-revoke").click();
+        await expect(row).toContainText("Revoked", { timeout: 10_000 });
+        await expect(row.getByTestId("token-revoke")).toHaveCount(0);
+      });
 
       await page.reload();
       await expect(page.getByTestId("settings-page")).toBeVisible();

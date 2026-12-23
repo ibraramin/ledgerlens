@@ -110,6 +110,10 @@ export function createDemoApi(): LedgerApi {
     documentFileUrl: (id) => (resolvedApi ? resolvedApi.documentFileUrl(id) : ""),
     pageImageUrl: (id, pageNo, dpi) =>
       resolvedApi ? resolvedApi.pageImageUrl(id, pageNo, dpi) : "",
+    resolveAsset: async (url) => (await getApi()).resolveAsset(url),
+    listTokens: async () => (await getApi()).listTokens(),
+    createToken: async (body) => (await getApi()).createToken(body),
+    revokeToken: async (id) => (await getApi()).revokeToken(id),
     resetDemo: async () => {
       const api = await getApi();
       await api.resetDemo();

@@ -2498,7 +2498,7 @@ export function createDemoApiFromSnapshot(
       return {
         ...info,
         environment: "demo-snapshot",
-        auth: { enabled: false, note: "JWT/API tokens land in Plan 6" },
+        auth: { enabled: false, note: "Offline demo snapshot — sign-in is local only" },
       };
     },
 
@@ -2513,6 +2513,22 @@ export function createDemoApiFromSnapshot(
     documentFileUrl,
 
     pageImageUrl,
+
+    async resolveAsset(url: string): Promise<string> {
+      return url;
+    },
+
+    async listTokens() {
+      return { tokens: [] };
+    },
+
+    async createToken() {
+      throw errorOf(400, "DEMO_UNSUPPORTED", "API tokens are available in the live local service only.");
+    },
+
+    async revokeToken() {
+      throw errorOf(400, "DEMO_UNSUPPORTED", "API tokens are available in the live local service only.");
+    },
 
     async resetDemo(): Promise<void> {
       if (storage) {

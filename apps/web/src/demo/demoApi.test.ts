@@ -1534,7 +1534,7 @@ describe("demoApi exports, stats & system", () => {
 
     const info = await api.getSystemInfo();
     expect(info.environment).toBe("demo-snapshot");
-    expect(info.auth).toEqual({ enabled: false, note: "JWT/API tokens land in Plan 6" });
+    expect(info.auth).toEqual({ enabled: false, note: "Offline demo snapshot — sign-in is local only" });
     expect(info.version).toBe("0.5.0-demo");
     expect(info.upload_limits.max_files_per_request).toBe(20);
     expect(await api.health()).toEqual({ status: "ok", service: "ledgerlens", version: "0.5.0-demo" });

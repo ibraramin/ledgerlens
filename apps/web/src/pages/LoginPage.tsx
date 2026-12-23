@@ -48,8 +48,8 @@ interface FieldErrors {
 
 /**
  * Sign-in page. Two-panel card: brand panel (ink surface, tagline, proof
- * points, sample evidence chip) + form panel. P5 ships a local-only preview
- * sign-in; Plan 6 replaces the endpoint behind the same AuthContext.
+ * points, sample evidence chip) + form panel. Live mode signs in against the
+ * local API (`POST /api/v1/auth/login`); demo mode keeps a local snapshot stub.
  */
 export default function LoginPage() {
   const { isAuthenticated, login } = useAuth();
@@ -285,8 +285,10 @@ export default function LoginPage() {
                 <div className="mt-6 flex items-start gap-3 rounded-xl border border-info/30 bg-info-soft p-3.5 text-[0.8125rem] leading-5 text-info-strong">
                   <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>
-                    Authentication endpoints arrive in the final hardening phase. This sign-in is a local
-                    preview placeholder and is not a security boundary.
+                    Sign in with the local admin account configured for this deployment
+                    (<code className="font-mono text-[0.75rem]">LL_ADMIN_EMAIL</code> /{" "}
+                    <code className="font-mono text-[0.75rem]">LL_ADMIN_PASSWORD</code>). Sessions use
+                    short-lived JWT access tokens stored in this browser.
                   </p>
                 </div>
               )}

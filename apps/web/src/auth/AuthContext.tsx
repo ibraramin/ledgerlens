@@ -8,18 +8,26 @@ import {
   type ReactNode,
 } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { IS_DEMO } from "../data/mode";
 import {
+  ensureAccessToken,
+  loginRequest,
+  logoutRequest,
+} from "./session";
+import {
+  AUTH_STORAGE_EVENT,
   AUTH_STORAGE_KEY,
   clearStoredAuth,
   createStubAuth,
   getStoredAuth,
-  isExpired,
+  readRawAuth,
   type StoredAuth,
 } from "./tokenStore";
 
 export interface AuthUser {
   email: string;
   name: string;
+  role: string | null;
   isStub: boolean;
 }
 
@@ -27,7 +35,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   isAuthenticated: boolean;
-  /** P5 always issues a local-only stub session; Plan 6 swaps in real auth. */
+  /** True in offline demo mode (local stub session, not a security boundary). */
   isStub: boolean;
   login(email: string, password: string): Promise<void>;
   logout(): void;
@@ -40,6 +48,7 @@ function toUser(auth: StoredAuth | null): AuthUser | null {
   return {
     email: auth.email,
     name: auth.name,
+    role: auth.role ?? null,
     isStub: auth.token.startsWith("stub."),
   };
 }
@@ -47,43 +56,63 @@ function toUser(auth: StoredAuth | null): AuthUser | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<StoredAuth | null>(() => getStoredAuth());
 
-  // Clear expired sessions on mount and keep tabs in sync.
+  // Keep tabs + axios-free client refresh events in sync, and refresh expired sessions.
   useEffect(() => {
-    if (auth && isExpired(auth)) {
-      clearStoredAuth();
-      setAuth(null);
-    }
+    const sync = () => {
+      setAuth(getStoredAuth());
+    };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === AUTH_STORAGE_KEY) {
-        setAuth(getStoredAuth());
+      if (event.key === null || event.key === AUTH_STORAGE_KEY) sync();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") return;
+      const raw = readRawAuth();
+      if (raw && raw.expiresAt <= Date.now() && raw.refreshToken) {
+        void ensureAccessToken().then(() => sync());
+      } else {
+        sync();
       }
     };
-    const onFocus = () => {
-      const current = getStoredAuth();
-      setAuth((prev) => {
-        if (prev && !current) return null;
-        if (!prev && current) return current;
-        if (prev && current && prev.token !== current.token) return current;
-        return prev;
-      });
-    };
     window.addEventListener("storage", onStorage);
-    window.addEventListener("focus", onFocus);
+    window.addEventListener(AUTH_STORAGE_EVENT, sync);
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    if (!IS_DEMO) onVisible();
     return () => {
       window.removeEventListener("storage", onStorage);
-      window.removeEventListener("focus", onFocus);
+      window.removeEventListener(AUTH_STORAGE_EVENT, sync);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
     };
+  }, []);
+
+  // Proactively refresh shortly before the access token expires (live mode only).
+  useEffect(() => {
+    if (IS_DEMO || !auth?.expiresAt || !auth.refreshToken) return;
+    const delay = Math.max(5_000, auth.expiresAt - Date.now() - 60_000);
+    const timer = window.setTimeout(() => {
+      void ensureAccessToken().then(() => setAuth(getStoredAuth()));
+    }, delay);
+    return () => window.clearTimeout(timer);
   }, [auth]);
 
   const login = useCallback(async (email: string, password: string) => {
     if (!email.trim()) throw new Error("Enter your email address");
     if (!password) throw new Error("Enter your password");
-    const stored = createStubAuth(email, password);
+    if (IS_DEMO) {
+      setAuth(createStubAuth(email, password));
+      return;
+    }
+    const stored = await loginRequest(email, password);
     setAuth(stored);
   }, []);
 
   const logout = useCallback(() => {
-    clearStoredAuth();
+    if (!IS_DEMO) {
+      logoutRequest();
+    } else {
+      clearStoredAuth();
+    }
     setAuth(null);
   }, []);
 

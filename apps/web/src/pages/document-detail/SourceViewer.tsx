@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
 import {
   Button,
@@ -12,6 +12,7 @@ import {
 import type { LedgerApi } from "../../data/DataContext";
 import { errorMessage } from "../../lib/api-error";
 import { fieldLabel } from "../../lib/domain";
+import { useAssetUrl } from "../../lib/useAssetUrl";
 import { fmtMoney, fmtNumber, fmtPercent } from "../../lib/format";
 import type { EvidenceEntry, LineItem, PageOut } from "../../types";
 import { EvidenceOverlay } from "./EvidenceOverlay";
@@ -97,29 +98,29 @@ function ViewerError({ message, onRetry, fallbackLabel, onFallback }: ViewerErro
 // ---------------------------------------------------------------------------
 
 interface PageImageProps {
-  src: string;
+  api: Pick<LedgerApi, "resolveAsset">;
+  rawUrl: string;
   alt: string;
   /** True when the wrapper already has an aspect-ratio box to fill. */
   fill: boolean;
 }
 
-function PageImage({ src, alt, fill }: PageImageProps) {
+function PageImage({ api, rawUrl, alt, fill }: PageImageProps) {
+  const asset = useAssetUrl(api, rawUrl);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [attempt, setAttempt] = useState(0);
 
-  const resolvedSrc = useMemo(() => {
-    if (attempt === 0) return src;
-    return `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}`;
-  }, [src, attempt]);
+  useEffect(() => {
+    setStatus("loading");
+  }, [asset.url]);
 
-  if (status === "error") {
+  if (asset.error || status === "error") {
     return (
       <div className="flex min-h-64 items-center justify-center p-6">
         <ViewerError
           message="Couldn't load this page image. The local service may be unavailable."
           onRetry={() => {
             setStatus("loading");
-            setAttempt((value) => value + 1);
+            asset.retry();
           }}
         />
       </div>
@@ -128,23 +129,25 @@ function PageImage({ src, alt, fill }: PageImageProps) {
 
   return (
     <>
-      {status === "loading" ? (
+      {asset.loading || status === "loading" ? (
         <div className="flex min-h-64 items-center justify-center p-6">
           <Spinner label="Loading page…" />
         </div>
       ) : null}
-      <img
-        key={resolvedSrc}
-        src={resolvedSrc}
-        alt={alt}
-        draggable={false}
-        onLoad={() => setStatus("ready")}
-        onError={() => setStatus("error")}
-        className={cn(
-          status === "ready" ? "block" : "hidden",
-          fill ? "h-full w-full object-contain" : "h-auto w-full",
-        )}
-      />
+      {asset.url ? (
+        <img
+          key={asset.url}
+          src={asset.url}
+          alt={alt}
+          draggable={false}
+          onLoad={() => setStatus("ready")}
+          onError={() => setStatus("error")}
+          className={cn(
+            status === "ready" ? "block" : "hidden",
+            fill ? "h-full w-full object-contain" : "h-auto w-full",
+          )}
+        />
+      ) : null}
     </>
   );
 }
@@ -179,7 +182,8 @@ function getPdfWorkerUrl(): Promise<string> {
 }
 
 interface PdfCanvasProps {
-  fileUrl: string;
+  api: Pick<LedgerApi, "resolveAsset">;
+  rawUrl: string;
   pageNo: number;
   zoom: number;
   filename: string;
@@ -209,7 +213,8 @@ function isPdfCancellation(error: unknown): boolean {
 }
 
 function PdfCanvas({
-  fileUrl,
+  api,
+  rawUrl,
   pageNo,
   zoom,
   filename,
@@ -219,9 +224,11 @@ function PdfCanvas({
   onAspect,
 }: PdfCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const asset = useAssetUrl(api, rawUrl);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
+    if (asset.loading || asset.error || !asset.url) return;
     let cancelled = false;
     let loadingTask: DestroyableTask | null = null;
     let renderTask: CancellableRenderTask | null = null;
@@ -235,7 +242,7 @@ function PdfCanvas({
         if (cancelled) return;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-        const task = pdfjs.getDocument({ url: fileUrl });
+        const task = pdfjs.getDocument({ url: asset.url });
         loadingTask = task;
         const pdf = await task.promise;
         if (cancelled) return;
@@ -284,7 +291,7 @@ function PdfCanvas({
         void loadingTask.destroy().catch(() => undefined);
       }
     };
-  }, [fileUrl, pageNo, zoom, attempt, onAspect]);
+  }, [asset.url, asset.loading, asset.error, pageNo, zoom, attempt, onAspect]);
 
   return (
     <>
@@ -294,19 +301,22 @@ function PdfCanvas({
         aria-label={`Page ${pageNo} of ${filename}`}
         className={status === "ready" ? "block h-full w-full" : "hidden"}
       />
-      {status === "loading" ? (
-        <div className="flex min-h-64 items-center justify-center p-6">
-          <Spinner label="Loading page…" />
-        </div>
-      ) : null}
-      {status === "error" ? (
+      {asset.error || status === "error" ? (
         <div className="flex min-h-64 items-center justify-center p-6">
           <ViewerError
             message="Couldn't display this PDF page. The file may be unavailable or damaged."
-            onRetry={onRetry}
+            onRetry={() => {
+              setStatus("loading");
+              asset.retry();
+              onRetry();
+            }}
             fallbackLabel="Show page image"
             onFallback={onShowImage}
           />
+        </div>
+      ) : asset.loading || status === "loading" ? (
+        <div className="flex min-h-64 items-center justify-center p-6">
+          <Spinner label="Loading page…" />
         </div>
       ) : null}
     </>
@@ -579,10 +589,11 @@ export function SourceViewer({
           >
             {kind === "pdf" ? (
               forceImage ? (
-                <PageImage key={`img-${imageUrl}`} src={imageUrl} alt={pageAlt} fill={Boolean(aspect)} />
+                <PageImage api={api} rawUrl={imageUrl} alt={pageAlt} fill={Boolean(aspect)} />
               ) : (
                 <PdfCanvas
-                  fileUrl={api.documentFileUrl(documentId)}
+                  api={api}
+                  rawUrl={api.documentFileUrl(documentId)}
                   pageNo={safePage}
                   zoom={zoom}
                   filename={filename}
@@ -593,7 +604,7 @@ export function SourceViewer({
                 />
               )
             ) : (
-              <PageImage key={`img-${imageUrl}`} src={imageUrl} alt={pageAlt} fill={Boolean(aspect)} />
+              <PageImage api={api} rawUrl={imageUrl} alt={pageAlt} fill={Boolean(aspect)} />
             )}
             <EvidenceOverlay boxes={boxes.map(({ bbox }) => ({ bbox, label: activeLabel }))} />
           </div>

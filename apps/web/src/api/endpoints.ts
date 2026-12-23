@@ -31,10 +31,13 @@ import type {
   StatsOverview,
   StatsTimeseries,
   SystemInfo,
+  TokenCreateIn,
+  TokenCreatedOut,
+  TokenListOut,
   UploadResponse,
 } from "../types";
 import { parseErrorEnvelope } from "../lib/api-error";
-import { getStoredAuth } from "../auth/tokenStore";
+import { ensureAccessToken } from "../auth/session";
 import { apiDownload, apiFetch, apiUrl, qs, type DownloadResult } from "./client";
 
 const V1 = "/api/v1";
@@ -51,25 +54,24 @@ function jsonBody(body: unknown): string {
  * Upload one or more files (multipart). Uses XMLHttpRequest so callers can show
  * real upload progress; resolves to the 202 UploadResponse.
  */
-export function uploadDocuments(
+export async function uploadDocuments(
   files: File[],
   batchName?: string,
   onProgress?: (percent: number) => void,
 ): Promise<UploadResponse> {
+  const token = await ensureAccessToken();
+  if (typeof XMLHttpRequest === "undefined") {
+    const form = new FormData();
+    for (const file of files) form.append("files", file);
+    if (batchName?.trim()) form.append("batch_name", batchName.trim());
+    const result = await apiFetch<UploadResponse>(`${V1}/documents`, {
+      method: "POST",
+      body: form,
+    });
+    onProgress?.(100);
+    return result;
+  }
   return new Promise<UploadResponse>((resolve, reject) => {
-    if (typeof XMLHttpRequest === "undefined") {
-      const form = new FormData();
-      for (const file of files) form.append("files", file);
-      if (batchName?.trim()) form.append("batch_name", batchName.trim());
-      apiFetch<UploadResponse>(`${V1}/documents`, { method: "POST", body: form })
-        .then((result) => {
-          onProgress?.(100);
-          resolve(result);
-        })
-        .catch(reject);
-      return;
-    }
-
     const form = new FormData();
     for (const file of files) form.append("files", file);
     if (batchName?.trim()) form.append("batch_name", batchName.trim());
@@ -77,8 +79,7 @@ export function uploadDocuments(
     const xhr = new XMLHttpRequest();
     xhr.open("POST", apiUrl(`${V1}/documents`));
     xhr.setRequestHeader("Accept", "application/json");
-    const auth = getStoredAuth();
-    if (auth?.token) xhr.setRequestHeader("Authorization", `Bearer ${auth.token}`);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     // Do NOT set Content-Type: the browser adds the multipart boundary.
 
     xhr.upload.onprogress = (event) => {
@@ -183,6 +184,49 @@ export function pageImageUrl(id: string, pageNo: number, dpi?: number): string {
   return apiUrl(
     `${V1}/documents/${encodeURIComponent(id)}/pages/${encodeURIComponent(String(pageNo))}/image${suffix}`,
   );
+}
+
+const assetUrlCache = new Map<string, Promise<string>>();
+
+/**
+ * Fetch a protected asset (original file / page image) with the Authorization
+ * header and return a same-origin blob: URL — tokens never appear in URLs.
+ */
+export function fetchAssetUrl(rawUrl: string): Promise<string> {
+  if (!rawUrl || rawUrl.startsWith("blob:") || rawUrl.startsWith("data:")) {
+    return Promise.resolve(rawUrl);
+  }
+  const cached = assetUrlCache.get(rawUrl);
+  if (cached) return cached;
+  const pending = apiDownload(rawUrl)
+    .then((result) => URL.createObjectURL(result.blob))
+    .catch((error: unknown) => {
+      assetUrlCache.delete(rawUrl);
+      throw error;
+    });
+  assetUrlCache.set(rawUrl, pending);
+  return pending;
+}
+
+// ---------------------------------------------------------------------------
+// API tokens (Plan 6)
+// ---------------------------------------------------------------------------
+
+export function listTokens(): Promise<TokenListOut> {
+  return apiFetch<TokenListOut>(`${V1}/tokens`);
+}
+
+export function createToken(body: TokenCreateIn): Promise<TokenCreatedOut> {
+  return apiFetch<TokenCreatedOut>(`${V1}/tokens`, {
+    method: "POST",
+    body: jsonBody(body),
+  });
+}
+
+export function revokeToken(id: string): Promise<void> {
+  return apiFetch<void>(`${V1}/tokens/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 export function patchExtraction(
