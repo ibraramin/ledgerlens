@@ -1,0 +1,622 @@
+{
+  "schema": "ledgerlens-search-eval/1",
+  "seed": 42,
+  "corpus": "synthetic",
+  "queries": [
+    {
+      "id": "id-01",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0023",
+      "relevant_filenames": [
+        "pair_022_partner.xlsx",
+        "synth_022_invoice.pdf"
+      ]
+    },
+    {
+      "id": "id-02",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0005",
+      "relevant_filenames": [
+        "pair_004_partner.xlsx",
+        "synth_004_invoice.pdf"
+      ]
+    },
+    {
+      "id": "id-03",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0001",
+      "relevant_filenames": [
+        "pair_000_partner.xlsx",
+        "synth_000_invoice.pdf"
+      ]
+    },
+    {
+      "id": "id-04",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0026",
+      "relevant_filenames": [
+        "pair_025_partner.xlsx",
+        "synth_025_invoice.pdf"
+      ]
+    },
+    {
+      "id": "id-05",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0010",
+      "relevant_filenames": [
+        "pair_009_partner.xlsx",
+        "synth_009_invoice.pdf"
+      ]
+    },
+    {
+      "id": "id-06",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0009",
+      "relevant_filenames": [
+        "pair_008_partner.xlsx",
+        "synth_008_invoice.pdf"
+      ]
+    },
+    {
+      "id": "id-07",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0060",
+      "relevant_filenames": [
+        "synth_059_scan.pdf"
+      ]
+    },
+    {
+      "id": "id-08",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0049",
+      "relevant_filenames": [
+        "synth_048_scan.pdf"
+      ]
+    },
+    {
+      "id": "id-09",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0130",
+      "relevant_filenames": [
+        "synth_129_invoice.csv"
+      ]
+    },
+    {
+      "id": "id-10",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0045",
+      "relevant_filenames": [
+        "synth_044_invoice.pdf"
+      ]
+    },
+    {
+      "id": "id-11",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0121",
+      "relevant_filenames": [
+        "synth_120_invoice.csv"
+      ]
+    },
+    {
+      "id": "id-12",
+      "category": "invoice_number",
+      "query": "Invoice SYN-2026-0104",
+      "relevant_filenames": [
+        "synth_103_invoice.xlsx"
+      ]
+    },
+    {
+      "id": "sup-01",
+      "category": "supplier",
+      "query": "invoices from Bluepeak Office Supplies",
+      "relevant_filenames": [
+        "pair_006_partner.xlsx",
+        "pair_014_partner.xlsx",
+        "pair_022_partner.xlsx",
+        "synth_006_invoice.pdf",
+        "synth_014_invoice.pdf",
+        "synth_022_invoice.pdf",
+        "synth_030_invoice.pdf",
+        "synth_038_invoice.pdf",
+        "synth_046_scan.pdf",
+        "synth_054_scan.pdf",
+        "synth_062_scan.jpg",
+        "synth_070_scan.jpg",
+        "synth_078_scan.png",
+        "synth_086_scan.png",
+        "synth_094_invoice.xlsx",
+        "synth_102_invoice.xlsx",
+        "synth_110_invoice.xlsx",
+        "synth_118_invoice.xlsx",
+        "synth_126_invoice.csv",
+        "synth_134_invoice.csv",
+        "synth_142_invoice.csv"
+      ]
+    },
+    {
+      "id": "sup-02",
+      "category": "supplier",
+      "query": "invoices from Northwind Traders Ltd",
+      "relevant_filenames": [
+        "pair_005_partner.xlsx",
+        "pair_013_partner.xlsx",
+        "pair_021_partner.xlsx",
+        "pair_029_partner.xlsx",
+        "synth_005_invoice.pdf",
+        "synth_013_invoice.pdf",
+        "synth_021_invoice.pdf",
+        "synth_029_invoice.pdf",
+        "synth_037_invoice.pdf",
+        "synth_045_scan.pdf",
+        "synth_053_scan.pdf",
+        "synth_061_scan.jpg",
+        "synth_069_scan.jpg",
+        "synth_077_scan.png",
+        "synth_085_scan.png",
+        "synth_093_invoice.xlsx",
+        "synth_101_invoice.xlsx",
+        "synth_109_invoice.xlsx",
+        "synth_117_invoice.xlsx",
+        "synth_125_invoice.csv",
+        "synth_133_invoice.csv",
+        "synth_141_invoice.csv",
+        "synth_149_invoice.csv"
+      ]
+    },
+    {
+      "id": "sup-03",
+      "category": "supplier",
+      "query": "invoices from Kestrel Paper & Print",
+      "relevant_filenames": [
+        "pair_002_partner.xlsx",
+        "pair_010_partner.xlsx",
+        "pair_018_partner.xlsx",
+        "pair_026_partner.xlsx",
+        "synth_002_invoice.pdf",
+        "synth_010_invoice.pdf",
+        "synth_018_invoice.pdf",
+        "synth_026_invoice.pdf",
+        "synth_034_invoice.pdf",
+        "synth_042_invoice.pdf",
+        "synth_050_scan.pdf",
+        "synth_058_scan.pdf",
+        "synth_066_scan.jpg",
+        "synth_074_scan.jpg",
+        "synth_082_scan.png",
+        "synth_090_invoice.xlsx",
+        "synth_098_invoice.xlsx",
+        "synth_106_invoice.xlsx",
+        "synth_114_invoice.xlsx",
+        "synth_122_invoice.csv",
+        "synth_130_invoice.csv",
+        "synth_138_invoice.csv",
+        "synth_146_invoice.csv"
+      ]
+    },
+    {
+      "id": "sup-04",
+      "category": "supplier",
+      "query": "invoices from Acme Components Inc",
+      "relevant_filenames": [
+        "pair_003_partner.xlsx",
+        "pair_011_partner.xlsx",
+        "pair_019_partner.xlsx",
+        "pair_027_partner.xlsx",
+        "synth_003_invoice.pdf",
+        "synth_011_invoice.pdf",
+        "synth_019_invoice.pdf",
+        "synth_027_invoice.pdf",
+        "synth_035_invoice.pdf",
+        "synth_043_invoice.pdf",
+        "synth_051_scan.pdf",
+        "synth_059_scan.pdf",
+        "synth_067_scan.jpg",
+        "synth_075_scan.png",
+        "synth_083_scan.png",
+        "synth_091_invoice.xlsx",
+        "synth_099_invoice.xlsx",
+        "synth_107_invoice.xlsx",
+        "synth_115_invoice.xlsx",
+        "synth_123_invoice.csv",
+        "synth_131_invoice.csv",
+        "synth_139_invoice.csv",
+        "synth_147_invoice.csv"
+      ]
+    },
+    {
+      "id": "sup-05",
+      "category": "supplier",
+      "query": "invoices from Summit Industrial Supply",
+      "relevant_filenames": [
+        "pair_001_partner.xlsx",
+        "pair_009_partner.xlsx",
+        "pair_017_partner.xlsx",
+        "pair_025_partner.xlsx",
+        "synth_001_invoice.pdf",
+        "synth_009_invoice.pdf",
+        "synth_017_invoice.pdf",
+        "synth_025_invoice.pdf",
+        "synth_033_invoice.pdf",
+        "synth_041_invoice.pdf",
+        "synth_049_scan.pdf",
+        "synth_057_scan.pdf",
+        "synth_065_scan.jpg",
+        "synth_073_scan.jpg",
+        "synth_081_scan.png",
+        "synth_089_scan.png",
+        "synth_097_invoice.xlsx",
+        "synth_105_invoice.xlsx",
+        "synth_113_invoice.xlsx",
+        "synth_121_invoice.csv",
+        "synth_129_invoice.csv",
+        "synth_137_invoice.csv",
+        "synth_145_invoice.csv"
+      ]
+    },
+    {
+      "id": "sup-06",
+      "category": "supplier",
+      "query": "invoices from Riverbend Logistics LLC",
+      "relevant_filenames": [
+        "pair_007_partner.xlsx",
+        "pair_015_partner.xlsx",
+        "pair_023_partner.xlsx",
+        "synth_007_invoice.pdf",
+        "synth_015_invoice.pdf",
+        "synth_023_invoice.pdf",
+        "synth_031_invoice.pdf",
+        "synth_039_invoice.pdf",
+        "synth_047_scan.pdf",
+        "synth_055_scan.pdf",
+        "synth_063_scan.jpg",
+        "synth_071_scan.jpg",
+        "synth_079_scan.png",
+        "synth_087_scan.png",
+        "synth_095_invoice.xlsx",
+        "synth_103_invoice.xlsx",
+        "synth_111_invoice.xlsx",
+        "synth_119_invoice.xlsx",
+        "synth_127_invoice.csv",
+        "synth_135_invoice.csv",
+        "synth_143_invoice.csv"
+      ]
+    },
+    {
+      "id": "sup-07",
+      "category": "supplier",
+      "query": "invoices from Harbor Trading Co",
+      "relevant_filenames": [
+        "pair_000_partner.xlsx",
+        "pair_008_partner.xlsx",
+        "pair_016_partner.xlsx",
+        "pair_024_partner.xlsx",
+        "synth_000_invoice.pdf",
+        "synth_008_invoice.pdf",
+        "synth_016_invoice.pdf",
+        "synth_024_invoice.pdf",
+        "synth_032_invoice.pdf",
+        "synth_040_invoice.pdf",
+        "synth_048_scan.pdf",
+        "synth_056_scan.pdf",
+        "synth_064_scan.jpg",
+        "synth_072_scan.jpg",
+        "synth_080_scan.png",
+        "synth_088_scan.png",
+        "synth_096_invoice.xlsx",
+        "synth_104_invoice.xlsx",
+        "synth_112_invoice.xlsx",
+        "synth_120_invoice.csv",
+        "synth_128_invoice.csv",
+        "synth_136_invoice.csv",
+        "synth_144_invoice.csv"
+      ]
+    },
+    {
+      "id": "sup-08",
+      "category": "supplier",
+      "query": "invoices from Vela Consulting Group",
+      "relevant_filenames": [
+        "pair_004_partner.xlsx",
+        "pair_012_partner.xlsx",
+        "pair_020_partner.xlsx",
+        "pair_028_partner.xlsx",
+        "synth_004_invoice.pdf",
+        "synth_012_invoice.pdf",
+        "synth_020_invoice.pdf",
+        "synth_028_invoice.pdf",
+        "synth_036_invoice.pdf",
+        "synth_044_invoice.pdf",
+        "synth_052_scan.pdf",
+        "synth_060_scan.jpg",
+        "synth_068_scan.jpg",
+        "synth_076_scan.png",
+        "synth_084_scan.png",
+        "synth_092_invoice.xlsx",
+        "synth_100_invoice.xlsx",
+        "synth_108_invoice.xlsx",
+        "synth_116_invoice.xlsx",
+        "synth_124_invoice.csv",
+        "synth_132_invoice.csv",
+        "synth_140_invoice.csv",
+        "synth_148_invoice.csv"
+      ]
+    },
+    {
+      "id": "li-01",
+      "category": "line_item_supplier",
+      "query": "Consulting hours from Vela Consulting Group",
+      "relevant_filenames": [
+        "pair_020_partner.xlsx",
+        "synth_020_invoice.pdf",
+        "synth_044_invoice.pdf",
+        "synth_068_scan.jpg",
+        "synth_092_invoice.xlsx",
+        "synth_116_invoice.xlsx",
+        "synth_140_invoice.csv"
+      ]
+    },
+    {
+      "id": "li-02",
+      "category": "line_item_supplier",
+      "query": "Network switch from Riverbend Logistics LLC",
+      "relevant_filenames": [
+        "pair_023_partner.xlsx",
+        "synth_023_invoice.pdf",
+        "synth_047_scan.pdf",
+        "synth_071_scan.jpg",
+        "synth_095_invoice.xlsx",
+        "synth_119_invoice.xlsx",
+        "synth_143_invoice.csv"
+      ]
+    },
+    {
+      "id": "li-03",
+      "category": "line_item_supplier",
+      "query": "Safety gloves from Acme Components Inc",
+      "relevant_filenames": [
+        "pair_011_partner.xlsx",
+        "pair_019_partner.xlsx",
+        "synth_011_invoice.pdf",
+        "synth_019_invoice.pdf",
+        "synth_035_invoice.pdf",
+        "synth_043_invoice.pdf",
+        "synth_059_scan.pdf",
+        "synth_067_scan.jpg",
+        "synth_083_scan.png",
+        "synth_091_invoice.xlsx",
+        "synth_107_invoice.xlsx",
+        "synth_115_invoice.xlsx"
+      ]
+    },
+    {
+      "id": "li-04",
+      "category": "line_item_supplier",
+      "query": "Courier service from Northwind Traders Ltd",
+      "relevant_filenames": [
+        "pair_005_partner.xlsx",
+        "pair_029_partner.xlsx",
+        "synth_005_invoice.pdf",
+        "synth_029_invoice.pdf",
+        "synth_053_scan.pdf",
+        "synth_077_scan.png",
+        "synth_101_invoice.xlsx",
+        "synth_125_invoice.csv"
+      ]
+    },
+    {
+      "id": "li-05",
+      "category": "line_item_supplier",
+      "query": "Annual maintenance from Harbor Trading Co",
+      "relevant_filenames": [
+        "pair_008_partner.xlsx",
+        "synth_008_invoice.pdf",
+        "synth_032_invoice.pdf",
+        "synth_056_scan.pdf",
+        "synth_080_scan.png",
+        "synth_104_invoice.xlsx",
+        "synth_128_invoice.csv"
+      ]
+    },
+    {
+      "id": "li-06",
+      "category": "line_item_supplier",
+      "query": "Office chairs from Acme Components Inc",
+      "relevant_filenames": [
+        "pair_011_partner.xlsx",
+        "synth_011_invoice.pdf",
+        "synth_035_invoice.pdf",
+        "synth_059_scan.pdf",
+        "synth_083_scan.png",
+        "synth_107_invoice.xlsx"
+      ]
+    },
+    {
+      "id": "li-07",
+      "category": "line_item_supplier",
+      "query": "Printer paper from Bluepeak Office Supplies",
+      "relevant_filenames": [
+        "pair_014_partner.xlsx",
+        "synth_014_invoice.pdf",
+        "synth_038_invoice.pdf",
+        "synth_062_scan.jpg",
+        "synth_086_scan.png",
+        "synth_110_invoice.xlsx",
+        "synth_134_invoice.csv"
+      ]
+    },
+    {
+      "id": "li-08",
+      "category": "line_item_supplier",
+      "query": "Widget components from Kestrel Paper & Print",
+      "relevant_filenames": [
+        "pair_002_partner.xlsx",
+        "pair_026_partner.xlsx",
+        "synth_002_invoice.pdf",
+        "synth_026_invoice.pdf",
+        "synth_050_scan.pdf",
+        "synth_074_scan.jpg",
+        "synth_098_invoice.xlsx",
+        "synth_122_invoice.csv",
+        "synth_146_invoice.csv"
+      ]
+    },
+    {
+      "id": "sem-01",
+      "category": "semantic_paraphrase",
+      "query": "office seating supplied by Northwind Traders Ltd",
+      "relevant_filenames": [
+        "pair_005_partner.xlsx",
+        "pair_013_partner.xlsx",
+        "pair_029_partner.xlsx",
+        "synth_005_invoice.pdf",
+        "synth_013_invoice.pdf",
+        "synth_029_invoice.pdf",
+        "synth_037_invoice.pdf",
+        "synth_053_scan.pdf",
+        "synth_061_scan.jpg",
+        "synth_077_scan.png",
+        "synth_085_scan.png",
+        "synth_101_invoice.xlsx",
+        "synth_109_invoice.xlsx",
+        "synth_125_invoice.csv"
+      ]
+    },
+    {
+      "id": "sem-02",
+      "category": "semantic_paraphrase",
+      "query": "advisory hours supplied by Bluepeak Office Supplies",
+      "relevant_filenames": [
+        "pair_014_partner.xlsx",
+        "pair_022_partner.xlsx",
+        "synth_014_invoice.pdf",
+        "synth_022_invoice.pdf",
+        "synth_038_invoice.pdf",
+        "synth_046_scan.pdf",
+        "synth_062_scan.jpg",
+        "synth_070_scan.jpg",
+        "synth_086_scan.png",
+        "synth_094_invoice.xlsx",
+        "synth_110_invoice.xlsx",
+        "synth_118_invoice.xlsx",
+        "synth_134_invoice.csv",
+        "synth_142_invoice.csv"
+      ]
+    },
+    {
+      "id": "sem-03",
+      "category": "semantic_paraphrase",
+      "query": "delivery and logistics service supplied by Northwind Traders Ltd",
+      "relevant_filenames": [
+        "pair_005_partner.xlsx",
+        "pair_029_partner.xlsx",
+        "synth_005_invoice.pdf",
+        "synth_029_invoice.pdf",
+        "synth_053_scan.pdf",
+        "synth_077_scan.png",
+        "synth_101_invoice.xlsx",
+        "synth_125_invoice.csv"
+      ]
+    },
+    {
+      "id": "sem-04",
+      "category": "semantic_paraphrase",
+      "query": "network hardware device supplied by Summit Industrial Supply",
+      "relevant_filenames": [
+        "pair_001_partner.xlsx",
+        "pair_017_partner.xlsx",
+        "pair_025_partner.xlsx",
+        "synth_001_invoice.pdf",
+        "synth_017_invoice.pdf",
+        "synth_025_invoice.pdf",
+        "synth_041_invoice.pdf",
+        "synth_049_scan.pdf",
+        "synth_065_scan.jpg",
+        "synth_073_scan.jpg",
+        "synth_089_scan.png",
+        "synth_097_invoice.xlsx",
+        "synth_113_invoice.xlsx",
+        "synth_121_invoice.csv",
+        "synth_145_invoice.csv"
+      ]
+    },
+    {
+      "id": "sem-05",
+      "category": "semantic_paraphrase",
+      "query": "document paper supplies supplied by Harbor Trading Co",
+      "relevant_filenames": [
+        "pair_008_partner.xlsx",
+        "pair_016_partner.xlsx",
+        "synth_008_invoice.pdf",
+        "synth_016_invoice.pdf",
+        "synth_032_invoice.pdf",
+        "synth_040_invoice.pdf",
+        "synth_056_scan.pdf",
+        "synth_064_scan.jpg",
+        "synth_080_scan.png",
+        "synth_088_scan.png",
+        "synth_104_invoice.xlsx",
+        "synth_112_invoice.xlsx",
+        "synth_128_invoice.csv",
+        "synth_136_invoice.csv"
+      ]
+    },
+    {
+      "id": "sem-06",
+      "category": "semantic_paraphrase",
+      "query": "ongoing upkeep plan supplied by Kestrel Paper & Print",
+      "relevant_filenames": [
+        "pair_002_partner.xlsx",
+        "pair_010_partner.xlsx",
+        "pair_026_partner.xlsx",
+        "synth_002_invoice.pdf",
+        "synth_010_invoice.pdf",
+        "synth_026_invoice.pdf",
+        "synth_034_invoice.pdf",
+        "synth_050_scan.pdf",
+        "synth_058_scan.pdf",
+        "synth_074_scan.jpg",
+        "synth_082_scan.png",
+        "synth_098_invoice.xlsx",
+        "synth_106_invoice.xlsx",
+        "synth_122_invoice.csv",
+        "synth_130_invoice.csv",
+        "synth_146_invoice.csv"
+      ]
+    },
+    {
+      "id": "sem-07",
+      "category": "semantic_paraphrase",
+      "query": "protective workwear supplied by Acme Components Inc",
+      "relevant_filenames": [
+        "pair_011_partner.xlsx",
+        "pair_019_partner.xlsx",
+        "synth_011_invoice.pdf",
+        "synth_019_invoice.pdf",
+        "synth_035_invoice.pdf",
+        "synth_043_invoice.pdf",
+        "synth_059_scan.pdf",
+        "synth_067_scan.jpg",
+        "synth_083_scan.png",
+        "synth_091_invoice.xlsx",
+        "synth_107_invoice.xlsx",
+        "synth_115_invoice.xlsx"
+      ]
+    },
+    {
+      "id": "sem-08",
+      "category": "semantic_paraphrase",
+      "query": "mechanical parts purchase supplied by Kestrel Paper & Print",
+      "relevant_filenames": [
+        "pair_002_partner.xlsx",
+        "pair_026_partner.xlsx",
+        "synth_002_invoice.pdf",
+        "synth_026_invoice.pdf",
+        "synth_050_scan.pdf",
+        "synth_074_scan.jpg",
+        "synth_098_invoice.xlsx",
+        "synth_122_invoice.csv",
+        "synth_146_invoice.csv"
+      ]
+    }
+  ]
+}

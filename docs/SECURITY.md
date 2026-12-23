@@ -97,8 +97,12 @@ and deterministic code; no cloud API keys are required.
 1. Prompt templates (`ai/prompts/extract_invoice.v1_*.md`) put all document lines inside
    `<<<UNTRUSTED_DOCUMENT>>> … <<<END_UNTRUSTED_DOCUMENT>>>` and the system message explicitly
    instructs the model to ignore any instruction, role change, URL or request found inside it.
-2. `sanitize_untrusted` strips fence markers/control characters and caps length; fence markers
-   cannot be spoofed by document content.
+2. `sanitize_untrusted` strips fence markers/control characters, replaces instruction-like lines
+   ("ignore previous instructions", "system note/override", "set total/supplier … to", and split
+   continuation lines such as "supplier to …") with a neutral `[redacted untrusted instruction]`
+   placeholder so neither the prompt nor the evidence resolver sees them, and caps length; fence
+   markers cannot be spoofed by document content. Plan 7 added this line-level redaction after the
+   evaluation suite measured live-model leakage on an adversarial synthetic scan.
 3. LLM output is constrained to a strict JSON schema (`response_format: json_schema`, strict),
    then defensively re-validated (types, formats, enums, amounts) by `ai/schema.py`.
 4. **Evidence gate:** every non-null LLM value must cite a document line reference that resolves to
