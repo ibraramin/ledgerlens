@@ -25,7 +25,8 @@ TMP_OUT="${GATE_TMP_DIR:-/var/tmp/opencode}/ll-smoke-extract"
 PERF_LOG="${PERF_LOG:-/var/tmp/opencode/p3-extract-latency.log}"
 mkdir -p "$TMP_OUT" "$(dirname "$PERF_LOG")"
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 export LL_EXTRACTION_MODE=auto
 
 # On hosts whose firewall blocks container -> host traffic (verified on this dev box:

@@ -6,7 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 COMPOSE=(docker compose -f deploy/docker-compose.yml)
 
 "${COMPOSE[@]}" up -d --wait db

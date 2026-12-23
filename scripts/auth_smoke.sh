@@ -13,7 +13,8 @@ TMP_DIR="${GATE_TMP_DIR:-/var/tmp/opencode}/p6-auth-smoke"
 FIXTURE="$ROOT/apps/api/tests/fixtures/sample_invoice.pdf"
 mkdir -p "$TMP_DIR"
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 
 OVERRIDE="$TMP_DIR/compose.override.yml"
 cat > "$OVERRIDE" <<'YAML'
@@ -82,6 +83,7 @@ check_401 GET /metrics
 check_401 GET /docs
 check_401 GET /openapi.json
 check_401 POST /api/v1/documents
+check_401 GET /api/v1/events/stream
 
 echo "== login: wrong password rejected, correct password returns JWT pair"
 BAD_CODE="$(curl -sS -o "$TMP_DIR/bad-login.json" -w '%{http_code}' -X POST "$API/api/v1/auth/login" \

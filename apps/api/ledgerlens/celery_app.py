@@ -7,6 +7,8 @@ from celery import Celery
 from .config import get_settings
 
 _settings = get_settings()
+_soft_limit = int(_settings.document_timeout_s)
+_hard_limit = max(int(_settings.task_hard_time_limit_s), _soft_limit + 60)
 
 celery_app = Celery("ledgerlens", broker=_settings.redis_url, backend=_settings.redis_url)
 celery_app.conf.update(
@@ -15,9 +17,13 @@ celery_app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
+    # Worker liveness: Celery worker/task event heartbeats (visible to `celery events`),
+    # plus Job.worker on each claim and the beat stale-claim reaper for crash recovery.
+    worker_send_task_events=True,
+    task_send_sent_event=True,
     task_default_queue="doc",
-    task_soft_time_limit=int(_settings.document_timeout_s),
-    task_time_limit=int(_settings.task_hard_time_limit_s),
+    task_soft_time_limit=_soft_limit,
+    task_time_limit=_hard_limit,
     broker_connection_retry_on_startup=True,
     broker_transport_options={
         "visibility_timeout": int(_settings.document_timeout_s) + 300,

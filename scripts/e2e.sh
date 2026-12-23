@@ -31,7 +31,9 @@ for name in "${SHOT_NAMES[@]}"; do
   rm -f "$SHOT_DIR/$name.png"
 done
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
+export E2E_ADMIN_EMAIL="$LL_ADMIN_EMAIL" E2E_ADMIN_PASSWORD="$LL_ADMIN_PASSWORD"
 
 cat > "$OVERRIDE" <<'YAML'
 services:

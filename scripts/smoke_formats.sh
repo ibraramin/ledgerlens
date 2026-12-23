@@ -16,7 +16,8 @@ HOSTILE="$FIX/hostile"
 TMP_OUT="${GATE_TMP_DIR:-/var/tmp/opencode}/ll-smoke-formats"
 mkdir -p "$TMP_OUT"
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 # P2 format-matrix regression: keep the deterministic tier only (no LLM dependency).
 export LL_EXTRACTION_MODE="${LL_EXTRACTION_MODE:-never}"
 COMPOSE=(docker compose -f deploy/docker-compose.yml)

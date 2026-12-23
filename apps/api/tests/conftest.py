@@ -36,7 +36,7 @@ os.environ["LL_CELERY_EAGER"] = "true"
 # Security endpoints are exercised explicitly by the auth/rate-limit suites; the rest of the
 # suite runs with the documented local bypass so existing endpoint tests stay focused.
 os.environ["LL_AUTH_DISABLED"] = "true"
-os.environ["LL_RATE_LIMIT_DISABLED"] = "true"
+os.environ["LL_RATE_LIMIT_ENABLED"] = "false"
 # Tests exercise the deterministic tier by default (no live LLM needed); fusion tests
 # override the mode/provider explicitly.
 os.environ.setdefault("LL_EXTRACTION_MODE", "never")

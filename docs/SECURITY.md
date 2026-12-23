@@ -13,12 +13,14 @@ no cloud LLM/OCR key requirement and no public deployment in the default compose
 | Password hashing | Argon2id (`argon2-cffi`, `time_cost=2`, `memory_cost=65536`, `parallelism=2`, 16-byte salt) in `ledgerlens/security/passwords.py` |
 | Login | `POST /api/v1/auth/login` (email + password → access + refresh JWT); timing-equalised dummy hash for unknown emails; inactive/missing users rejected with generic `INVALID_CREDENTIALS` |
 | Access token | HS256 JWT (`sub`, `email`, `role`, `type=access`, `jti`, `iat`, `exp`), 15 min TTL (`LL_ACCESS_TOKEN_TTL_S`) |
-| Refresh token | HS256 JWT (`type=refresh`, `jti`), 7 day TTL (`LL_REFRESH_TOKEN_TTL_S`); **single-use rotation** — the presented refresh token's `jti` is revoked in Redis on every refresh; replay returns 401 |
+| Refresh token | HS256 JWT (`type=refresh`, `jti`), 7 day TTL (`LL_REFRESH_TOKEN_TTL_S`); **single-use atomic rotation** — the presented refresh `jti` is consumed with Redis `SET NX` (concurrent replays cannot both succeed); replay returns 401. Cross-tab refresh failures only clear storage if the stored refresh token is still the one that failed (a tab never wipes another tab's freshly rotated session) |
 | Logout | `POST /api/v1/auth/logout` revokes both the Bearer access `jti` and the supplied refresh `jti` in Redis until their natural expiry (204) |
-| Admin seed | On startup lifespan, `LL_ADMIN_EMAIL` + `LL_ADMIN_PASSWORD` are hashed and upserted (idempotent) as a `role=admin` user. Secrets are never logged |
-| JWT secret | `LL_JWT_SECRET` env only; if unset an ephemeral per-process secret is generated (restart invalidates tokens). `.env.example` ships a documented local-only placeholder — override for anything shared |
+| Admin seed | On startup lifespan, `LL_ADMIN_EMAIL` + `LL_ADMIN_PASSWORD` are hashed and upserted (idempotent); when the env password differs from the stored hash the hash is rotated, and role/active state are restored. Secrets are never logged |
+| JWT secret | `LL_JWT_SECRET` env only; if unset an ephemeral per-process secret is generated (restart invalidates tokens). **No working secrets are committed:** `.env.example` leaves the secret/Admin-password blank and `scripts/lib/ensure_env.sh` generates random per-machine values into gitignored `deploy/.env` (compose requires them) |
 | Local bypass | `LL_AUTH_DISABLED=true` disables auth checks. **Default is `false`** (secure by default); only tests/conftest and explicit local use set it |
-| Protected surface | Every data router (`documents`, `content`, `extraction`, `search`, `reconciliations`, `exports`, `stats`, `jobs`, `events` SSE, `tokens`, `/metrics`) requires a valid Bearer principal; `/docs`, `/redoc`, `/openapi.json` are gated too when auth is enabled. Public: `/health`, `/ready`, `/api/v1/system/info` (non-secret config), `/api/v1/auth/login`, `/api/v1/auth/refresh` |
+| Protected surface | Every data router (`documents`, `content`, `extraction`, `search`, `reconciliations`, `exports`, `stats`, `jobs`, `events` SSE, `tokens`, `/metrics`, `/api/v1/admin/stats`) requires a valid Bearer principal; `/docs`, `/redoc`, `/openapi.json` are gated too when auth is enabled. Public: `/health`, `/ready`, `/api/v1/system/info` (non-secret config), `/api/v1/auth/login`, `/api/v1/auth/refresh` |
+| Roles | `require_admin` gates `GET /api/v1/admin/stats` (operational counters: documents/jobs by status, users, tokens); non-admin principals get 403 `FORBIDDEN` |
+| Token scopes | Stored scopes are **enforced**: `read` allows GET/HEAD/OPTIONS, `write` allows mutating methods; missing scope → 403 `FORBIDDEN`. API tokens are additionally barred from managing tokens (`/api/v1/tokens*`) so a read/write token cannot mint a broader token |
 | Error contract | 401 `UNAUTHENTICATED` (+ `WWW-Authenticate: Bearer`), 403 `FORBIDDEN`, 401 `INVALID_TOKEN` / `INVALID_CREDENTIALS`, all in the shared `{error:{code,message,details,request_id}}` envelope |
 
 ### API tokens
@@ -48,7 +50,7 @@ Redis sorted-set sliding-window middleware (`ledgerlens/rate_limit.py`):
 
 | Bucket | Limit |
 |---|---|
-| `POST /api/v1/auth/login` | 10 / minute per client IP (`X-Forwarded-For` aware, `LL_RATE_LIMIT_TRUST_PROXY`) |
+| `POST /api/v1/auth/login` | 10 / minute per **trusted client IP only** (never keyed by a caller-supplied Bearer header, so rotating bogus tokens cannot bypass it); IP resolution prefers `X-Real-IP` and otherwise the **right-most** `X-Forwarded-For` hop appended by the reverse proxy — left-most spoofed hops are ignored (`X-Real-IP` is set by nginx; `LL_RATE_LIMIT_TRUST_PROXY` gates proxied headers) |
 | `POST /api/v1/documents` (upload) | 20 / minute per bearer token digest (or IP) |
 | Everything else (except `/health`, `/ready`, OPTIONS) | 120 / minute per bearer token digest (or IP) |
 
@@ -76,9 +78,10 @@ benchmarks via `LL_RATE_LIMIT_ENABLED=false`.
   jobs; the worker survives and a following valid document completes.
 - API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: strict-origin-when-cross-origin`, `Cache-Control: no-store` (unless set by the
-  route, e.g. page images) and CORS restricted to `LL_CORS_ORIGINS`. nginx adds the same plus a
+  route, e.g. page images) and CORS restricted to `LL_CORS_ORIGINS`. JSON responses ≥500 bytes are
+  gzip-compressed by `GZipMiddleware`; nginx enables gzip for static/API text assets and adds a
   strict CSP (`default-src 'self'; … connect-src 'self' blob:; worker-src 'self' blob:;
-  frame-ancestors 'none'`).
+  frame-ancestors 'none'`). The Vite demo meta-CSP includes the same `connect-src blob:`.
 
 ## Prompt-injection defense & AI disclosure
 
@@ -123,10 +126,14 @@ and deterministic code; no cloud API keys are required.
 ## Reliability, observability & degraded modes
 
 - Celery: `acks_late`, `reject_on_worker_lost`, prefetch 1, soft time limit = `document_timeout_s`,
-  hard limit +60 s (`SoftTimeLimitExceeded` → structured `TIMEOUT`), transient `OperationalError`
-  retried with exponential backoff + jitter up to `max_attempts` (claim released to `queued`);
-  beat tasks requeue/fail documents stranded in `processing` after a worker crash
-  (`STALE_CLAIM`) and garbage-collect unreferenced blobs + stale `.part` files after a grace period.
+  hard limit = `max(task_hard_time_limit_s, soft + 60)` (`SoftTimeLimitExceeded` → structured
+  `TIMEOUT`), transient `OperationalError` retried with exponential backoff + jitter up to
+  `max_attempts` (claim released to `queued`); worker liveness = `Job.worker` recorded on claim,
+  Celery worker/task event heartbeat enabled (`worker_send_task_events`, `task_send_sent_event`),
+  and beat tasks that requeue/fail documents stranded in `processing` after a worker crash
+  (`STALE_CLAIM`). Orphan blob + stale `.part` GC runs under a Postgres advisory lock shared with
+  upload commits (so a blob reused by an in-flight upload cannot be unlinked between snapshot and
+  delete) and blob reuse refreshes the file mtime.
 - LLM calls can be routed to a dedicated single-concurrency `llm` queue worker
   (`LL_LLM_QUEUE_ENABLED=true` in compose) with a bounded wait; if the queue/worker is unavailable
   the deterministic tier still completes (graceful `llm_queue_unavailable` fallback).
@@ -142,9 +149,10 @@ and deterministic code; no cloud API keys are required.
 
 ## Residual risks / non-goals
 
-- Single workspace: any authenticated user (or `admin`) sees all documents; role checks beyond
-  authentication are not enforced per-resource yet (admin role gates nothing beyond future admin
-  endpoints).
+- Single workspace: any authenticated user sees all documents (role checks only gate
+  `/api/v1/admin/stats`; workspace-wide row-level access control is out of scope). API tokens are
+  restricted by `read`/`write` scopes and cannot manage tokens, but a compromised token keeps those
+  capabilities until revoked/expired.
 - Tokens live in `localStorage` (XSS would require bypassing CSP/React escaping); a compromised
   browser session is equivalent to a stolen bearer token until expiry/revocation.
 - Rate limiting is per token/IP buckets and fails open on Redis outage; it is not a DDoS shield.
@@ -161,7 +169,8 @@ bash scripts/gates/task-gate.sh \
   "bash scripts/web_checks.sh" \
   "bash scripts/e2e.sh" \
   "bash scripts/auth_smoke.sh" \
-  "bash scripts/bench.sh"
+  "bash scripts/bench.sh" \
+  "bash scripts/alembic_check.sh"
 ```
 
 Dedicated security tests: `apps/api/tests/test_security_auth.py`,

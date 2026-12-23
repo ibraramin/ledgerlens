@@ -1,6 +1,46 @@
 {
   "components": {
     "schemas": {
+      "AdminStatsOut": {
+        "properties": {
+          "api_tokens": {
+            "title": "Api Tokens",
+            "type": "integer"
+          },
+          "documents_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Documents By Status",
+            "type": "object"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "jobs_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Jobs By Status",
+            "type": "object"
+          },
+          "users": {
+            "title": "Users",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generated_at",
+          "documents_by_status",
+          "jobs_by_status",
+          "users",
+          "api_tokens"
+        ],
+        "title": "AdminStatsOut",
+        "type": "object"
+      },
       "ApproveOut": {
         "properties": {
           "document_id": {
@@ -3327,6 +3367,50 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/stats": {
+      "get": {
+        "operationId": "admin_stats_api_v1_admin_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "details": null,
+                    "message": "Internal server error",
+                    "request_id": "abc123def456"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Shared error envelope"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Admin-only operational counters (documents, jobs, users, tokens)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",

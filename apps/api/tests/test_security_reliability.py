@@ -78,8 +78,13 @@ def test_celery_reliability_configuration() -> None:
     assert conf.task_acks_late is True
     assert conf.task_reject_on_worker_lost is True
     assert conf.worker_prefetch_multiplier == 1
+    assert conf.worker_send_task_events is True
+    assert conf.task_send_sent_event is True
     assert conf.task_soft_time_limit == int(settings.document_timeout_s)
-    assert conf.task_time_limit == settings.task_hard_time_limit_s
+    assert conf.task_time_limit == max(
+        settings.task_hard_time_limit_s, int(settings.document_timeout_s) + 60
+    )
+    assert conf.task_time_limit >= conf.task_soft_time_limit + 60
     assert conf.broker_transport_options["visibility_timeout"] == int(
         settings.document_timeout_s
     ) + 300
@@ -394,3 +399,20 @@ def test_ocr_pages_metric_increments(
     assert results[1]["text"] == "INVOICE"
     assert OCR_PAGES._value.get() == before + 1
     assert llm_module is not None and get_blob_store() is not None
+
+
+def test_blob_reuse_refreshes_mtime(tmp_path: Path) -> None:
+    from ledgerlens.storage import BlobStore
+
+    store = BlobStore(tmp_path)
+    first = store.stage(__import__("io").BytesIO(b"%PDF-1.4 hello"), 1024)
+    rel = store.commit(first, ".pdf")
+    path = tmp_path / rel
+    old = time.time() - 7200
+    os.utime(path, (old, old))
+    second = store.stage(__import__("io").BytesIO(b"%PDF-1.4 hello"), 1024)
+    assert second.sha256 == first.sha256
+    rel2 = store.commit(second, ".pdf")
+    assert rel2 == rel
+    assert path.stat().st_mtime > time.time() - 60
+    assert not second.temp_path.exists()

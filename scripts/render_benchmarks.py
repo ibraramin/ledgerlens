@@ -96,7 +96,8 @@ def render(report: dict[str, Any]) -> str:
         "re-renders this file)",
         "",
         "All values below come from the committed JSON artifact written by the same run; "
-        "`scripts/render_benchmarks.py --check` fails if this document drifts from it.",
+        "`scripts/render_benchmarks.py --report <perf.json> --doc docs/BENCHMARKS.md --check` "
+        "fails if this document drifts from that artifact.",
         "",
         "## Throughput & latency",
         "",
@@ -161,16 +162,22 @@ def render(report: dict[str, Any]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--api-report", required=True, help="JSON written by scripts/bench_api.py")
-    parser.add_argument("--ingest-jsonl", required=True, help="stdout of scripts/bench_ingest.py")
+    parser.add_argument("--api-report", help="JSON written by scripts/bench_api.py")
+    parser.add_argument("--ingest-jsonl", help="stdout of scripts/bench_ingest.py")
+    parser.add_argument("--report", help="existing merged eval/reports/perf-*.json to verify/render")
     parser.add_argument("--out-report", help="merged eval/reports/perf-*.json path")
     parser.add_argument("--doc", help="docs/BENCHMARKS.md path")
-    parser.add_argument("--check", action="store_true", help="verify --doc matches --out-report")
+    parser.add_argument("--check", action="store_true", help="verify --doc matches the report")
     args = parser.parse_args()
 
-    api_report = json.loads(Path(args.api_report).read_text(encoding="utf-8"))
-    ingest_rows = _load_jsonl(Path(args.ingest_jsonl))
-    report = merge(api_report, ingest_rows)
+    if args.report:
+        report = json.loads(Path(args.report).read_text(encoding="utf-8"))
+    else:
+        if not args.api_report or not args.ingest_jsonl:
+            parser.error("provide --report OR both --api-report and --ingest-jsonl")
+        api_report = json.loads(Path(args.api_report).read_text(encoding="utf-8"))
+        ingest_rows = _load_jsonl(Path(args.ingest_jsonl))
+        report = merge(api_report, ingest_rows)
     markdown = render(report)
 
     if args.out_report:

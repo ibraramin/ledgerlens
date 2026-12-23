@@ -13,7 +13,7 @@ export default defineConfig({
       transformIndexHtml(html: string) {
         if (process.env.VITE_DEMO !== "true") return html;
         const csp =
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self'";
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'";
         return html.replace(
           "</title>",
           `</title>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`,

@@ -15,8 +15,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.gzip import GZipMiddleware
 
 from .api.routes import (
+    admin,
     auth,
     content,
     documents,
@@ -80,11 +82,15 @@ def _request_id(request: Request) -> str:
     return str(value) if value else uuid.uuid4().hex[:16]
 
 
-def _identity_key(request: Request, trust_proxy: bool) -> str:
+def _identity_key(request: Request, trust_proxy: bool, bucket: str) -> str:
     from .rate_limit import identity_key
 
     peer = request.client.host if request.client else None
     ip = client_ip(dict(request.headers), peer, trust_proxy)
+    # The login bucket is keyed by trusted client IP only: an attacker can attach an
+    # arbitrary Bearer header, which must never yield a fresh brute-force bucket.
+    if bucket == "login":
+        return f"ip:{ip}"
     return identity_key(request.headers.get("authorization"), ip)
 
 
@@ -137,8 +143,8 @@ def create_app() -> FastAPI:
             or path in {"/health", "/ready"}
         ):
             return await call_next(request)
-        identity = _identity_key(request, current.rate_limit_trust_proxy)
         bucket, limit = rate_bucket(request.method, path, current)
+        identity = _identity_key(request, current.rate_limit_trust_proxy, bucket)
         verdict = await run_in_threadpool(
             limiter.check, identity, bucket, limit, current.rate_limit_window_s
         )
@@ -255,6 +261,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
     )
+    app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=5)
 
     @app.exception_handler(ApiError)
     async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
@@ -289,6 +296,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(admin.router)
     app.include_router(tokens.router)
     protected = [Depends(require_auth)]
     app.include_router(documents.router, dependencies=protected)

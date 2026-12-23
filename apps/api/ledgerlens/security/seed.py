@@ -9,7 +9,7 @@ from sqlalchemy import select
 from ..config import get_settings
 from ..db import get_sessionmaker
 from ..models import User
-from .passwords import hash_password
+from .passwords import hash_password, verify_password
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +24,18 @@ def seed_admin() -> bool:
     with get_sessionmaker()() as session:
         existing = session.scalars(select(User).where(User.email == email)).first()
         if existing is not None:
+            changed = False
             if existing.role != "admin":
                 existing.role = "admin"
+                changed = True
+            if not existing.is_active:
+                existing.is_active = True
+                changed = True
+            if not verify_password(existing.password_hash, password):
+                existing.password_hash = hash_password(password)
+                changed = True
+                logger.info("Rotated admin password hash for %s", email)
+            if changed:
                 session.commit()
             return False
         user = User(

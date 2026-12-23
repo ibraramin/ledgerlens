@@ -128,6 +128,29 @@ def revoke_jti(jti: str, expires_at: datetime) -> bool:
                 client.close()
 
 
+def claim_refresh_jti(jti: str, expires_at: datetime) -> bool:
+    """Atomically consume a refresh jti (SET NX). False when already used/revoked.
+
+    Fails open (True) if Redis is unavailable so a cache outage does not lock users out;
+    the stateless 7-day expiry still bounds the token.
+    """
+    ttl = int((expires_at - _now()).total_seconds())
+    if ttl <= 0:
+        return False
+    client: redis.Redis | None = None
+    try:
+        client = _redis()
+        return bool(client.set(f"{_REVOKE_PREFIX}{jti}", "1", nx=True, ex=ttl))
+    except Exception:  # noqa: BLE001 - degrade to stateless expiry when Redis is down
+        return True
+    finally:
+        if client is not None:
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                client.close()
+
+
 def is_jti_revoked(jti: str) -> bool:
     """True when the token id is blacklisted. Fails open if Redis is unavailable."""
     client: redis.Redis | None = None

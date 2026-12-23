@@ -122,6 +122,30 @@ describe("live session", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("does not wipe a session another tab rotated concurrently", async () => {
+    setStoredAuth({
+      token: "old-access",
+      refreshToken: "old-refresh",
+      email: "a@b.c",
+      name: "A",
+      expiresAt: Date.now() - 1000,
+    });
+    fetchMock.mockImplementationOnce(async () => {
+      // Another tab completed rotation and stored the winner pair before our 401 lands.
+      setStoredAuth({
+        token: "winner-access",
+        refreshToken: "winner-refresh",
+        email: "a@b.c",
+        name: "A",
+        expiresAt: Date.now() + 60_000,
+      });
+      return jsonResponse({ error: { message: "already used" } }, 401);
+    });
+    expect(await refreshAccessToken()).toBe("winner-access");
+    expect(getStoredAuth()?.token).toBe("winner-access");
+    expect(getStoredAuth()?.refreshToken).toBe("winner-refresh");
+  });
+
   it("clears the session when refresh fails", async () => {
     setStoredAuth({
       token: "old-access",

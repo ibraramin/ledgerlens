@@ -19,12 +19,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from ..config import get_settings
 from ..db import get_sessionmaker
 from ..events import publish_event, record_event
 from ..models import Document, DocumentStatus, Job
+from ..storage import BLOB_GC_LOCK_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -129,9 +130,9 @@ def recover_stale_documents(
             "document.progress",
             {"status": DocumentStatus.QUEUED, "stage": "queued", "progress": 0},
         )
-    if failed:
+    for doc_id in failed:
         publish_event(
-            failed[-1],
+            doc_id,
             "document.failed",
             {"code": STALE_ERROR_CODE, "stage": "failed", "progress": 0},
         )
@@ -163,34 +164,42 @@ def gc_orphan_blobs(
     removed_blobs = 0
     removed_temp = 0
     with factory() as session:
-        referenced = {
-            str(path)
-            for path in session.scalars(select(Document.storage_path)).all()
-            if path
-        }
-    blobs_dir = root / "blobs"
-    if blobs_dir.is_dir():
-        for path in blobs_dir.glob("*/*"):
-            if not path.is_file():
-                continue
-            try:
-                rel = path.relative_to(root).as_posix()
-                if rel in referenced:
-                    continue
-                if path.stat().st_mtime < cutoff:
-                    path.unlink(missing_ok=True)
-                    removed_blobs += 1
-            except OSError:
-                continue
-    tmp_dir = root / "tmp"
-    if tmp_dir.is_dir():
-        for path in tmp_dir.glob("*.part"):
-            try:
-                if path.is_file() and path.stat().st_mtime < cutoff:
-                    path.unlink(missing_ok=True)
-                    removed_temp += 1
-            except OSError:
-                continue
+        # Serialise GC against upload commits (which take the same transaction-level
+        # advisory lock before committing blobs), so a blob reused by an in-flight
+        # upload can never be deleted between the reference snapshot and unlink.
+        session.execute(text("SELECT pg_advisory_lock(:key)"), {"key": BLOB_GC_LOCK_KEY})
+        try:
+            referenced = {
+                str(path)
+                for path in session.scalars(select(Document.storage_path)).all()
+                if path
+            }
+            blobs_dir = root / "blobs"
+            if blobs_dir.is_dir():
+                for path in blobs_dir.glob("*/*"):
+                    if not path.is_file():
+                        continue
+                    try:
+                        rel = path.relative_to(root).as_posix()
+                        if rel in referenced:
+                            continue
+                        if path.stat().st_mtime < cutoff:
+                            path.unlink(missing_ok=True)
+                            removed_blobs += 1
+                    except OSError:
+                        continue
+            tmp_dir = root / "tmp"
+            if tmp_dir.is_dir():
+                for path in tmp_dir.glob("*.part"):
+                    try:
+                        if path.is_file() and path.stat().st_mtime < cutoff:
+                            path.unlink(missing_ok=True)
+                            removed_temp += 1
+                    except OSError:
+                        continue
+            session.commit()
+        finally:
+            session.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": BLOB_GC_LOCK_KEY})
     return {
         "removed_blobs": removed_blobs,
         "removed_temp": removed_temp,

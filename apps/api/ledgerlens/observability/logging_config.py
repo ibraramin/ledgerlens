@@ -40,6 +40,7 @@ _SENSITIVE_KEYS = frozenset(
 )
 _BEARER_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 _API_TOKEN_RE = re.compile(r"\bll_[0-9a-fA-F]{8}_[A-Za-z0-9_-]+")
+_JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b")
 _KV_RE = re.compile(
     r"(?i)\b(password|passwd|token|secret|api[_-]?key|authorization)\s*[:=]\s*"
     r"[\"']?([^\s,;\"'}]+)"
@@ -51,6 +52,7 @@ _configured = False
 def _scrub_text(value: str) -> str:
     value = _BEARER_RE.sub(f"Bearer {_REDACTED}", value)
     value = _API_TOKEN_RE.sub(_REDACTED, value)
+    value = _JWT_RE.sub(_REDACTED, value)
     value = _KV_RE.sub(lambda match: f"{match.group(1)}={_REDACTED}", value)
     return value
 

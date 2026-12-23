@@ -72,16 +72,26 @@
   p95, upload ack, search p95 → `eval/reports/perf-*.json`; `scripts/render_benchmarks.py` renders
   and verifies `docs/BENCHMARKS.md` against the JSON so numbers cannot drift.
 - **Evidence gates:** screenshot gate for real login + tokens UI (observer), parallel panel
-  (R1/R2 + Q1/Q2), `task-gate.sh` on api_checks, web_checks, e2e, auth smoke, bench.
+  (R1/R2 + Q1/Q2), `task-gate.sh` on api_checks, web_checks, e2e, auth smoke, bench, alembic check.
+- **Panel R1 resolution (2026-12-23):** enforceable token scopes (`read`/`write`; API tokens cannot
+  manage tokens), admin stats endpoint (`/api/v1/admin/stats`, `require_admin` 403), seed rotates the
+  admin password hash/role/active state on env change, atomic refresh `SET NX` claim, rate-limit
+  login bucket keyed by trusted IP (right-most XFF / `X-Real-IP`, ignoring forged bearer), GC/upload
+  serialised via Postgres advisory lock + blob-reuse mtime touch, cross-tab refresh preserves the
+  winning tab session, gzip middleware + nginx gzip, worker event heartbeat config, alembic check
+  added to the gate, no committed working secrets (`scripts/lib/ensure_env.sh` generates per-machine
+  secrets into gitignored `deploy/.env`).
 
 ## DoD
-`task-gate.sh` with five commands (exit 0):
+`task-gate.sh` with six commands (exit 0):
 1. `bash scripts/api_checks.sh` — ruff + mypy + pytest incl. security suite.
 2. `bash scripts/web_checks.sh` — tsc + Vitest + live/demo builds.
 3. `bash scripts/e2e.sh` — Playwright live (real login) + demo, screenshots.
 4. `bash scripts/auth_smoke.sh` — fresh compose with auth enabled: login → refresh → API token →
    upload → search → metrics 401/200 → 429 check.
-5. `bash scripts/bench.sh` — writes `eval/reports/perf-*.json`; validates `docs/BENCHMARKS.md`.
+5. `bash scripts/bench.sh` — writes `eval/reports/perf-*.json`; validates `docs/BENCHMARKS.md`
+   (directly against the committed merged report via `render_benchmarks.py --report … --check`).
+6. `bash scripts/alembic_check.sh` — upgrade + `alembic check` against the compose DB.
 Plus screenshot gate + parallel panel; evidence `docs/evidence/p6/VERIFICATION.md`.
 
 ## Acceptance

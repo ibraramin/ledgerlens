@@ -27,10 +27,10 @@ from ...security.passwords import hash_password, verify_password
 from ...security.tokens import (
     ACCESS,
     REFRESH,
+    claim_refresh_jti,
     create_access_token,
     create_refresh_token,
     decode_token,
-    is_jti_revoked,
     revoke_jti,
 )
 
@@ -89,7 +89,10 @@ def login(payload: LoginIn, db: Session = Depends(get_db)) -> TokenPairOut:
 )
 def refresh(payload: RefreshIn, db: Session = Depends(get_db)) -> TokenPairOut:
     decoded = decode_token(payload.refresh_token, expected_type=REFRESH)
-    if decoded is None or is_jti_revoked(str(decoded["jti"])):
+    if decoded is None:
+        raise ApiError(401, "INVALID_TOKEN", "Invalid or expired refresh token", headers=_UNAUTH)
+    # One-time use enforced atomically (SET NX): concurrent replays cannot both succeed.
+    if not claim_refresh_jti(str(decoded["jti"]), _expiry(decoded)):
         raise ApiError(401, "INVALID_TOKEN", "Invalid or expired refresh token", headers=_UNAUTH)
     try:
         user_id = uuid.UUID(str(decoded["sub"]))
@@ -100,8 +103,6 @@ def refresh(payload: RefreshIn, db: Session = Depends(get_db)) -> TokenPairOut:
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise ApiError(401, "INVALID_TOKEN", "Account is unavailable", headers=_UNAUTH)
-    # One-time use: the presented refresh token can never be replayed after rotation.
-    revoke_jti(str(decoded["jti"]), _expiry(decoded))
     return _issue_pair(user)
 
 

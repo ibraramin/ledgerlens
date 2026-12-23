@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -126,7 +126,25 @@ Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_sche
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-def require_auth(credentials: Credentials, db: DbSession) -> Principal:
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _required_scope(method: str) -> str:
+    return "read" if method.upper() in _READ_METHODS else "write"
+
+
+def _enforce_scope(principal: Principal, method: str) -> None:
+    """API tokens are limited by their stored scopes; JWT/anon principals are unrestricted."""
+    if principal.kind != "api_token" or "*" in principal.scopes:
+        return
+    required = _required_scope(method)
+    if required not in principal.scopes:
+        raise ApiError(403, "FORBIDDEN", f"API token lacks the '{required}' scope")
+
+
+def require_auth(
+    credentials: Credentials, db: DbSession, request: Request
+) -> Principal:
     """Dependency for every non-public endpoint."""
     settings = get_settings()
     if settings.auth_disabled:
@@ -135,7 +153,9 @@ def require_auth(credentials: Credentials, db: DbSession) -> Principal:
         )
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise _unauthorized()
-    return authenticate_token(db, credentials.credentials)
+    principal = authenticate_token(db, credentials.credentials)
+    _enforce_scope(principal, request.method)
+    return principal
 
 
 def require_admin(principal: Annotated[Principal, Depends(require_auth)]) -> Principal:
@@ -160,7 +180,11 @@ def require_metrics_access(credentials: Credentials, db: DbSession) -> None:
             return
         if token is None:
             raise _unauthorized("Metrics token required")
-        authenticate_token(db, token)
+        principal = authenticate_token(db, token)
+        if principal.kind == "api_token" and not (
+            {"*", "read"} & set(principal.scopes)
+        ):
+            raise ApiError(403, "FORBIDDEN", "API token lacks the 'read' scope")
         return
     if settings.metrics_token:
         token = (

@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
-from sqlalchemy import asc, desc, func, select, update
+from sqlalchemy import asc, desc, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -33,7 +33,7 @@ from ...schemas import (
     StatusOut,
     UploadResponse,
 )
-from ...storage import FileTooLarge, StagedFile, get_blob_store
+from ...storage import BLOB_GC_LOCK_KEY, FileTooLarge, StagedFile, get_blob_store
 from ..views import build_document_detail
 from ..views import summary as _summary
 from ..views import summary_for_doc as _summary_for_doc
@@ -144,7 +144,10 @@ def upload_documents(
                 )
             staged_plan.append((staged, raw_name, ext, mime_type))
 
-        # Phase 3: dedupe, commit blobs and persist rows.
+        # Phase 3: dedupe, commit blobs and persist rows. The transaction-level advisory
+        # lock serialises this against the orphan GC (which snapshots references then
+        # unlinks); it is released automatically when the transaction commits/rolls back.
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": BLOB_GC_LOCK_KEY})
         for staged, raw_name, ext, mime_type in staged_plan:
             existing = db.scalars(
                 select(Document).where(Document.sha256 == staged.sha256)

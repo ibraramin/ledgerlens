@@ -25,7 +25,7 @@ const DURATION = String.raw`(\d+ ms|\d+\.\d+ s)`;
 test.describe.configure({ mode: "serial" });
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@ledgerlens.local";
-const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "ledgerlens-admin";
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
 
 test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
   let context: BrowserContext;

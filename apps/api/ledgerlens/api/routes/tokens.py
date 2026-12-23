@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ...db import get_db
@@ -40,6 +40,12 @@ def _token_out(row: ApiToken) -> TokenOut:
 
 
 def _require_user(principal: Principal) -> uuid.UUID:
+    if principal.kind == "api_token":
+        raise ApiError(
+            403,
+            "FORBIDDEN",
+            "API tokens cannot manage API tokens; sign in with a user session",
+        )
     if principal.user_id is None:
         raise ApiError(
             401,
@@ -55,6 +61,12 @@ def list_tokens(
     principal: Principal = Depends(require_auth),
     db: Session = Depends(get_db),
 ) -> TokenListOut:
+    if principal.kind == "api_token":
+        raise ApiError(
+            403,
+            "FORBIDDEN",
+            "API tokens cannot manage API tokens; sign in with a user session",
+        )
     if principal.user_id is None:
         return TokenListOut(tokens=[])
     rows = db.scalars(
@@ -102,9 +114,12 @@ def create_token(
                 "expires_at must be in the future",
                 details=[{"field": "expires_at", "message": "must be in the future"}],
             )
+    now = _now()
     existing = db.scalars(
         select(ApiToken).where(
-            ApiToken.user_id == user_id, ApiToken.revoked_at.is_(None)
+            ApiToken.user_id == user_id,
+            ApiToken.revoked_at.is_(None),
+            or_(ApiToken.expires_at.is_(None), ApiToken.expires_at > now),
         )
     ).all()
     if len(existing) >= _MAX_TOKENS_PER_USER:

@@ -23,7 +23,8 @@ exec > >(tee -a "$LOG") 2>&1
 
 echo "== demo snapshot build start $(date -Iseconds)"
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 set -a
 # shellcheck disable=SC1091
 source deploy/.env

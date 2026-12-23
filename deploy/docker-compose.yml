@@ -60,12 +60,12 @@ services:
       LL_SEARCH_CANDIDATE_LIMIT: ${LL_SEARCH_CANDIDATE_LIMIT:-500}
       LL_HNSW_EF_SEARCH: ${LL_HNSW_EF_SEARCH:-64}
       LL_STATS_CACHE_TTL_S: ${LL_STATS_CACHE_TTL_S:-30}
-      # Plan 6: auth is enabled by default. The JWT secret default is a documented
-      # local-development placeholder; override LL_JWT_SECRET in deploy/.env for anything shared.
+      # Plan 6: auth is enabled by default. Secrets must be provided via deploy/.env
+      # (generate with scripts/lib/ensure_env.sh); there are no committed working defaults.
       LL_AUTH_DISABLED: "false"
-      LL_JWT_SECRET: ${LL_JWT_SECRET:-local-dev-only-change-me-0123456789abcdef0123456789}
+      LL_JWT_SECRET: ${LL_JWT_SECRET:?run scripts/lib/ensure_env.sh or set LL_JWT_SECRET in deploy/.env}
       LL_ADMIN_EMAIL: ${LL_ADMIN_EMAIL:-admin@ledgerlens.local}
-      LL_ADMIN_PASSWORD: ${LL_ADMIN_PASSWORD:-ledgerlens-admin}
+      LL_ADMIN_PASSWORD: ${LL_ADMIN_PASSWORD:?run scripts/lib/ensure_env.sh or set LL_ADMIN_PASSWORD in deploy/.env}
       LL_METRICS_TOKEN: ${LL_METRICS_TOKEN:-}
       LL_LOG_JSON: "true"
       LL_RATE_LIMIT_ENABLED: ${LL_RATE_LIMIT_ENABLED:-true}

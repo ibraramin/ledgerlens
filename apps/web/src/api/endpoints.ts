@@ -186,6 +186,7 @@ export function pageImageUrl(id: string, pageNo: number, dpi?: number): string {
   );
 }
 
+const ASSET_URL_CACHE_LIMIT = 50;
 const assetUrlCache = new Map<string, Promise<string>>();
 
 /**
@@ -204,6 +205,10 @@ export function fetchAssetUrl(rawUrl: string): Promise<string> {
       assetUrlCache.delete(rawUrl);
       throw error;
     });
+  if (assetUrlCache.size >= ASSET_URL_CACHE_LIMIT) {
+    const oldest = assetUrlCache.keys().next().value;
+    if (oldest !== undefined) assetUrlCache.delete(oldest);
+  }
   assetUrlCache.set(rawUrl, pending);
   return pending;
 }

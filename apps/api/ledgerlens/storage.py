@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import uuid
@@ -12,6 +13,8 @@ from typing import BinaryIO
 from .config import get_settings
 
 CHUNK_SIZE = 1024 * 1024
+# Postgres advisory lock serialising blob GC against upload commits/reuse.
+BLOB_GC_LOCK_KEY = 817263541
 
 
 class StorageError(Exception):
@@ -67,6 +70,9 @@ class BlobStore:
         dest = self.root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.exists():
+            # Reuse refreshes mtime so the orphan GC grace check treats it as live.
+            with contextlib.suppress(OSError):
+                os.utime(dest, None)
             staged.temp_path.unlink(missing_ok=True)
         else:
             os.replace(staged.temp_path, dest)

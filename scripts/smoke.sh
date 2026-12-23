@@ -5,6 +5,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 API="${API_BASE:-http://localhost:8000}"
 # shellcheck source=scripts/lib/api_curl.sh
 source "$ROOT/scripts/lib/api_curl.sh"

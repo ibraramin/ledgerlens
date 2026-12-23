@@ -622,3 +622,11 @@ class LogoutOut(BaseModel):
 
 class MeOut(AuthUserOut):
     pass
+
+
+class AdminStatsOut(BaseModel):
+    generated_at: datetime
+    documents_by_status: dict[str, int]
+    jobs_by_status: dict[str, int]
+    users: int
+    api_tokens: int

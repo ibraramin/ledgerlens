@@ -31,7 +31,10 @@ def _unique_auth() -> dict[str, str]:
 
 def test_redact_processor_scrubs_keys_and_token_patterns() -> None:
     event = {
-        "event": "login failed for Bearer abc.def.ghi with ll_abcd1234_secretvalue",
+        "event": (
+            "login failed for Bearer abc.def.ghi with ll_abcd1234_secretvalue "
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk"
+        ),
         "password": "hunter2",
         "Authorization": "Bearer token-here",
         "nested": {"token_hash": "abc", "note": "password=plain-secret"},
@@ -47,6 +50,7 @@ def test_redact_processor_scrubs_keys_and_token_patterns() -> None:
     assert "plain-secret" not in cleaned["nested"]["note"]
     assert "abc.def.ghi" not in cleaned["event"]
     assert "ll_abcd1234_secretvalue" not in cleaned["event"]
+    assert "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk" not in cleaned["event"]
     assert cleaned["safe"] == "kept"
 
 
@@ -163,7 +167,7 @@ def test_metrics_requires_metrics_token_or_principal(
 
 
 def _rate_env(monkeypatch: pytest.MonkeyPatch, **extra: str) -> None:
-    monkeypatch.setenv("LL_RATE_LIMIT_DISABLED", "false")
+    monkeypatch.setenv("LL_RATE_LIMIT_ENABLED", "true")
     for key, value in extra.items():
         monkeypatch.setenv(key, value)
     _clear()
@@ -244,3 +248,47 @@ def test_rate_limit_fails_open_when_redis_unreachable(
         assert response.status_code == 200, response.text
         assert response.headers["x-ratelimit-limit"] == "1"
     _clear()
+
+
+def test_login_bucket_ignores_forged_bearer_and_spoofed_xff(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _rate_env(monkeypatch, LL_RATE_LIMIT_LOGIN_PER_MIN="2")
+    # Rotating bogus Authorization headers must not create fresh login buckets.
+    for index in range(2):
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": "x@y.test", "password": "bad"},
+            headers={"X-Real-IP": "203.0.113.50", "Authorization": f"Bearer junk-{index}"},
+        )
+        assert response.status_code == 401
+    blocked = client.post(
+        "/api/v1/auth/login",
+        json={"email": "x@y.test", "password": "bad"},
+        headers={"X-Real-IP": "203.0.113.50", "Authorization": "Bearer junk-fresh"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "RATE_LIMITED"
+
+    # Spoofing the left-most X-Forwarded-For hop must not evade the limiter either
+    # (the right-most hop appended by the trusted proxy / X-Real-IP is the identity).
+    for index in range(2):
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": "x@y.test", "password": "bad"},
+            headers={"X-Forwarded-For": f"10.0.0.{index}, 198.51.100.44"},
+        )
+        assert response.status_code == 401
+    spoofed = client.post(
+        "/api/v1/auth/login",
+        json={"email": "x@y.test", "password": "bad"},
+        headers={"X-Forwarded-For": "10.0.0.99, 198.51.100.44"},
+    )
+    assert spoofed.status_code == 429
+
+
+def test_json_responses_are_gzip_compressed(client: TestClient) -> None:
+    response = client.get("/api/v1/system/info", headers={"Accept-Encoding": "gzip"})
+    assert response.status_code == 200
+    assert response.headers.get("content-encoding") == "gzip"
+    assert response.json()["auth"]["enabled"] is False

@@ -6,7 +6,7 @@
 - API load: concurrency 8, 64 requests per endpoint, base `http://127.0.0.1:8000`
 - Reproduce: `bash scripts/bench.sh` (writes `eval/reports/perf-*.json` and re-renders this file)
 
-All values below come from the committed JSON artifact written by the same run; `scripts/render_benchmarks.py --check` fails if this document drifts from it.
+All values below come from the committed JSON artifact written by the same run; `scripts/render_benchmarks.py --report <perf.json> --doc docs/BENCHMARKS.md --check` fails if this document drifts from that artifact.
 
 ## Throughput & latency
 

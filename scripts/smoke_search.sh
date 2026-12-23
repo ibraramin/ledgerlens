@@ -16,7 +16,8 @@ QUALITY_LOG="${QUALITY_LOG:-/var/tmp/opencode/p4-search-quality.log}"
 FASTEMBED_DIR="${LL_FASTEMBED_DIR:-$HOME/models/ledgerlens/fastembed}"
 mkdir -p "$TMP_DIR" "$(dirname "$QUALITY_LOG")"
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 set -a
 # shellcheck disable=SC1091
 source deploy/.env

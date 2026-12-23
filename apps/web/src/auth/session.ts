@@ -107,7 +107,15 @@ export function refreshAccessToken(): Promise<string | null> {
         body: JSON.stringify({ refresh_token: raw.refreshToken }),
       });
       if (!response.ok) {
-        clearStoredAuth();
+        // Cross-tab safety: if another tab rotated the refresh token while we were
+        // in flight, adopt its fresh session instead of wiping the shared storage.
+        const latest = getStoredAuth();
+        if (latest && latest.refreshToken && latest.refreshToken !== raw.refreshToken) {
+          return latest.token;
+        }
+        if (readRawAuth()?.refreshToken === raw.refreshToken) {
+          clearStoredAuth();
+        }
         return null;
       }
       const pair = (await response.json()) as TokenPairResponse;

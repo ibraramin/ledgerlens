@@ -14,7 +14,8 @@ REPORT="$ROOT/eval/reports/perf-$STAMP.json"
 LOG="${BENCH_LOG:-/var/tmp/opencode/p6-bench-$STAMP.log}"
 mkdir -p "$TMP_DIR" "$ROOT/eval/reports" "$(dirname "$LOG")"
 
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
+# shellcheck source=scripts/lib/ensure_env.sh
+source "$ROOT/scripts/lib/ensure_env.sh"
 ADMIN_EMAIL="${LL_ADMIN_EMAIL:-admin@ledgerlens.local}"
 ADMIN_PASSWORD="${LL_ADMIN_PASSWORD:-ledgerlens-admin}"
 
@@ -81,9 +82,9 @@ trap cleanup EXIT
     --ingest-jsonl "$TMP_DIR/ingest.jsonl" \
     --out-report "$REPORT" \
     --doc "$ROOT/docs/BENCHMARKS.md"
+  # Verify the rendered doc directly against the committed merged report artifact.
   python3 scripts/render_benchmarks.py \
-    --api-report "$TMP_DIR/api.json" \
-    --ingest-jsonl "$TMP_DIR/ingest.jsonl" \
+    --report "$REPORT" \
     --doc "$ROOT/docs/BENCHMARKS.md" --check
 
   echo "BENCH OK ($REPORT)"

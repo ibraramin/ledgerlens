@@ -115,8 +115,19 @@ limiter = RateLimiter()
 
 
 def client_ip(headers: dict[str, str], peer: str | None, trust_proxy: bool) -> str:
+    """Resolve the client address without trusting client-supplied left-most hops.
+
+    nginx sets ``X-Real-IP`` to ``$remote_addr`` and appends the peer to
+    ``X-Forwarded-For`` — so the trusted value is ``X-Real-IP`` or the RIGHT-most
+    XFF entry, never the first (which an attacker can supply).
+    """
     if trust_proxy:
-        forwarded = headers.get("x-forwarded-for") or headers.get("x-real-ip")
+        real = headers.get("x-real-ip")
+        if real and real.strip():
+            return real.strip()
+        forwarded = headers.get("x-forwarded-for")
         if forwarded:
-            return forwarded.split(",")[0].strip() or "unknown"
+            hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+            if hops:
+                return hops[-1]
     return peer or "unknown"
