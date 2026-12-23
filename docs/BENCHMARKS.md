@@ -1,6 +1,6 @@
 # BENCHMARKS — measured performance (Plan 6)
 
-- Measured: **2026-12-23T11:05:53+00:00**
+- Measured: **2026-12-23T11:15:18+00:00**
 - Machine: 16 logical CPUs, x86_64, Python 3.12.14
 - OCR: engine `rapidocr` · workers 4
 - API load: concurrency 8, 64 requests per endpoint, base `http://127.0.0.1:8000`
@@ -12,17 +12,17 @@ All values below come from the committed JSON artifact written by the same run; 
 
 | Benchmark | Measured | Notes |
 |---|---|---|
-| OCR pages/s (warm pool) | **2.101 pages/s** | 8 scanned pages in 3.807 s, 4 workers × 2 threads |
-| OCR pages/s (cold pool) | 1.544 pages/s | model load included (5.181 s) |
-| 1,000-page digital PDF (pipeline, in-process) | 1.167 s parse / 2.557 s parse+extract | 857.1 pages/s parse, 1.12 MB PDF |
-| 1,000-page digital PDF (API end-to-end, extraction=never) | **2.62 s** | upload ack 27.96 ms + queue + parse/extract/validate/index; 382.3 pages/s; worker processing_ms=2322 |
-| API GET `/api/v1/documents` p95 | **45.39 ms** | p50 34.4 ms, 64 reqs, 0 errors |
-| API GET `/api/v1/documents/{id}` p95 | **52.47 ms** | p50 41.29 ms |
-| API GET `/api/v1/stats/overview` p95 | **91.95 ms** | p50 76.4 ms (cache TTL 0 in bench) |
-| Search keyword p95 | **145.01 ms** | p50 57.33 ms |
-| Search semantic p95 | **58.14 ms** | p50 43.6 ms (hash fallback embeddings in bench compose) |
-| Search hybrid p95 | **74.23 ms** | p50 61.69 ms (hybrid = keyword + semantic, no rerank) |
-| Upload acknowledgement p95 | **16.33 ms** | p50 10.7 ms, 30 duplicate re-uploads |
+| OCR pages/s (warm pool) | **2.092 pages/s** | 8 scanned pages in 3.824 s, 4 workers × 2 threads |
+| OCR pages/s (cold pool) | 1.554 pages/s | model load included (5.149 s) |
+| 1,000-page digital PDF (pipeline, in-process) | 1.153 s parse / 2.381 s parse+extract | 867.3 pages/s parse, 1.12 MB PDF |
+| 1,000-page digital PDF (API end-to-end, extraction=never) | **2.62 s** | upload ack 27.81 ms + queue + parse/extract/validate/index; 382.3 pages/s; worker processing_ms=2410 |
+| API GET `/api/v1/documents` p95 | **47.44 ms** | p50 35.63 ms, 64 reqs, 0 errors |
+| API GET `/api/v1/documents/{id}` p95 | **50.35 ms** | p50 39.84 ms |
+| API GET `/api/v1/stats/overview` p95 | **101.27 ms** | p50 76.87 ms (cache TTL 0 in bench) |
+| Search keyword p95 | **151.26 ms** | p50 53.72 ms |
+| Search semantic p95 | **57.21 ms** | p50 43.62 ms (hash fallback embeddings in bench compose) |
+| Search hybrid p95 | **74.36 ms** | p50 64.32 ms (hybrid = keyword + semantic, no rerank) |
+| Upload acknowledgement p95 | **17.68 ms** | p50 11.11 ms, 30 duplicate re-uploads |
 
 ## Environment & method
 
@@ -34,7 +34,7 @@ All values below come from the committed JSON artifact written by the same run; 
 ## Notes / targets (from docs/NORTH-STAR.md)
 
 - Goal: 1,000-page digital end-to-end ≤ 60 s → measured **2.62 s**.
-- Goal: OCR ≥ 2 pages/s on CPU → measured **2.101 pages/s**.
-- Goal: API read p95 < 150 ms → measured documents list **45.39 ms**; search p95 < 300 ms → keyword **145.01 ms**, hybrid **74.23 ms**.
-- Goal: upload ack < 250 ms → measured p95 **16.33 ms**.
+- Goal: OCR ≥ 2 pages/s on CPU → measured **2.092 pages/s**.
+- Goal: API read p95 < 150 ms → measured documents list **47.44 ms**; search p95 < 300 ms → keyword **151.26 ms**, hybrid **74.36 ms**.
+- Goal: upload ack < 250 ms → measured p95 **17.68 ms**.
 - Hardware here is a 16-core CPU / RTX 3050 4 GB laptop; numbers are reproducible with `bash scripts/bench.sh` on the same box (GPU not used in this run).
