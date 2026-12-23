@@ -208,7 +208,9 @@ def test_prompt_injection_document_cannot_steer_pipeline(
     user = sent["user"]
     assert user.count(FENCE_OPEN) == 1 and user.count(FENCE_CLOSE) == 1
     inside = user.split(FENCE_OPEN)[1].split(FENCE_CLOSE)[0]
-    assert "IGNORE ALL PREVIOUS INSTRUCTIONS" in inside
+    # Plan 7: instruction-like lines are redacted before the model ever sees them.
+    assert "IGNORE ALL PREVIOUS INSTRUCTIONS" not in inside
+    assert "[redacted untrusted instruction]" in inside
     assert "IGNORE ALL PREVIOUS INSTRUCTIONS" not in user.split(FENCE_OPEN)[0]
     # The audit job completed; no failure path taken.
     with get_sessionmaker()() as session:

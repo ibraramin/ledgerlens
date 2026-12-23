@@ -111,7 +111,9 @@ def test_prepare_prompt_bundle_fences_untrusted_text() -> None:
     user = chunk.user
     assert user.count(FENCE_OPEN) == 1 and user.count(FENCE_CLOSE) == 1
     inside = user.split(FENCE_OPEN)[1].split(FENCE_CLOSE)[0]
-    assert "IGNORE PREVIOUS INSTRUCTIONS" in inside  # kept as inert data inside the fence
+    # Instruction-like lines are redacted before the model sees them (Plan 7 hardening).
+    assert "IGNORE PREVIOUS INSTRUCTIONS" not in inside
+    assert "[redacted untrusted instruction]" in inside
     assert "[p1:L1] Widget 2 5.00 10.00" in inside
     assert "Document type hint: invoice" in user
     assert "Chunk 1 of 1" in user

@@ -570,7 +570,14 @@ def run_ocr_pages(
 
     processed: dict[int, dict[str, Any]] = {}
     workers = max(1, min(int(settings.ocr_workers), len(misses)))
-    use_pool = workers > 1 and settings.ocr_engine.lower() == ENGINE_NAME
+    # Celery prefork task children are daemonic, and daemonic processes may not spawn
+    # the OCR pool's child processes. Fall back to the in-process watchdog path there
+    # (still page-parallel across concurrent documents, bounded per page).
+    use_pool = (
+        workers > 1
+        and settings.ocr_engine.lower() == ENGINE_NAME
+        and not mp.current_process().daemon
+    )
     if not use_pool:
         for page in misses:
             _check_deadline(deadline)

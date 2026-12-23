@@ -160,6 +160,8 @@ class OpenAICompatibleProvider:
         if deadline is not None:
             budget = min(budget, max(0.1, deadline - time.perf_counter()))
         try:
+            from celery.result import allow_join_result
+
             from .llm_tasks import llm_complete
 
             async_result = llm_complete.apply_async(
@@ -174,7 +176,11 @@ class OpenAICompatibleProvider:
                 },
                 queue=settings.llm_queue_name,
             )
-            raw: Any = async_result.get(timeout=budget + 1.0)
+            # The document worker is itself a Celery task; Celery blocks result.get()
+            # inside tasks unless explicitly allowed. The dedicated llm queue worker is
+            # a different process/pool, so waiting here cannot deadlock this worker.
+            with allow_join_result():
+                raw: Any = async_result.get(timeout=budget + 1.0)
         except Exception as exc:  # noqa: BLE001 - LLM tier must never fail the pipeline
             return LlmResult(
                 ok=False,

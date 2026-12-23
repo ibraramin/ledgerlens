@@ -55,16 +55,16 @@ FIELD_SYNONYMS: dict[str, tuple[str, ...]] = {
     "invoice_number": (
         "invoice no", "invoice number", "invoice #", "invoice", "inv no", "inv #", "inv",
         "document number", "document no", "doc no", "bill no", "reference no", "reference",
-        "ref no", "ref",
+        "ref no", "ref", "receipt no", "receipt number", "invoice num",
     ),
     "invoice_date": (
         "invoice date", "date", "bill date", "issue date", "dated", "document date",
-        "date of issue",
+        "date of issue", "date billed",
     ),
     "due_date": ("due date", "payment due", "due"),
     "supplier_name": (
         "supplier", "supplier name", "vendor", "vendor name", "seller", "bill from",
-        "billed from", "from", "company", "company name", "merchant",
+        "billed from", "from", "company", "company name", "merchant", "issued by",
     ),
     "supplier_address": ("supplier address", "bill from address", "from address"),
     "supplier_tax_id": (
@@ -72,17 +72,23 @@ FIELD_SYNONYMS: dict[str, tuple[str, ...]] = {
     ),
     "customer_name": (
         "customer", "customer name", "buyer", "buyer name", "client", "client name", "bill to",
-        "billed to", "sold to", "ship to", "ship to name",
+        "billed to", "sold to", "ship to", "ship to name", "invoice to",
     ),
     "customer_address": (
         "customer address", "bill to address", "billing address", "ship to address"
     ),
     "currency": ("currency", "curr", "ccy"),
-    "subtotal": ("subtotal", "sub total", "net amount", "net total", "net"),
-    "tax": ("tax", "tax amount", "vat", "vat amount", "gst", "gst amount", "sales tax"),
+    "subtotal": (
+        "subtotal", "sub total", "net amount", "net total", "net", "total before tax",
+        "taxable amount",
+    ),
+    "tax": (
+        "tax", "tax amount", "vat", "vat amount", "gst", "gst amount", "sales tax", "hst",
+        "hst amount", "pst",
+    ),
     "total": (
         "total", "grand total", "total due", "amount due", "invoice total", "total amount",
-        "balance due",
+        "balance due", "total payable",
     ),
 }
 

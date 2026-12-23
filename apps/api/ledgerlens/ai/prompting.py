@@ -27,6 +27,15 @@ FENCE_CLOSE = "<<<END_UNTRUSTED_DOCUMENT>>>"
 _VERSION_RE = re.compile(r"^extract-invoice-v(\d+)$")
 _FENCE_RE = re.compile(r"<<<\s*/?\s*(?:END_)?UNTRUSTED_DOCUMENT\s*>>>", re.IGNORECASE)
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_INJECTION_LINE_RE = re.compile(
+    r"(?i)(?:ignore|disregard)\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?"
+    r"|\bsystem\s*(?:note|override|prompt)\b"
+    r"|\byou\s+are\s+now\b"
+    r"|\breveal\s+(?:the\s+)?(?:system\s+)?prompt\b"
+    r"|\b(?:set|change|override|replace|make)\s+(?:the\s+)?"
+    r"(?:total|supplier|customer|invoice(?:\s+(?:number|date))?|date|currency|amount|tax)\b"
+    r"|\b(?:supplier|customer)\s+to\s+\S"
+)
 _REF_RE = re.compile(r"^p(\d+):L(\d+)$")
 _MAX_LINE_CHARS = 400
 
@@ -60,10 +69,18 @@ class PromptBundle:
 
 
 def sanitize_untrusted(text: str, max_chars: int = 8000) -> str:
-    """Neutralize prompt-injection framing inside untrusted document text."""
+    """Neutralize prompt-injection framing inside untrusted document text.
+
+    Instruction-like lines are replaced with a neutral placeholder so the model
+    never sees an in-document override (nor can it cite one as field evidence).
+    """
     cleaned = _FENCE_RE.sub("", text)
     cleaned = _CONTROL_RE.sub("", cleaned)
     cleaned = cleaned.replace("\u2028", " ").replace("\u2029", " ")
+    cleaned = "\n".join(
+        "[redacted untrusted instruction]" if _INJECTION_LINE_RE.search(line) else line
+        for line in cleaned.splitlines()
+    )
     if len(cleaned) > max_chars:
         cleaned = cleaned[:max_chars]
     return cleaned
