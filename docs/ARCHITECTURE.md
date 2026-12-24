@@ -277,7 +277,7 @@ Reproduce the checks: `bash scripts/gates/task-gate.sh "bash scripts/api_checks.
 
 | Path | Contents |
 |---|---|
-| `apps/api/ledgerlens/` | `main.py` (app factory, middleware, error envelope), `api/routes/` (13 route modules), `pipeline/` (tasks, ingest, pdf, tabular, ocr, deterministic, fuse, validate, indexing, search, reconcile, recovery), `ai/` (llm, llm_tasks, embeddings, ocr, prompting, schema, prompts), `security/` (auth, tokens, passwords, seed), `observability/`, `models.py`, `schemas.py`, `config.py`, `celery_app.py`, `storage.py`, `cache.py`, `rate_limit.py`. |
+| `apps/api/ledgerlens/` | `main.py` (app factory, middleware, error envelope), `api/routes/` (13 route modules), `pipeline/` (tasks, ingest, pdf, tabular, deterministic, fuse, validate, indexing, search, reconcile, recovery), `ai/` (llm, llm_tasks, embeddings, ocr, prompting, schema, prompts), `security/` (auth, tokens, passwords, seed), `observability/`, `models.py`, `schemas.py`, `config.py`, `celery_app.py`, `storage.py`, `cache.py`, `rate_limit.py`. |
 | `apps/api/migrations/` | Alembic environment + five revisions; `apps/api/tests/` holds the 315-test suite (unit, pipeline with Postgres/Redis, API, security). |
 | `apps/web/` | Vite + React + TS SPA (`src/pages/*`), demo snapshot client (`src/demo/`), Vitest tests and Playwright specs (`e2e/live.spec.ts`, `e2e/demo.spec.ts`). |
 | `deploy/` | `docker-compose.yml`, `Dockerfile.api`, `Dockerfile.web`, `nginx.conf`, `.env.example`. |

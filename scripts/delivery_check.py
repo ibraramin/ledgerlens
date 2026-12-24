@@ -89,7 +89,8 @@ PLACEHOLDER_DOCS = [
 
 FORBIDDEN_TRACKED = [
     re.compile(r"(^|/)eval/data/"),
-    re.compile(r"(^|/)\.env$"),
+    # Real env files (`.env`, `.env.local`, …); `.env.example` templates are allowed.
+    re.compile(r"(^|/)\.env(?!\.example$)"),
     re.compile(r"\.gguf$"),
     re.compile(r"\.onnx$"),
     re.compile(r"(^|/)node_modules/"),
@@ -146,13 +147,16 @@ def run(cmd: list[str], cwd: Path = ROOT, timeout: int = 60) -> subprocess.Compl
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
 
 
-def http_status(url: str, timeout: int = 30) -> tuple[int, bytes]:
+def http_status(url: str, timeout: int = 30, read_body: bool = True) -> tuple[int, bytes]:
     req = urllib.request.Request(url, headers={"User-Agent": "ledgerlens-delivery-check"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read()
+            # Binary assets (e.g. the walkthrough MP4) only need the status code; avoid loading
+            # the whole body into memory.
+            body = resp.read() if read_body else b""
+            return resp.status, body
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read()
+        return exc.code, exc.read() if read_body else b""
 
 
 def local_checks(require_clean: bool) -> None:
@@ -397,6 +401,7 @@ def latest_run(workflow: str) -> dict[str, object] | None:
     )
     if isinstance(data, list) and data:
         return data[0]  # type: ignore[return-value]
+    fail(f"no completed or in-progress {workflow} run found on main")
     return None
 
 
@@ -438,11 +443,17 @@ def live_checks() -> None:
         if check(video is not None, "release has walkthrough.mp4 asset"):
             size = int(video.get("size", 0))  # type: ignore[union-attr]
             check(size > 500_000, f"release walkthrough.mp4 size plausible ({size} bytes)")
-    vstatus, _ = http_status(WALKTHROUGH_URL)
+    vstatus, _ = http_status(WALKTHROUGH_URL, read_body=False)
     check(vstatus == 200, f"walkthrough release asset downloads HTTP 200 (got {vstatus})")
 
     tags = run(["git", "ls-remote", "--tags", "origin", f"refs/tags/{TAG}"]).stdout.strip()
     check(bool(tags), f"remote tag {TAG} exists")
+    tag_commit = run(["git", "rev-list", "-n", "1", TAG]).stdout.strip()
+    if tag_commit:
+        on_main = run(["git", "merge-base", "--is-ancestor", tag_commit, "HEAD"]).returncode == 0
+        check(on_main, f"tag {TAG} points to a commit on main's history ({tag_commit[:7]})")
+    else:
+        fail(f"local tag {TAG} not found (fetch tags to verify its target)")
 
     remote_main = run(["git", "ls-remote", "origin", "refs/heads/main"]).stdout.strip().split()
     local_head = run(["git", "rev-parse", "HEAD"]).stdout.strip()

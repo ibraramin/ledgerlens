@@ -115,8 +115,9 @@ echo "== llama-server healthy: $(curl -fsS --max-time 2 http://127.0.0.1:8081/he
 
 COMPOSE=(docker compose -p "$TMP_PROJECT" -f "$ROOT/deploy/docker-compose.yml" -f "$OVERRIDE")
 echo "== starting isolated stack (api/worker/worker-llm/web + db/redis)"
-"${COMPOSE[@]}" up -d --build --wait db redis api worker worker-llm web
+# Mark started before `up` so the EXIT trap tears down a partially-started stack too.
 STACK_STARTED=1
+"${COMPOSE[@]}" up -d --build --wait db redis api worker worker-llm web
 
 for _ in $(seq 1 120); do
   if curl -fsS --max-time 2 "$API/ready" 2>/dev/null | grep -q '"status":"ready"'; then break; fi

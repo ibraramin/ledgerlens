@@ -8,8 +8,9 @@ against the repository: every claim below points to a file, artifact, or test.
 
 ## 1. Scope of AI assistance
 
-LedgerLens was built from **2026-12-22 to 2026-12-27** (a 5-day, deadline-driven portfolio build
-for an AI Engineer job application; see `docs/NORTH-STAR.md` and `docs/plans/00-master-roadmap.md`).
+LedgerLens was built from **2026-12-22 to 2026-12-24** for a 5-day, deadline-driven portfolio
+build (submission deadline 2026-12-27) for an AI Engineer job application; see `docs/NORTH-STAR.md`
+and `docs/plans/00-master-roadmap.md`.
 AI assistance was used extensively across the whole build:
 
 - **Planning and design:** drafting the north-star, specification (`docs/specs/001-ledgerlens.md`),
@@ -91,7 +92,7 @@ model was trained or fine-tuned for this project.
 
 | Role | Model / component | How it runs |
 |---|---|---|
-| Invoice/receipt extraction (Tier B, optional tier) | **Qwen3-4B-Instruct-2507 Q4_K_M** GGUF (`unsloth/Qwen3-4B-Instruct-2507-GGUF`) | Served by **llama.cpp** `llama-server` (OpenAI-compatible `/v1/chat/completions`, `response_format: json_schema`, `--jinja`, single slot); host-native CUDA by default, optional compose profile |
+| Invoice/receipt extraction (Tier B, optional tier) | **Qwen3-4B-Instruct-2507 Q4_K_M** GGUF (`unsloth/Qwen3-4B-Instruct-2507-GGUF`) | Served by **llama.cpp** `llama-server` (OpenAI-compatible `/v1/chat/completions`, `response_format: json_schema`, `--jinja`, single slot); host-native CUDA by default via `scripts/start_llm.sh` (no compose service/profile is defined for it — `docs/ARCHITECTURE.md`) |
 | Embeddings (search) | **embeddinggemma-300m** (`google/embeddinggemma-300m`, 768-d) | fastembed ONNX; hash-based fallback exists when models are absent |
 | Reranker (optional search rerank, top 25) | **bge-reranker-base** (`BAAI/bge-reranker-base`) | fastembed cross-encoder; lexical fallback exists |
 | OCR | **RapidOCR** with bundled **PP-OCRv6 small ONNX** models | onnxruntime CPU, no system dependencies |
