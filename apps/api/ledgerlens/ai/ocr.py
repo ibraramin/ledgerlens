@@ -606,13 +606,6 @@ def _build_remote_result(
     }
 
 
-def _remaining_page_budget(settings: Settings, deadline: float | None) -> float:
-    remaining = float(settings.ocr_page_timeout_s)
-    if deadline is not None:
-        remaining = min(remaining, deadline - time.perf_counter())
-    return remaining
-
-
 def _primary_page_budget(remaining: float, *, has_fallback: bool) -> float:
     """Cap the primary attempt so a configured fallback still has time to run."""
     remaining = max(0.0, float(remaining))

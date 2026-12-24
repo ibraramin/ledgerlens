@@ -92,11 +92,12 @@ $VOL_BLOCK
     environment:
       LL_EXTRACTION_MODE: "auto"
       LL_LLM_QUEUE_ENABLED: "true"
-      LL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ledgerlens}:${POSTGRES_PASSWORD}@127.0.0.1:5433/${POSTGRES_DB:-ledgerlens}
+      LL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ledgerlens}:\${POSTGRES_PASSWORD}@127.0.0.1:5433/${POSTGRES_DB:-ledgerlens}
       LL_REDIS_URL: redis://127.0.0.1:6380/0
       LL_LLM_BASE_URL: http://127.0.0.1:8081/v1$EMBED_BLOCK
 $VOL_BLOCK
 YAML
+chmod 600 "$OVERRIDE"
 
 if ! curl -fsS --max-time 2 http://127.0.0.1:8081/health 2>/dev/null | grep -q ok; then
   echo "== starting local llama-server"

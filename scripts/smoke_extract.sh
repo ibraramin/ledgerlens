@@ -39,11 +39,12 @@ services:
   worker:
     network_mode: host
     environment:
-      LL_DATABASE_URL: postgresql+psycopg://ledgerlens:${POSTGRES_PASSWORD:-ledgerlens}@127.0.0.1:5433/ledgerlens
+      LL_DATABASE_URL: postgresql+psycopg://ledgerlens:${POSTGRES_PASSWORD}@127.0.0.1:5433/ledgerlens
       LL_REDIS_URL: redis://127.0.0.1:6380/0
       LL_LLM_BASE_URL: http://127.0.0.1:8081/v1
       LL_EXTRACTION_MODE: auto
 YAML
+chmod 600 "$OVERRIDE"
 COMPOSE=(docker compose -f deploy/docker-compose.yml -f "$OVERRIDE")
 
 now_ms() { date +%s%3N; }
@@ -81,6 +82,7 @@ cleanup() {
   if [ "$LLM_STARTED" = "1" ]; then
     bash "$ROOT/scripts/start_llm.sh" --stop >/dev/null 2>&1 || true
   fi
+  rm -f "$OVERRIDE"
 }
 trap cleanup EXIT
 

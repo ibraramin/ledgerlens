@@ -425,6 +425,31 @@ def test_responses_prefers_content_parts_over_duplicate_top_level_text() -> None
     assert result.ok and result.data == payload
 
 
+def test_responses_reasoning_only_output_is_invalid_json() -> None:
+    payload = {"data": {"invoice_number": "INV-REASON"}, "field_refs": {}, "warnings": []}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "resp-model",
+                "output": [
+                    {
+                        "type": "reasoning",
+                        "content": [{"type": "reasoning_text", "text": json.dumps(payload)}],
+                    }
+                ],
+            },
+        )
+
+    provider = _provider(handler, api_style="responses")
+    result = provider.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+    assert not result.ok
+    assert result.error == "llm_invalid_json"
+    assert result.attempts == 1
+    assert result.raw_text == ""
+
+
 def test_chat_completions_accepts_list_form_content_parts() -> None:
     payload = {"data": {"invoice_number": "INV-LIST"}, "field_refs": {}, "warnings": []}
     content_json = json.dumps(payload)
