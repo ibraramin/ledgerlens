@@ -180,6 +180,40 @@ def local_checks(require_clean: bool) -> None:
     bad = [p for p in tracked if any(rx.search(p) for rx in FORBIDDEN_TRACKED)]
     check(not bad, f"no datasets/secrets/models/dist tracked ({bad[:5] if bad else 'clean'})")
 
+    # Source/docs files that exist locally but are ignored/untracked would be missing from the
+    # public repo (this is how `apps/web/src/data/` was silently dropped by a broad `data/` rule).
+    ignored = run(
+        [
+            "git",
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--",
+            "apps/api/ledgerlens",
+            "apps/api/tests",
+            "apps/api/migrations",
+            "apps/web/src",
+            "apps/web/e2e",
+            "apps/web/scripts",
+            "scripts",
+            "eval",
+            "docs",
+        ]
+    )
+    ignored_src = [
+        line
+        for line in ignored.stdout.splitlines()
+        if line
+        and "__pycache__" not in line
+        and not line.endswith(".pyc")
+        and not line.startswith("eval/data/")
+    ]
+    check(
+        not ignored_src,
+        f"no ignored/untracked source or doc files in code dirs {ignored_src[:5] if ignored_src else ''}",
+    )
+
     # --- secret-pattern scan on tracked text files ----------------------------
     for pattern in SECRET_PATTERNS:
         res = run(

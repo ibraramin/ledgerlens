@@ -24,7 +24,7 @@ playwright-report/
 test-results/
 
 # runtime data / models / datasets (never commit)
-data/
+/data/
 blobs/
 storage/
 models/
