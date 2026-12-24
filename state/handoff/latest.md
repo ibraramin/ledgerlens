@@ -58,9 +58,10 @@ founder decision.
   gate: **N/A** (docs-only, no UI change). No Windows runtime used.
 
 ## Next actions (ordered, first action explicit)
-1. **Founder decision at Plan 09's approval gate: Tier B vs Tier C-lite vs stop/defer**
-   (`docs/plans/09-windows-tierc.md` L66-102; ADR-0007 proposed). No Windows implementation is
-   approved or started.
+1. **Tier B founder-chosen 2026-12-25 at Plan 09's approval gate** (Tier C-lite/stop rejected;
+   `docs/plans/09-windows-tierc.md` L66-102; ADR-0007 proposed). Next burst: present the Tier B
+   B1-B6 implementation plan at its own approval gate before any Windows code. No Windows
+   implementation is approved or started in this burst.
 2. If a tier is chosen: separate burst re-planned at that gate (Tier B candidates B1-B6, Plan 09
    L104-125; Tier C-lite candidates C1-C7, Plan 09 L127-152); first implementation step must be
    the `windows-latest` CI smoke before any Windows-support doc claim; Tier B verification may
@@ -108,7 +109,7 @@ founder decision.
 - Evidence: `docs/plans/09-windows-tierc.md` (verdicts L23-32, Go/No-Go L66-102, DoD L154-164),
   `docs/adr/0007-windows-tierc-native-support.md`, `CHANGELOG.md` L6-16; DoD run
   `bash scripts/delivery_check.sh --local` → 84 checks OK, exit 0.
-- First action: **founder Tier B vs Tier C-lite vs stop/defer decision at Plan 09's approval gate**.
+- First action: **Tier B founder-chosen 2026-12-25 — next burst presents the Tier B B1-B6 implementation plan for approval** (verification on a founder Windows host; ADR-0007 stays proposed until Tier B passes).
   Holds unchanged: never commit `deploy/.env`/keys/datasets/models; no force-push; no tag
   operations; rendered EVALUATION block + `eval-latest.json` untouched; local-first defaults
   unchanged; `docs/NORTH-STAR.md` founder-edited only.

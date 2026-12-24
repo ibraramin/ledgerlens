@@ -7,8 +7,8 @@ verification path = `windows-latest` CI). Delivered `docs/plans/09-windows-tierc
 `docs/adr/0007-windows-tierc-native-support.md` (proposed) + one CHANGELOG bullet. Verdict
 **NO-GO for Tier C strict**: `pg_search` has no native Windows build (upstream issue #2686 open;
 Plan 09 L27) and Celery prefork/signal time limits are unsupported on Windows (Plan 09 L30; solo
-fallback, threads pool unverified). **Founder decision pending: Tier B vs Tier C-lite vs
-stop/defer** at Plan 09's approval gate (L66-102). No code/CI/NORTH-STAR changes; no Windows
+fallback, threads pool unverified). **Founder chose Tier B 2026-12-25** at Plan 09's approval gate
+(L66-102; Tier C-lite/stop rejected). No code/CI/NORTH-STAR changes; no Windows
 runtime used (inspection-only). Panel R1/R2/Q1/Q2/R3 all APPROVE (R3 after 4 minor wording
 fixes), zero blockers. DoD: `bash scripts/delivery_check.sh --local` → DELIVERY CHECK OK (84
 checks), exit 0. Risks: `windows-latest` Docker runs Windows containers only (Tier B compose
