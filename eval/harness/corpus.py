@@ -119,3 +119,61 @@ def subset_counts(docs: list[dict[str, Any]]) -> dict[str, int]:
         key = str(doc.get("subset"))
         counts[key] = counts.get(key, 0) + 1
     return counts
+
+
+CORPUS_FILTER_SUBSETS = ("cord", "sroie", "synth", "confbench", "synthetic")
+
+
+def parse_corpus_filter(raw: str | None) -> list[str]:
+    """Parse a comma-separated ``--corpus`` filter into validated subset names."""
+    values = [part.strip().lower() for part in str(raw or "").split(",") if part.strip()]
+    invalid = [value for value in values if value not in CORPUS_FILTER_SUBSETS]
+    if invalid:
+        raise ValueError(
+            f"unsupported corpus filter {', '.join(invalid)}; choose from "
+            f"{', '.join(CORPUS_FILTER_SUBSETS)}"
+        )
+    return values
+
+
+def parse_doc_ids(raw: str | None) -> list[str]:
+    """Parse a comma-separated ``--docs`` filter into stable document IDs."""
+    return [part.strip() for part in str(raw or "").split(",") if part.strip()]
+
+
+def _is_scanned_synthetic(doc: dict[str, Any]) -> bool:
+    """True for core synthetic scanned/degraded invoices (not digital or spreadsheets)."""
+    return (
+        not doc.get("expected_failure_codes")
+        and doc.get("kind") != "spreadsheet"
+        and doc.get("variant") != "digital"
+    )
+
+
+def filter_docs(
+    docs: list[dict[str, Any]],
+    *,
+    corpora: list[str] | None = None,
+    scanned_only: bool = False,
+    doc_ids: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Apply deterministic post-selection filters, preserving corpus order.
+
+    ``scanned_only`` restricts the synthetic subset to its scanned/degraded invoices
+    (non-digital, non-spreadsheet, no expected failure); public datasets are already
+    scanned-only and are left unchanged.
+    """
+    selected = list(docs)
+    if corpora:
+        wanted = set(corpora)
+        selected = [doc for doc in selected if str(doc.get("subset")) in wanted]
+    if scanned_only:
+        selected = [
+            doc
+            for doc in selected
+            if doc.get("subset") != "synthetic" or _is_scanned_synthetic(doc)
+        ]
+    if doc_ids:
+        wanted_ids = set(doc_ids)
+        selected = [doc for doc in selected if str(doc.get("id")) in wanted_ids]
+    return selected

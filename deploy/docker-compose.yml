@@ -53,6 +53,13 @@ services:
       LL_LLM_API_STYLE: ${LL_LLM_API_STYLE:-chat_completions}
       LL_LLM_EXTRA_HEADERS: ${LL_LLM_EXTRA_HEADERS:-}
       LL_LLM_SESSION_ID: ${LL_LLM_SESSION_ID:-}
+      # Plan 2/v1.1 OCR engine chain: rapidocr (local) | glm_ocr | paddleocr_vl.
+      LL_OCR_ENGINE: ${LL_OCR_ENGINE:-rapidocr}
+      # Unset -> rapidocr; explicitly blank -> per-page fallback disabled.
+      LL_OCR_ENGINE_FALLBACK: ${LL_OCR_ENGINE_FALLBACK-rapidocr}
+      LL_OCR_VLM_BASE_URL: ${LL_OCR_VLM_BASE_URL:-}
+      LL_OCR_VLM_MODEL: ${LL_OCR_VLM_MODEL:-}
+      LL_OCR_VLM_API_KEY: ${LL_OCR_VLM_API_KEY:-}
       # Plan 4: embeddings/reranker (mount fastembed cache at LL_EMBEDDINGS_CACHE_DIR;
       # falls back to deterministic hash/lexical providers if absent) + search/stats knobs.
       LL_EMBEDDINGS_PROVIDER: ${LL_EMBEDDINGS_PROVIDER:-fastembed}

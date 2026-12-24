@@ -11,7 +11,10 @@ from pathlib import Path
 from eval.harness.charts import render_charts
 from eval.harness.corpus import (
     SUITES,
+    filter_docs,
     load_corpus,
+    parse_corpus_filter,
+    parse_doc_ids,
     select_hybrid_docs,
 )
 from eval.harness.report import (
@@ -30,7 +33,35 @@ def _cmd_run(args: argparse.Namespace) -> int:
     docs = load_corpus(repo_root, args.suite)
     if args.hybrid_sample:
         docs = select_hybrid_docs(docs, seed=args.seed)
+    filters: dict[str, object] = {}
+    try:
+        corpora = parse_corpus_filter(args.corpus) if args.corpus else []
+        doc_ids = parse_doc_ids(args.docs) if args.docs else []
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    if corpora:
+        filters["corpus"] = corpora
+    if args.scanned_only:
+        filters["scanned_only"] = True
+    if doc_ids:
+        filters["docs"] = doc_ids
+    if filters:
+        docs = filter_docs(
+            docs,
+            corpora=corpora or None,
+            scanned_only=bool(args.scanned_only),
+            doc_ids=doc_ids or None,
+        )
+        if not docs:
+            print(
+                "ERROR: selection filters matched 0 documents "
+                f"({json.dumps(filters, sort_keys=True)})",
+                file=sys.stderr,
+            )
+            return 2
     if args.limit:
+        filters["limit"] = args.limit
         docs = docs[: args.limit]
     search_path = Path(args.search_queries).resolve() if args.search_queries else None
     raw = run_eval(
@@ -48,6 +79,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         include_history=not args.no_history,
     )
     raw["hybrid_sample"] = bool(args.hybrid_sample)
+    if filters:
+        raw["filters"] = filters
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(raw, indent=2, default=str) + "\n", encoding="utf-8")
@@ -125,6 +158,22 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--seed", type=int, default=42)
     run.add_argument("--hybrid-sample", action="store_true")
     run.add_argument("--limit", type=int, default=0)
+    run.add_argument(
+        "--corpus",
+        default=None,
+        help="comma-separated subset filter (cord,sroie,synth,confbench,synthetic); "
+        "applied after --hybrid-sample",
+    )
+    run.add_argument(
+        "--docs",
+        default=None,
+        help="comma-separated document IDs to keep (applied after --hybrid-sample)",
+    )
+    run.add_argument(
+        "--scanned-only",
+        action="store_true",
+        help="keep synthetic scanned/degraded invoices only (public subsets unchanged)",
+    )
     run.add_argument("--search-queries", default=None)
     run.add_argument("--timeout", type=float, default=600.0)
     run.add_argument("--wait-workers", type=int, default=16)
