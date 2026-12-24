@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-25 — Windows support Phase 0: Plan 09 + ADR-0007)
+- **Windows Tier C Phase 0 (docs only):** `docs/plans/09-windows-tierc.md` and
+  `docs/adr/0007-windows-tierc-native-support.md` (proposed) record the six official-source
+  feasibility verdicts (ParadeDB `pg_search` NOT VIABLE natively; `pgvector` and Redis
+  VIABLE-WITH-COST; Celery NOT VIABLE for the current prefork/signal design; llama.cpp Windows CUDA
+  VIABLE; `windows-latest` CI VIABLE-WITH-COST) and recommend **NO-GO for Tier C strict**, pending
+  the founder's choice between Tier B (Docker Desktop for DB/Redis/Celery + native `llama-server.exe`)
+  and Tier C-lite (fully native but degraded). No code, CI or NORTH-STAR changes; ADR-0003/0004 not
+  superseded.
+
 ### Added (2026-12-25 — cloud LLM BYOK: env docs + in-app encrypted key entry)
 - **Bring your own cloud LLM key, two ways** (`457f531`, `81db375`, `d991522`): the `LL_LLM_*` env
   vars are now templated in `deploy/.env.example` and guided in the README (blank = today's local
