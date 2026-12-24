@@ -256,9 +256,13 @@ Table exact match: deterministic 63.9%, hybrid 71.1%.
 
 ## v1.1 ablation — selectable OCR engines and cloud providers (2026-12-24)
 
-Post-v1.0.0 branch work (`feat/v1.1-provider-vision`, HEAD `85b06df`): a first bounded attempt to
-test whether specialist vision OCR engines or cloud text LLMs improve the public-dataset accuracy
-above — **all P7 numbers above are unchanged**. Engine/provider selection is configuration-only
+Post-v1.0.0 branch work (`feat/v1.1-provider-vision`; benchmark code through `85b06df`): a first
+bounded attempt to test whether specialist vision OCR engines or cloud text LLMs improve the
+public-dataset accuracy above — **all P7 numbers above are unchanged**. Benchmark runs were
+executed at `def371d`/`d66ea47`/`85b06df`; post-benchmark hardening (`9990c85`, after the benchmark
+runs) added OCR fallback-chain exception wrapping, a single per-page deadline shared by
+primary/fallback, HTML-entity/unclosed-table OCR parsing, and vision-probe scoring isolation —
+the numbers below remain unchanged as measured. Engine/provider selection is configuration-only
 (ADR-0006): `LL_OCR_ENGINE=rapidocr|glm_ocr|paddleocr_vl` with `LL_OCR_ENGINE_FALLBACK` (default
 `rapidocr`), and the generic OpenAI-compatible LLM client (`LL_LLM_BASE_URL`/`MODEL`/`API_KEY`,
 `LL_LLM_API_STYLE=chat_completions|responses`). Every number below was computed from the raw

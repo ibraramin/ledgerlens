@@ -218,6 +218,9 @@ each project's own license/model card:
 - embeddinggemma-300m — `google/embeddinggemma-300m` (see upstream model card).
 - bge-reranker-base — `BAAI/bge-reranker-base` (see upstream model card).
 - RapidOCR + PP-OCRv6 small ONNX models — see the RapidOCR and PaddleOCR upstream licenses.
+- GLM-OCR — MIT-licensed model weights (see upstream model card; optional, operator-supplied).
+- PaddleOCR-VL — Apache-2.0 (see upstream model card; the tested artifact was the 1.6 GGUF run
+  via llama.cpp; optional, operator-supplied).
 - llama.cpp (release `b13604`) — see the llama.cpp project license.
 - PostgreSQL via ParadeDB image (pg_search + pgvector), Redis, FastAPI, Celery, SQLAlchemy,
   React/Vite, and other dependencies — see their respective licenses and lockfiles.

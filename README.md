@@ -142,7 +142,7 @@ the working pattern: run `worker-llm` with host networking and host DB/Redis/LLM
 
 | Command | What it does |
 |---|---|
-| `bash scripts/api_checks.sh` | db+redis up → `ruff check .`, `mypy ledgerlens`, `pytest -q` (315 tests) |
+| `bash scripts/api_checks.sh` | db+redis up → `ruff check .`, `mypy ledgerlens`, `pytest -q` (377 tests) |
 | `bash scripts/web_checks.sh` | `tsc --noEmit`, Vitest (326 tests / 26 files at P6), live + demo builds |
 | `bash scripts/e2e.sh` | Playwright live journey (login/upload/review/search/reconcile/tokens) + demo journey; 24 screenshots |
 | `bash scripts/auth_smoke.sh` | 401 matrix, refresh rotation + replay, token lifecycle, 429, `/metrics` gating |
@@ -276,7 +276,7 @@ Artifacts: [docs/EVALUATION.md](docs/EVALUATION.md) · [docs/BENCHMARKS.md](docs
 | 3 | Architecture + DB schema | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SCHEMA.md](docs/SCHEMA.md), `docs/assets/architecture.png`, `docs/assets/schema.png` |
 | 4 | Working backend API + frontend | `apps/api` (FastAPI, [docs/openapi.json](docs/openapi.json)), `apps/web` (SPA + static Pages demo) |
 | 5 | PDF/image/Excel/CSV pipelines | `apps/api/ledgerlens/pipeline/`, `apps/api/ledgerlens/ai/`, [docs/PIPELINES.md](docs/PIPELINES.md) |
-| 6 | Automated tests + results | `apps/api/tests` (315), `apps/web` Vitest (326 / 26 files) + Playwright `apps/web/e2e/`, [docs/TESTING.md](docs/TESTING.md), CI workflow |
+| 6 | Automated tests + results | `apps/api/tests` (377), `apps/web` Vitest (326 / 26 files) + Playwright `apps/web/e2e/`, [docs/TESTING.md](docs/TESTING.md), CI workflow |
 | 7 | Evaluation report with measured metrics | [docs/EVALUATION.md](docs/EVALUATION.md), [docs/BENCHMARKS.md](docs/BENCHMARKS.md), `eval/reports/` |
 | 8 | Recorded walkthrough | [walkthrough.mp4](https://github.com/ibraramin/ledgerlens/releases/download/v1.0.0/walkthrough.mp4), [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) |
 | 9 | AI prompts + AI-assisted development disclosure | [docs/PROMPTS.md](docs/PROMPTS.md), [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md), `apps/api/ledgerlens/ai/prompts/` |
@@ -287,7 +287,7 @@ Full traceability (brief Tasks 1–7, requirements → code → tests → eviden
 ## Repository map
 
 ```
-apps/api/    FastAPI + Celery backend (Python 3.12, uv), 315 tests, Alembic migrations
+apps/api/    FastAPI + Celery backend (Python 3.12, uv), 377 tests, Alembic migrations
   ledgerlens/pipeline/   ingest, pdf, images, tabular, classify, deterministic, fuse, validate,
                          indexing, search, reconcile, recovery, tasks
   ledgerlens/ai/         ocr.py, llm.py, prompting.py, schema.py, embeddings.py, prompts/

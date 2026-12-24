@@ -213,7 +213,7 @@ Do not mislabel a text-LLM pass as a vision probe. (If a text-only SROIE diagnos
 ever useful, `--suite all --hybrid-sample --corpus sroie --cloud-llm` runs 30 SROIE docs
 through OCR→text→cloud LLM, but it is not image-direct.)
 
-### Smallest extension to support it (spec only — implemented later in `def371d`)
+### HISTORICAL — Smallest extension to support it (spec only; implemented as the `eval/harness/vision_probe.py` module in `def371d`)
 
 A harness-local probe that bypasses the API pipeline, leaving production code untouched:
 

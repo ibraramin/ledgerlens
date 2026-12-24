@@ -1,21 +1,33 @@
 # Active Context (rolling memory)
 
 ## Current task
-**v1.1 docs stage DONE (2026-12-24, post-release branch `feat/v1.1-provider-vision`, code tip
-`85b06df`; phase stays P8-complete).** Documented generic OpenAI-compatible LLM provider
-(`70329de`), selectable OCR engines `rapidocr` default | `glm_ocr` | `paddleocr_vl` with per-page
-fallback (`cc1e156`, ADR-0006), HTML-table fix (`d66ea47`), strict Responses schema (`85b06df`),
-vision probe (`def371d`) and the verified ablation: specialist OCR 145 docs — RapidOCR stays
-default (SROIE 0.2025/0.2152, synthetic 0.9972, table 44/45); GLM post-fix table 22/45 (0/45
-before); Paddle 2/45. Cloud text LLM on the 180-doc sample are **incomplete passes** (DeepSeek
-0.7063/0.7968/table 60/90 with 33 hybrid invocations; Muse v2 0.6793/0.7763/table 59/90 with 2;
-local Qwen P7 baseline 0.797/0.859/71.1% with 126); vision probes DeepSeek 2/30, Muse v2 0/30
-(`empty_content`; pre-fix 30× HTTP 400). Cloud iteration stopped; root cause unresolved (worker
-logs torn down). Updated: `docs/EVALUATION.md` v1.1 section (outside rendered block), README,
-PIPELINES, AI_DISCLOSURE, ADR-0006, `docs/evidence/v11/RUNBOOK.md` (executed), CHANGELOG, state,
-handoff. Verified subset tests at `85b06df`: 53 / 67 / 24 / 10 passed; ruff clean. Raw artifacts
-local-only under `/var/tmp/opencode/v11/` (not committed). Full-suite gate + review panel +
-merge/push pending for orchestrator.
+**v1.1 panel blocker fixes DONE (2026-12-24, branch `feat/v1.1-provider-vision`, code commit
+`9990c85`; phase stays P8-complete).** Fixed R1 majors (OCR fallback-chain exception wrapping to
+`TIMEOUT`/`OCR_ENGINE_ERROR`, single per-page deadline with fallback reserve, HTML-entity +
+unclosed-table OCR parsing, vision-probe scoring isolation), R1 non-blocking (Responses content
+parts preferred over duplicate `text`; chat list-form content parts), R2 major (`scripts/eval.sh`
+compose override keeps literal `${POSTGRES_PASSWORD}` for compose interpolation, chmod 600 +
+EXIT-trap removal), and R2 non-blocking (logging redaction keys, `SystemInfo.llm` type field).
+Gate at `9990c85`: full API suite **377 passed** (`/var/tmp/opencode/v11/gate-full-pytest.log`),
+ruff clean, mypy clean, eval drift `EVAL CHECK OK`, delivery_check `--local` PASS 84 checks,
+web `tsc --noEmit` exit 0; logs `gate-{ruff,mypy,drift,delivery,web-typecheck}.log` under
+`/var/tmp/opencode/v11/`. Web unit/e2e not rerun (no `apps/web` behavior change; type-only field
+in `types.ts`; typecheck passed). Panel status: R1/R2/Q2 fixes landed, **rerun pending**.
+Docs/evidence commit added on top; not pushed.
+
+## Previous stage — v1.1 docs stage DONE (2026-12-24, code tip `85b06df`)
+Documented generic OpenAI-compatible LLM provider (`70329de`), selectable OCR engines `rapidocr`
+default | `glm_ocr` | `paddleocr_vl` with per-page fallback (`cc1e156`, ADR-0006), HTML-table fix
+(`d66ea47`), strict Responses schema (`85b06df`), vision probe (`def371d`) and the verified
+ablation: specialist OCR 145 docs — RapidOCR stays default (SROIE 0.2025/0.2152, synthetic 0.9972,
+table 44/45); GLM post-fix table 22/45 (0/45 before); Paddle 2/45. Cloud text LLM on the 180-doc
+sample are **incomplete passes** (DeepSeek 0.7063/0.7968/table 60/90 with 33 hybrid invocations;
+Muse v2 0.6793/0.7763/table 59/90 with 2; local Qwen P7 baseline 0.797/0.859/71.1% with 126);
+vision probes DeepSeek 2/30, Muse v2 0/30 (`empty_content`; pre-fix 30× HTTP 400). Cloud iteration
+stopped; root cause unresolved (worker logs torn down). Updated: `docs/EVALUATION.md` v1.1
+section (outside rendered block), README, PIPELINES, AI_DISCLOSURE, ADR-0006,
+`docs/evidence/v11/RUNBOOK.md` (executed), CHANGELOG, state, handoff. Raw artifacts local-only
+under `/var/tmp/opencode/v11/` (not committed).
 
 ## Previous milestone: P8 delivery COMPLETE (2026-12-24)
 Public repo https://github.com/ibraramin/ledgerlens · Pages https://ibraramin.github.io/ledgerlens/ ·
@@ -56,18 +68,20 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- v1.1 branch `feat/v1.1-provider-vision` docs stage done (this commit); not pushed/merged.
+- v1.1 branch `feat/v1.1-provider-vision`: blocker-fix commit `9990c85` + docs/evidence commit on
+  top; not pushed/merged. Panel rerun pending after fixes.
 
 ## Next (in order)
-1. Orchestrator: full-suite gate on the v1.1 branch tip, parallel review panel
-   (≥2 `@reviewer` + ≥2 `@requirements-reviewer`), reconcile findings, merge/push decision.
+1. Orchestrator: rerun review panel on the fixed branch tip (≥2 `@reviewer` + ≥2
+   `@requirements-reviewer`; R1/R2/Q2 fixes landed; panel rerun pending), reconcile findings,
+   merge/push decision.
 2. If cloud/vision iteration resumes: retain worker logs before stack teardown, diagnose the
    DeepSeek `DecodingError` / empty-content vision failures, repeat runs before comparative claims.
 3. Optional (from v1.0.0): pin Actions by commit SHA, clean supporting screenshots, human-narrated
    walkthrough, branch protection on `main`. Hosted backend stays out of scope (ADR-0004).
 
 ## Blockers / holds
-- None blocking v1.1 docs. Pending for orchestrator: full-suite gate + review panel + merge/push.
+- None blocking v1.1 fixes. Pending for orchestrator: panel rerun + merge/push.
 - v1.1 residuals: cloud passes incomplete (33 / 2 hybrid invocations; root cause unresolved),
   vision probes empty (28/30 and 30/30), Ollama GLM ~291 s/page note unverified (no log), single
   seed-42 runs; raw artifacts local-only cannot be re-audited outside this host.
