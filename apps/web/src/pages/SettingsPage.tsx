@@ -25,6 +25,7 @@ import {
 } from "../components/ui";
 import type { ReadyOut } from "../types";
 import { displayModeLabel, flattenSystemInfo } from "./settings/helpers";
+import { LlmProviderCard } from "./settings/LlmProviderCard";
 import { TokensCard } from "./settings/TokensCard";
 
 export default function SettingsPage() {
@@ -184,6 +185,11 @@ export default function SettingsPage() {
         </Card>
 
         <TokensCard
+          isDemo={IS_DEMO}
+          authEnabled={systemQuery.data?.auth?.enabled ?? false}
+        />
+
+        <LlmProviderCard
           isDemo={IS_DEMO}
           authEnabled={systemQuery.data?.auth?.enabled ?? false}
         />

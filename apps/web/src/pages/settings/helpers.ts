@@ -33,6 +33,22 @@ export function flattenSystemInfo(info: SystemInfo): SystemInfoGroup[] {
       title: "Models",
       rows: [
         { key: "llm_model", label: "LLM model", value: info.llm_model, mono: true },
+        ...(info.llm
+          ? [
+              {
+                key: "llm_api_style",
+                label: "LLM API style",
+                value: info.llm.api_style,
+                mono: true,
+              },
+              {
+                key: "llm_endpoint_host",
+                label: "LLM endpoint host",
+                value: info.llm.endpoint_host,
+                mono: true,
+              },
+            ]
+          : []),
         {
           key: "embeddings",
           label: "Embeddings",

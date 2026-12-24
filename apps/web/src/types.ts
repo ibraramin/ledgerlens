@@ -674,3 +674,45 @@ export interface TokenCreateIn {
   scopes?: string[];
   expires_at?: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Admin LLM provider settings (BYOK)
+// ---------------------------------------------------------------------------
+
+export interface LlmProviderSettings {
+  source: "ui" | "env";
+  base_url: string;
+  model: string;
+  api_style: string;
+  endpoint_host: string;
+  api_key_set: boolean;
+  api_key_hint: string | null;
+  extra_headers_keys: string[];
+  session_id_set: boolean;
+  encryption_configured: boolean;
+}
+
+export interface LlmProviderSettingsInput {
+  base_url: string;
+  model: string;
+  api_style: string;
+  api_key?: string | null;
+  clear_api_key?: boolean;
+  extra_headers?: Record<string, unknown> | null;
+  session_id?: string | null;
+}
+
+export interface LlmProviderTestInput {
+  base_url?: string | null;
+  model?: string | null;
+  api_style?: string | null;
+  api_key?: string | null;
+  extra_headers?: Record<string, unknown> | null;
+  session_id?: string | null;
+}
+
+export interface LlmProviderTestResult {
+  ok: boolean;
+  error: string | null;
+  latency_ms: number;
+}

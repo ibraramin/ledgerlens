@@ -17,6 +17,10 @@ import type {
   JobListParams,
   JobOut,
   JobReprocessOut,
+  LlmProviderSettings,
+  LlmProviderSettingsInput,
+  LlmProviderTestInput,
+  LlmProviderTestResult,
   ReadyOut,
   ReconciliationIn,
   ReconciliationList,
@@ -231,6 +235,38 @@ export function createToken(body: TokenCreateIn): Promise<TokenCreatedOut> {
 export function revokeToken(id: string): Promise<void> {
   return apiFetch<void>(`${V1}/tokens/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Admin LLM provider settings (BYOK)
+// ---------------------------------------------------------------------------
+
+export function getLlmProviderSettings(): Promise<LlmProviderSettings> {
+  return apiFetch<LlmProviderSettings>(`${V1}/admin/llm-provider`);
+}
+
+export function updateLlmProviderSettings(
+  body: LlmProviderSettingsInput,
+): Promise<LlmProviderSettings> {
+  return apiFetch<LlmProviderSettings>(`${V1}/admin/llm-provider`, {
+    method: "PUT",
+    body: jsonBody(body),
+  });
+}
+
+export function deleteLlmProviderSettings(): Promise<void> {
+  return apiFetch<void>(`${V1}/admin/llm-provider`, {
+    method: "DELETE",
+  });
+}
+
+export function testLlmProviderSettings(
+  body: LlmProviderTestInput,
+): Promise<LlmProviderTestResult> {
+  return apiFetch<LlmProviderTestResult>(`${V1}/admin/llm-provider/test`, {
+    method: "POST",
+    body: jsonBody(body),
   });
 }
 

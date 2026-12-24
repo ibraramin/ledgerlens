@@ -7,6 +7,12 @@ const info: SystemInfo = {
   environment: "development",
   extraction_mode: "auto",
   llm_model: "qwen3-4b-instruct-2507",
+  llm: {
+    provider: "openai_compatible",
+    model: "qwen3-4b-instruct-2507",
+    api_style: "chat_completions",
+    endpoint_host: "127.0.0.1",
+  },
   embeddings: { provider: "fastembed", model: "google/embeddinggemma-300m", dim: 768 },
   reranker: { provider: "fastembed", model: "BAAI/bge-reranker-base" },
   search_limits: {
@@ -69,6 +75,8 @@ describe("flattenSystemInfo", () => {
     expect(rowValue(groups, "environment")).toBe("development");
     expect(rowValue(groups, "extraction_mode")).toBe("auto");
     expect(rowValue(groups, "llm_model")).toBe("qwen3-4b-instruct-2507");
+    expect(rowValue(groups, "llm_api_style")).toBe("chat_completions");
+    expect(rowValue(groups, "llm_endpoint_host")).toBe("127.0.0.1");
     expect(rowValue(groups, "embeddings")).toBe("fastembed · google/embeddinggemma-300m · 768 dimensions");
     expect(rowValue(groups, "reranker")).toBe("fastembed · BAAI/bge-reranker-base");
     const models = groups.find((group) => group.id === "models");
@@ -92,6 +100,14 @@ describe("flattenSystemInfo", () => {
     expect(rowValue(groups, "ocr_render_dpi")).toBe("200 DPI");
     expect(rowValue(groups, "page_image_default_dpi")).toBe("110 DPI");
     expect(rowValue(groups, "page_image_max_dpi")).toBe("200 DPI");
+  });
+
+  it("omits LLM provider detail rows when info.llm is absent", () => {
+    const withoutLlm: SystemInfo = { ...info };
+    delete withoutLlm.llm;
+    const rows = flattenSystemInfo(withoutLlm).find((group) => group.id === "models")?.rows;
+    expect(rows?.some((row) => row.key === "llm_api_style")).toBe(false);
+    expect(rows?.some((row) => row.key === "llm_endpoint_host")).toBe(false);
   });
 
   it("has a label for every row", () => {

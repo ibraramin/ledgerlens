@@ -48,6 +48,8 @@ import type {
   JobListParams,
   JobOut,
   JobReprocessOut,
+  LlmProviderSettings,
+  LlmProviderTestResult,
   PageOut,
   ReadyOut,
   ReconciliationIn,
@@ -2528,6 +2530,38 @@ export function createDemoApiFromSnapshot(
 
     async revokeToken() {
       throw errorOf(400, "DEMO_UNSUPPORTED", "API tokens are available in the live local service only.");
+    },
+
+    async getLlmProviderSettings(): Promise<LlmProviderSettings> {
+      const info = pristine.system_info;
+      const llm = info.llm;
+      const endpointHost = llm?.endpoint_host ?? "127.0.0.1";
+      const model = llm?.model ?? info.llm_model ?? "qwen3-4b-instruct-2507";
+      const apiStyle = llm?.api_style ?? "chat_completions";
+      return {
+        source: "env",
+        base_url: `http://${endpointHost}:8081/v1`,
+        model,
+        api_style: apiStyle,
+        endpoint_host: endpointHost,
+        api_key_set: false,
+        api_key_hint: null,
+        extra_headers_keys: [],
+        session_id_set: false,
+        encryption_configured: false,
+      };
+    },
+
+    async updateLlmProviderSettings(): Promise<LlmProviderSettings> {
+      return api.getLlmProviderSettings();
+    },
+
+    async deleteLlmProviderSettings(): Promise<void> {
+      return;
+    },
+
+    async testLlmProviderSettings(): Promise<LlmProviderTestResult> {
+      return { ok: false, error: "unavailable_in_demo", latency_ms: 0 };
     },
 
     async resetDemo(): Promise<void> {

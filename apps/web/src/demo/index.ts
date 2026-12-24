@@ -114,6 +114,11 @@ export function createDemoApi(): LedgerApi {
     listTokens: async () => (await getApi()).listTokens(),
     createToken: async (body) => (await getApi()).createToken(body),
     revokeToken: async (id) => (await getApi()).revokeToken(id),
+    getLlmProviderSettings: async () => (await getApi()).getLlmProviderSettings(),
+    updateLlmProviderSettings: async (body) =>
+      (await getApi()).updateLlmProviderSettings(body),
+    deleteLlmProviderSettings: async () => (await getApi()).deleteLlmProviderSettings(),
+    testLlmProviderSettings: async (body) => (await getApi()).testLlmProviderSettings(body),
     resetDemo: async () => {
       const api = await getApi();
       await api.resetDemo();

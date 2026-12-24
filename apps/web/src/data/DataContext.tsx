@@ -23,6 +23,10 @@ import type {
   JobListParams,
   JobOut,
   JobReprocessOut,
+  LlmProviderSettings,
+  LlmProviderSettingsInput,
+  LlmProviderTestInput,
+  LlmProviderTestResult,
   ReadyOut,
   ReconciliationIn,
   ReconciliationList,
@@ -100,6 +104,10 @@ export interface LedgerApi {
   listTokens(): Promise<TokenListOut>;
   createToken(body: TokenCreateIn): Promise<TokenCreatedOut>;
   revokeToken(id: string): Promise<void>;
+  getLlmProviderSettings(): Promise<LlmProviderSettings>;
+  updateLlmProviderSettings(body: LlmProviderSettingsInput): Promise<LlmProviderSettings>;
+  deleteLlmProviderSettings(): Promise<void>;
+  testLlmProviderSettings(body: LlmProviderTestInput): Promise<LlmProviderTestResult>;
   /** Demo mode only: restore the seeded snapshot and clear local edits. */
   resetDemo(): Promise<void>;
 }

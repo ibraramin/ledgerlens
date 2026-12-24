@@ -42,6 +42,10 @@ export function createLiveApi(): LedgerApi {
     listTokens: () => endpoints.listTokens(),
     createToken: (body) => endpoints.createToken(body),
     revokeToken: (id) => endpoints.revokeToken(id),
+    getLlmProviderSettings: () => endpoints.getLlmProviderSettings(),
+    updateLlmProviderSettings: (body) => endpoints.updateLlmProviderSettings(body),
+    deleteLlmProviderSettings: () => endpoints.deleteLlmProviderSettings(),
+    testLlmProviderSettings: (body) => endpoints.testLlmProviderSettings(body),
     resetDemo: () =>
       Promise.reject(new Error("Reset is only available in demo mode")),
   };
