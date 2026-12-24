@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -542,6 +543,20 @@ def test_local_default_config_unchanged_and_build_provider_wires_new_fields() ->
     assert provider._client.headers["authorization"] == "Bearer sk-wire"
     assert provider._client.headers["user-agent"] == "ledgerlens"
     provider.close()
+
+
+def test_env_example_documents_llm_cloud_vars() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
+    text = (repo_root / "deploy" / ".env.example").read_text(encoding="utf-8")
+    for var in (
+        "LL_LLM_BASE_URL",
+        "LL_LLM_MODEL",
+        "LL_LLM_API_KEY",
+        "LL_LLM_API_STYLE",
+        "LL_LLM_EXTRA_HEADERS",
+        "LL_LLM_SESSION_ID",
+    ):
+        assert var in text, f"{var} missing from deploy/.env.example"
 
 
 # ---------------------------------------------------------------------------
