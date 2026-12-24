@@ -155,9 +155,10 @@ Other Make targets: `make api-lint`, `make api-test`, `make web-build` (`npm ci 
   `scripts/lib/ensure_env.sh`): compose-level settings — Postgres credentials
   (`POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`, from which `deploy/docker-compose.yml`
   constructs the DB and Redis URLs), generated auth secrets/admin login (`LL_JWT_SECRET`,
-  `LL_ADMIN_EMAIL`, `LL_ADMIN_PASSWORD`), and optional overrides for embedding/rerank providers,
-  search knobs, extraction/LLM settings, rate limits, recovery/GC timers, and DB pool/statement
-  timeout.
+  `LL_ADMIN_EMAIL`, `LL_ADMIN_PASSWORD`), and the optional overrides present in the template for
+  embedding/rerank providers, search knobs, rate limits, recovery/GC timers, and DB
+  pool/statement timeout. `deploy/.env` can also override compose-substituted values such as
+  `LL_EXTRACTION_MODE` and `LL_LLM_*` (their defaults are set in `deploy/docker-compose.yml`).
 - root [`.env.example`](.env.example) → `.env` for non-Docker local runs: app-side defaults
   including DB/Redis URLs for `127.0.0.1`, upload/OCR limits, extraction/LLM settings, validation
   thresholds, and test DB settings.
@@ -278,7 +279,7 @@ eval/        datasets/, synth/ (generator), harness/, reports/, search_eval_synt
 scripts/     setup_models.sh, start_llm.sh, eval.sh, bench.sh, checks, smokes, gates/, lib/
 docs/        NORTH-STAR, spec, plans/, adr/, ARCHITECTURE, SCHEMA, PIPELINES, PROMPTS, EVALUATION,
              BENCHMARKS, TESTING, SECURITY, AI_DISCLOSURE, WALKTHROUGH, DELIVERABLES, openapi.json,
-             evidence/p1..p7/, assets/{screenshots,eval}/
+             evidence/p1..p8/, assets/{screenshots,eval}/
 state/       session-state.json, handoff (project memory)
 ```
 

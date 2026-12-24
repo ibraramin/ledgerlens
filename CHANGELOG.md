@@ -30,7 +30,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - **Delivery checks:** `scripts/delivery_check.sh` (`--local`: deliverable files, markdown links,
   README front-door links, 9 deliverables + 7 tasks checklist, placeholder/secret/dataset/model
   hygiene, workflow YAML; optional `WALKTHROUGH_VIDEO` ffprobe checks; `--live`: public repo,
-  Pages HTTP 200 + snapshot, latest CI/Pages runs green on HEAD, release asset, remote tag,
+  Pages HTTP 200 + snapshot, latest CI run green on HEAD and latest Pages run green, release asset, remote tag,
   `origin/main` == HEAD, clean tree).
 - **Public release:** public repository `ibraramin/ledgerlens` with CI + Pages enabled; annotated
   tag `v1.0.0` and GitHub Release with walkthrough asset; `docs/evidence/p8/` verification and

@@ -120,5 +120,10 @@ tag pushed. Exit 0. Screenshot of deployed demo observed.
   evidence/CHANGELOG committed (`0323e76`). History kept transparent in
   `docs/evidence/p8/VERIFICATION.md`.
 - **Panel:** round 1 — R1 CHANGES_REQUESTED (3 blocking doc/state items → fixed `8ecba20`),
-  R2 APPROVE, Q1 APPROVE, Q2 APPROVE; post-fix re-review verdicts and final live check are
-  recorded in `docs/evidence/p8/VERIFICATION.md` + `state/handoff/latest.md` in the close commit.
+  R2 APPROVE, Q1 APPROVE, Q2 APPROVE. Post-fix re-review on `2193262` — R1 APPROVE, R2 APPROVE,
+  R3 APPROVE, Q3 CHANGES_REQUESTED (only missing final-CI citation / pending close wording) →
+  fixed in close commit (CI `51517056930` green @`2193262` recorded; state/handoff/context/README/
+  NORTH-STAR/CHANGELOG finalized; zero unresolved blockers). Verdict tables in
+  `docs/evidence/p8/VERIFICATION.md`; the final live check `delivery_check.sh --live` is re-run at
+  the close commit and reported in the close session output (this handoff records the `2193262`
+  result).

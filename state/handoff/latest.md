@@ -8,10 +8,12 @@ synthesized narration, public repository `ibraramin/ledgerlens`, tag/release `v1
 gates, parallel review panels and close.
 
 ## Phase / plan
-- Phase: **P8 — delivery LIVE** · Plan: `docs/plans/08-delivery.md` (approved + executed; DONE)
+- Phase: **P8 — delivery COMPLETE** · Plan: `docs/plans/08-delivery.md` (approved, executed, DONE)
 - Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main`, remote
   `origin https://github.com/ibraramin/ledgerlens.git` (public); tag `v1.0.0` at `8ecba20`.
-- Tip at final local gate: `8ecba20` (post-round-1-panel fixes); close/state commit follows.
+- Gated delivery tip: `8ecba20` (final local gate 6/6; CI `51515936620` green). Close-evidence
+  commit `2193262` (docs/state only; CI `51517056930` green); this close commit at tip is also
+  docs/evidence/state only.
 - Live: https://github.com/ibraramin/ledgerlens · demo https://ibraramin.github.io/ledgerlens/ ·
   release https://github.com/ibraramin/ledgerlens/releases/tag/v1.0.0.
 
@@ -62,12 +64,9 @@ gates, parallel review panels and close.
 - None.
 
 ## Next actions (ordered)
-1. Post-fix re-review (R1/R2 affected lanes + fresh confirmation lanes) on `8ecba20` + live
-   release/Pages — *dispatched; verdicts appended to `docs/evidence/p8/VERIFICATION.md` and this
-   handoff in the close commit*.
-2. Close commit: final re-review verdicts, evidence/state/handoff/context/plan status, CHANGELOG;
-   push, CI green on close HEAD, final `scripts/delivery_check.sh --live`.
-3. No further build work required for submission; see optional follow-ups above.
+1. None required — submission delivered and verified (deliverables 1–9, Tasks 1–7, CI, Pages,
+   release, walkthrough, review panel). Optional follow-ups only: pin Actions by commit SHA, clean
+   supporting screenshots, human-narrated walkthrough, branch protection on `main`.
 
 ## Uncommitted files
 - none (this close commit at tip).
@@ -81,14 +80,15 @@ gates, parallel review panels and close.
 | Playwright E2E | gate step 3 | live **10 passed (22.8 s)**; demo **1 passed**; 24 screenshots in `/var/tmp/opencode/shots/p8/` |
 | Delivery docs/links/hygiene/video | gate step 4 | **DELIVERY CHECK OK (89 checks passed)** |
 | Eval + benchmark drift | gate steps 5–6 | `EVAL CHECK OK`; `verified docs/BENCHMARKS.md matches the report` |
-| Hosted CI green | `gh run view 51515936620 --repo ibraramin/ledgerlens` | **success** @`8ecba20`; backend 313 passed + 2 skipped (fastembed cache absent), web success · https://github.com/ibraramin/ledgerlens/actions/runs/51515936620 |
+| Hosted CI green | `gh run view 51517056930` / `51515936620 --repo ibraramin/ledgerlens` | **success** @`2193262` (close-evidence: backend 313 passed + 2 fastembed skips, web green) and @`8ecba20`; https://github.com/ibraramin/ledgerlens/actions/runs/51517056930 · `…/51515936620` |
 | Pages deployment | `gh run view 51513736048`; `curl` Pages URL + snapshot | **success** @`21ea4ac` (https://github.com/ibraramin/ledgerlens/actions/runs/51513736048); index 200; `demo/snapshot.json` 200, 776,170 B, 10 docs |
 | Deployed demo journey | `PW_MODE=demo PW_DEPLOYED_URL=https://ibraramin.github.io/ledgerlens/ … npx playwright test e2e/demo.spec.ts` | **1 passed (21.1 s)**; 7 screenshots `/var/tmp/opencode/shots/p8-deployed/`; observer addendum **PASS** |
 | Walkthrough video | `/var/tmp/opencode/p8-walkthrough/walkthrough.mp4`; `ffprobe`; release download | 226.44 s, 7,011,618 B; h264 1440×900 25 fps + aac 22.05 kHz mono; sha256 `ef19ea0a…`; local == downloaded release asset; audio mean −22.0 dB/max −1.7 dB (`volumedetect.log`); poster 158,149 B |
 | Release + tag | GitHub Release `v1.0.0`; `git ls-remote --tags origin 'refs/tags/v1.0.0*'` | published with asset `walkthrough.mp4`; tag object `a60b49e8…` → commit `8ecba20` (re-cut after round-1 fixes; initial tag `0323e76` deleted) |
 | Live delivery checks | `bash scripts/delivery_check.sh --live` at `8ecba20` | **DELIVERY CHECK OK (102 checks passed)** |
 | CI-caught defects fixed | failed runs `51513592458` (Pages), `51513736050` (CI), `51514404568` (CI) → commits `21ea4ac`, `59b5fa9`, `0323e76` → CI `51514940098` success | `apps/web/src/data/*` restored + guard; tests `tmp_path`; evidence committed; history transparent in `docs/evidence/p8/VERIFICATION.md` |
-| Review panel | Round 1: R1 CHANGES_REQUESTED (3 blockers → fixed `8ecba20`), R2 APPROVE, Q1 APPROVE, Q2 APPROVE; post-fix re-review verdicts in close commit | round-1 details in `docs/evidence/p8/VERIFICATION.md`; zero unresolved blockers after fixes |
+| Review panel | Round 1 on `0323e76`: R1 CHANGES_REQUESTED (3 blockers → fixed `8ecba20`), R2/Q1/Q2 APPROVE. Post-fix re-review on `2193262`: R1 APPROVE, R2 APPROVE, R3 APPROVE, Q3 CHANGES_REQUESTED (only missing final-CI citation/pending close wording → fixed in this close commit) | full verdict tables in `docs/evidence/p8/VERIFICATION.md`; zero unresolved blockers after close fixes |
+| Close-commit updates | this commit (docs/evidence/state only): CI `51517056930` recorded; post-fix verdicts; README config wording + repo map `p1..p8`; NORTH-STAR stage Plans 1–8 complete (founder-authorized); CHANGELOG; duration disambiguated | `delivery_check --local` 89 checks OK before commit; final `delivery_check --live` on this commit reported in the close session output (handoff records the `2193262` live pass) |
 | Holds / audit | `git ls-files`, history scan, `.gitignore`, `delivery_check` | no `eval/data`, `deploy/.env`, `.gguf`/`.onnx`, models or secrets tracked; no force-push; compose stack down; llama stopped |
 
 ## Screenshots / artifacts
@@ -104,15 +104,15 @@ gates, parallel review panels and close.
   `gate-20261224-{104806,105423,111443}.log`.
 
 ## Next session signposts
-- Branch/tip: `main@8ecba20` (delivery + tag `v1.0.0`), close commit follows at tip; `origin/main`
-  matches final HEAD after push.
+- Branch/tip: `main@` close commit (parent `2193262`; gated delivery tip `8ecba20` = tag `v1.0.0`);
+  `origin/main` matches final HEAD after push.
 - State: `state/session-state.json` (phase updated; decisions/risks/actions/artifacts appended)
 - Handoff: `state/handoff/latest.md` · Context: `docs/activeContext.md` · Plan:
   `docs/plans/08-delivery.md` (DONE) · Changelog: `CHANGELOG.md`
 - Live: repo https://github.com/ibraramin/ledgerlens · demo https://ibraramin.github.io/ledgerlens/ ·
   release https://github.com/ibraramin/ledgerlens/releases/tag/v1.0.0
 - First action: none required for submission (all brief deliverables 1–9 + Tasks 1–7 delivered;
-  panel + CI + Pages + release verified). Optional follow-ups: pin Actions by SHA, clean supporting
-  screenshots, human-narrated walkthrough, branch protection.
+  round-1 + post-fix panels, CI, Pages, release verified). Optional follow-ups: pin Actions by
+  SHA, clean supporting screenshots, human-narrated walkthrough, branch protection.
 - Holds: never commit datasets/secrets/models (`eval/data`, `deploy/.env`, models gitignored);
   static Pages demo only; no force-push; compose stack down; llama-server stopped.
