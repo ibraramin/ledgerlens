@@ -1,103 +1,118 @@
-# Session handoff — 2026-12-24 (P7 evaluation corpus, harness, reports & benchmarks)
+# Session handoff — 2026-12-24 (P8 delivery: docs, CI, Pages demo, walkthrough, release)
 
 ## Objective (this session)
-Execute Plan 7 on the existing LedgerLens repo: public-dataset adapters, deterministic synthetic
-suite (150 invoices / 10 layouts / anomalies / degraded scans incl. TIFF / paired PDF↔XLSX /
-injection / hostile), API-driven eval harness and metrics, search MRR/nDCG evaluation, repeated
-benchmarks + 200-doc batch + preprocess ablation, real measured reports/charts, gates, parallel
-review panel and fixes.
+Execute Plan 8 on the LedgerLens repository: delivery documentation set (README, architecture,
+schema, pipelines, prompts, AI disclosure, deliverables map, LICENSE), GitHub Actions CI and
+GitHub Pages static-demo deployment, scripted walkthrough video of the real local stack with
+synthesized narration, public repository `ibraramin/ledgerlens`, tag/release `v1.0.0`, evidence
+gates, parallel review panels and close.
 
 ## Phase / plan
-- Phase: **P7 — DONE** · Plan: `docs/plans/07-evaluation-benchmarks.md` (approved `20ccc98`, closed)
-- Spec: §12–13, §14/§17 deliverables, ADR-0005, NORTH-STAR metrics
-- Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main`, no remote.
-- Next plan: `docs/plans/08-delivery.md` (P8 delivery).
+- Phase: **P8 — delivery LIVE** · Plan: `docs/plans/08-delivery.md` (approved + executed; DONE)
+- Deadline 2026-12-27 · Repo `/home/shafin/projects/ledgerlens`, branch `main`, remote
+  `origin https://github.com/ibraramin/ledgerlens.git` (public); tag `v1.0.0` at `8ecba20`.
+- Tip at final local gate: `8ecba20` (post-round-1-panel fixes); close/state commit follows.
+- Live: https://github.com/ibraramin/ledgerlens · demo https://ibraramin.github.io/ledgerlens/ ·
+  release https://github.com/ibraramin/ledgerlens/releases/tag/v1.0.0.
 
 ## Decisions made (append-only; full list in `state/session-state.json`)
-- Reused existing 375 public files + GT (no re-download; raw stays gitignored `eval/data/`);
-  canonical adapters exclude absent GT fields; InvoiceOCR-Synth JPEG-under-`.png` files upload
-  with sniffed `.jpg` (API magic check preserved).
-- Synthetic generator/spec/query set committed; generated 185-file corpus stays gitignored.
-  45 scanned docs = 15 PDF + 15 JPG + 10 PNG + 5 TIFF; every page gets a unique subtle 9×8 tint
-  pattern (0 accidental perceptual near-duplicates); 30 pairs (6 perturbed), 5 injection docs,
-  5 hostile/edge files.
-- Full deterministic pass over 375 public + 185 synthetic docs; hybrid pass on pre-registered
-  180-doc sample (120 public = 30/corpus; ConfBench 10 originals ×3; 60 synthetic = 30 digital +
-  30 scanned incl. all injection docs).
-- Validation detection counts each synthetic core anomaly once, including paired sources, excluding
-  partner targets (64/64 det, 27/27 hybrid); clean FPR excludes all paired docs (1/72, 2/23);
-  hallucination only explicit-null synthetic GT (0/52, 0/17).
-- Table-exact compares only GT-present line-item fields (bipartite matching), ignores predicted
-  fields absent from GT, and is uniformly reported only on full five-field line-item GT corpora
-  (InvoiceOCR-Synth + synthetic); partial-GT CORD/ConfBench remains in field-level F1 only.
-- Report drift guard `--check-report`; Pillow PNG charts; observer PASS after label/zero-bar/
-  corpus-name/FPR-label fixes.
-- Evaluation exposed and fixed: Celery daemonic OCR children can't spawn OCR pool (watchdog
-  fallback), real LLM queue wait requires `allow_join_result()`, instruction-like untrusted lines
-  redacted before prompting/evidence mapping (direct + split lines), tabular label synonyms,
-  mixed-type line-item sort key; scope waiver for these production defects recorded in evidence.
-- CLI hardening from review: non-zero exit on unexpected failures, token via `LL_EVAL_TOKEN` env,
-  seed threaded into report, relative query path, cleanup flags set pre-start.
-- Never committed datasets, secrets or models; no remote/push; compose stack down; llama stopped.
+- Founder approved: public repo `ibraramin/ledgerlens`; static Pages snapshot demo only (no hosted
+  backend, ADR-0004); walkthrough = scripted Playwright capture of the real compose stack +
+  espeak-ng synthesized narration, MP4 on GitHub Release `v1.0.0`; north-star draft confirmed and
+  orchestrator authorized to update the founder-owned status/current-stage lines; MIT code
+  license with datasets/models not redistributed.
+- Docs set: README rewrite; `docs/{ARCHITECTURE,SCHEMA,PIPELINES,PROMPTS,AI_DISCLOSURE,WALKTHROUGH,
+  DELIVERABLES,TESTING}.md`; Graphviz diagrams `docs/assets/{architecture,architecture-pipeline,
+  schema}.{dot,svg,png}`; committed screenshots `docs/assets/screenshots/`; poster
+  `docs/assets/walkthrough-poster.jpg`; `LICENSE`; `docs/evidence/p8/`.
+- CI/Pages: `.github/workflows/ci.yml` (ParadeDB PG19 + Redis service containers, ruff/mypy/pytest,
+  eval + benchmark drift checks, `delivery_check.sh --local`, web typecheck/Vitest/live+demo builds)
+  and `.github/workflows/pages.yml` (`build:demo` → `deploy-pages`, path-filtered to `apps/web/**`
+  + workflow). Delivery checks in `scripts/delivery_check.{sh,py}` (`--local` / `--live`).
+- Walkthrough: `scripts/walkthrough.sh` (isolated `ledgerlens-walkthrough` stack + host llama.cpp +
+  fastembed, torn down afterwards), `scripts/walkthrough_video.py` (espeak-ng narration + ffmpeg
+  H.264/AAC + poster), `apps/web/scripts/walkthrough.mjs` (Playwright 1440×900, caption overlay,
+  visible cursor, 9 chapters). 226.44 s, 6.69 MB, sha256
+  `ef19ea0adba4f9852f64d9ec82ab9f3403af7b878089be6361cd42f20d2a68f1`; poster cut at 74.1 s.
+- CI-discovered delivery fixes (no product behaviour change): broad `.gitignore` `data/` had
+  excluded `apps/web/src/data/*` (4 files restored, ignore is root-only `/data/`, delivery_check
+  guard added); two probe tests depended on host-only `/var/tmp/opencode/p2probe-*` files (now
+  pytest `tmp_path`); evidence/CHANGELOG had to be committed for delivery_check to pass.
+- Round-1 panel fixes (`8ecba20`): corrected README env-template docs, removed non-existent
+  compose profile claim in AI disclosure, fixed backoff formula + repo map; hardened
+  `delivery_check.py` (`.env.*` variants, missing-run failure, tag ancestry, no MP4 body read) and
+  `walkthrough.sh` partial-start teardown. Tag/release `v1.0.0` deleted and re-cut at `8ecba20`
+  (asset unchanged, same sha256).
+- Holds honored: raw datasets, models, `.env`, generated corpus never committed; no force-push
+  (tag moved by delete/recreate); one plan per session.
 
 ## Risks / open questions
-- Public extraction accuracy remains low (CORD/SROIE/InvoiceOCR-Synth/ConfBench) due to GT
-  schema/layout differences (e.g. ConfBench `GrossTotal`/`Advertiser` vs `NetAmountDue`/agency);
-  reported honestly with concrete examples. Hybrid clean-doc FPR 2/23 from OCR noise.
-- Search rerank improves nDCG ~+0.08 but CPU p95 ~1.39 s (default off; no-rerank search p95 <83 ms).
-- Injection redaction is line-heuristic (paraphrases rely on fencing/evidence gate); hybrid sample
-  180 docs; evaluation scores record 0 only; preprocess ablation n=30 synthetic scans; benchmark
-  OCR/batch spreads vary with host load (documented across runs).
-- Pending founder confirmations: north-star draft, repo name `ibraramin/ledgerlens`, walkthrough
-  recording method, optional hosted backend. `docs/NORTH-STAR.md` "Current stage" is stale
-  (founder-owned; flagged, not edited).
-- Earlier P4/P5/P6 residuals remain recorded in `state/session-state.json`.
+- P8 residuals (non-blocking): Actions use mutable major tags + Node 20 deprecation warnings;
+  `delivery_check --live` is status/existence-level (tag ancestry + latest CI on HEAD + latest Pages
+  success; Pages run `51513736048` is @`21ea4ac`, later commits are docs/scripts/tests only); no
+  branch protection/custom domain/TLS on Pages; walkthrough search chapter has transient
+  loading/filter frames (results shown in-video at ~136 s; observer PASS; not re-recorded);
+  supporting screenshots have polish notes (filter-only `search.png`, cropped `upload.png`,
+  E2E smoke-token row in `settings-dark.png`, truncated system-status strings); narration is
+  synthesized TTS; P7 and earlier residuals remain in `state/session-state.json`.
+- Optional follow-ups: pin Actions by SHA; clean demo screenshots; human-narrated walkthrough;
+  branch protection on `main`. Hosted backend stays out of scope (ADR-0004).
 
 ## Blockers
 - None.
 
 ## Next actions (ordered)
-1. Fresh session → **P8 delivery** (`docs/plans/08-delivery.md`): README, architecture/DB schema
-   docs, AI disclosure/prompts, walkthrough script + recording, public GitHub repo
-   `ibraramin/ledgerlens` + Pages demo, CI workflow, final panels and submission checklist.
-2. Ask founder the pending confirmations (north-star draft, repo name/visibility, walkthrough
-   method, optional hosted backend) before any push.
+1. Post-fix re-review (R1/R2 affected lanes + fresh confirmation lanes) on `8ecba20` + live
+   release/Pages — *dispatched; verdicts appended to `docs/evidence/p8/VERIFICATION.md` and this
+   handoff in the close commit*.
+2. Close commit: final re-review verdicts, evidence/state/handoff/context/plan status, CHANGELOG;
+   push, CI green on close HEAD, final `scripts/delivery_check.sh --live`.
+3. No further build work required for submission; see optional follow-ups above.
 
 ## Uncommitted files
-- none (close commit at tip).
+- none (this close commit at tip).
 
 ## Verification table (claim → evidence)
 | Claim | Evidence (command / artifact) | Observed result |
 |---|---|---|
-| Final Plan 7 gate | `bash scripts/gates/task-gate.sh "bash scripts/api_checks.sh" "bash scripts/eval.sh --suite smoke" "bash scripts/bench.sh" "uv run --project apps/api python -m eval.harness --check-report eval/reports/eval-latest.json --doc docs/EVALUATION.md"` → `/var/tmp/opencode/gates/gate-20261224-051608.log` | **PASS 4/4** (`GATE PASSED (4 command(s))`) |
-| Backend checks | gate step 1 | ruff `All checks passed!`; mypy `Success: no issues found in 68 source files`; pytest **315 passed** (46.80 s) |
-| Eval smoke | gate step 2 | `EVAL SMOKE OK` (`/var/tmp/opencode/p7-eval/smoke-20261224-051709/smoke-report.json`) |
-| Full evaluation | deterministic combined raw `…/deterministic-raw-v3.json` (public + synthetic rerun with TIFF/GT fixes) + hybrid `…/hybrid-raw-v2.json` (rerun after injection redaction); merge → `eval/reports/eval-latest.json` + `eval/reports/eval-20261224-020420/report.json` (`git_commit 004dc20`) | deterministic **555 completed, 0 unexpected failures, 5 expected hostile rejections**; hybrid **180 completed, 0 failures** (126 hybrid + 54 deterministic-only); logs `/var/tmp/opencode/p7-eval-all.log`, `/var/tmp/opencode/p7-eval-hybrid-v2.log` |
-| Extraction / validation / hallucination stats | `eval/reports/eval-latest.json`; `docs/EVALUATION.md` | synthetic deterministic 0.999 exact / 99.4% table; hybrid 0.998 / 96.7%; validation **64/64** det (FPR 1/72) + **27/27** hybrid (FPR 2/23); hallucination 0/52 + 0/17; injection 0/5 both; reconciliation 30 pairs P/R/F1/acc 1.0; full-five-field table exact 63.9% det / 71.1% hybrid; ablation exact 0.679→0.797 and table exact 65.6%→71.1% |
-| Search evaluation | `eval/search_eval_synth.json` (36 queries, 185 docs) + report | keyword 0.9350/0.9189; semantic 0.7806/0.7086; hybrid 0.8840/0.7989; hybrid+rerank 0.9167/0.8774 (MRR / nDCG@10) |
-| Benchmarks | gate step 3; `eval/reports/perf-20261224-051746.json` → `docs/BENCHMARKS.md` | `BENCH OK`; 1000-page API median **3.12 s** (2.91–3.14, 3); OCR warm **2.137 p/s** (2.114–2.148); 200-doc batch **200/200 in 15.62 s** (12.8 docs/s); docs p95 44.88 ms; upload ack 15.84 ms; peak RSS 634.5 MB |
-| Preprocess ablation | `cd apps/api && uv run python ../../scripts/preprocess_ablation.py` → `eval/reports/preprocess-ablation.json` | 30 seeded-random scans (10 JPG/9 PDF/6 PNG/5 TIFF): on 99.57% scalar / 96.67% table / 0.661 s/doc; off 100% / 23.33% / 0.604 s/doc |
-| Charts visual review | `docs/evidence/p7/SCREENSHOT-REVIEW.md`; observer round 1 FAIL → fixes → final **PASS** | 4 PNGs `docs/assets/eval/*.png` legible; zero bars marked; corpus/reliability labels expanded |
-| Review panel | `docs/evidence/p7/VERIFICATION.md` → Review panel | R1 **APPROVE** (round 1 CHANGES → fixed); R2 **APPROVED**; R3 fresh **APPROVE**; Q1 **APPROVE** (round 1 CHANGES → fixed); Q2 **APPROVE**; Q3 fresh **APPROVE**; zero unresolved blockers |
-| Holds honored | `git ls-files` / `.gitignore` / `git status`; compose down; llama stopped | no `eval/data`, `deploy/.env`, models or secrets tracked; no remote added; one plan only |
+| Final local gate at delivery tip | `task-gate.sh` with `api_checks`, `web_checks`, `e2e`, `delivery_check --local` (video env), eval drift, benchmark drift on `8ecba20` → `/var/tmp/opencode/gates/gate-20261224-111443.log` | **PASS 6/6** (`GATE PASSED (6 command(s))`) |
+| Backend checks | gate step 1 | ruff `All checks passed!`; mypy `Success: no issues found in 68 source files`; pytest **315 passed** in 53.16 s |
+| Web checks | gate step 2 | `tsc --noEmit` clean; Vitest **326 passed / 26 files**; live + demo builds OK |
+| Playwright E2E | gate step 3 | live **10 passed (22.8 s)**; demo **1 passed**; 24 screenshots in `/var/tmp/opencode/shots/p8/` |
+| Delivery docs/links/hygiene/video | gate step 4 | **DELIVERY CHECK OK (89 checks passed)** |
+| Eval + benchmark drift | gate steps 5–6 | `EVAL CHECK OK`; `verified docs/BENCHMARKS.md matches the report` |
+| Hosted CI green | `gh run view 51515936620 --repo ibraramin/ledgerlens` | **success** @`8ecba20`; backend 313 passed + 2 skipped (fastembed cache absent), web success · https://github.com/ibraramin/ledgerlens/actions/runs/51515936620 |
+| Pages deployment | `gh run view 51513736048`; `curl` Pages URL + snapshot | **success** @`21ea4ac` (https://github.com/ibraramin/ledgerlens/actions/runs/51513736048); index 200; `demo/snapshot.json` 200, 776,170 B, 10 docs |
+| Deployed demo journey | `PW_MODE=demo PW_DEPLOYED_URL=https://ibraramin.github.io/ledgerlens/ … npx playwright test e2e/demo.spec.ts` | **1 passed (21.1 s)**; 7 screenshots `/var/tmp/opencode/shots/p8-deployed/`; observer addendum **PASS** |
+| Walkthrough video | `/var/tmp/opencode/p8-walkthrough/walkthrough.mp4`; `ffprobe`; release download | 226.44 s, 7,011,618 B; h264 1440×900 25 fps + aac 22.05 kHz mono; sha256 `ef19ea0a…`; local == downloaded release asset; audio mean −22.0 dB/max −1.7 dB (`volumedetect.log`); poster 158,149 B |
+| Release + tag | GitHub Release `v1.0.0`; `git ls-remote --tags origin 'refs/tags/v1.0.0*'` | published with asset `walkthrough.mp4`; tag object `a60b49e8…` → commit `8ecba20` (re-cut after round-1 fixes; initial tag `0323e76` deleted) |
+| Live delivery checks | `bash scripts/delivery_check.sh --live` at `8ecba20` | **DELIVERY CHECK OK (102 checks passed)** |
+| CI-caught defects fixed | failed runs `51513592458` (Pages), `51513736050` (CI), `51514404568` (CI) → commits `21ea4ac`, `59b5fa9`, `0323e76` → CI `51514940098` success | `apps/web/src/data/*` restored + guard; tests `tmp_path`; evidence committed; history transparent in `docs/evidence/p8/VERIFICATION.md` |
+| Review panel | Round 1: R1 CHANGES_REQUESTED (3 blockers → fixed `8ecba20`), R2 APPROVE, Q1 APPROVE, Q2 APPROVE; post-fix re-review verdicts in close commit | round-1 details in `docs/evidence/p8/VERIFICATION.md`; zero unresolved blockers after fixes |
+| Holds / audit | `git ls-files`, history scan, `.gitignore`, `delivery_check` | no `eval/data`, `deploy/.env`, `.gguf`/`.onnx`, models or secrets tracked; no force-push; compose stack down; llama stopped |
 
 ## Screenshots / artifacts
-- `docs/assets/eval/{field_f1,accuracy_by_subset,validation_reliability,search_quality}.png` —
-  observer final PASS.
-- `eval/reports/eval-latest.json` + `eval/reports/eval-20261224-020420/{report.json,summary.md}` —
-  committed measured report (`git_commit 004dc20`); `eval/reports/preprocess-ablation.json` (30
-  docs with IDs/formats).
-- `eval/reports/perf-20261224-051746.json` + `docs/BENCHMARKS.md` — final bench artifact verified.
-- Evidence docs: `docs/EVALUATION.md`, `docs/TESTING.md`, `docs/SECURITY.md`,
-  `docs/evidence/p7/{VERIFICATION,SCREENSHOT-REVIEW}.md`.
+- `docs/assets/walkthrough-poster.jpg` (t=74.1 s: invoice detail, Total evidence bbox, extracted
+  fields) — observer PASS.
+- Walkthrough frames `/var/tmp/opencode/p8-walkthrough/frames/` (10 chapter frames + candidates);
+  video `/var/tmp/opencode/p8-walkthrough/walkthrough.mp4` — observer PASS (search loading frame
+  and supporting-screenshot polish recorded as non-blocking).
+- Local E2E screenshots `/var/tmp/opencode/shots/p8/` (24), deployed demo
+  `/var/tmp/opencode/shots/p8-deployed/` (7), subpath pre-flight `/var/tmp/opencode/shots/p8-prefix/`
+  (7) — observer PASS.
+- `docs/evidence/p8/{VERIFICATION,SCREENSHOT-REVIEW}.md`; gate logs
+  `gate-20261224-{104806,105423,111443}.log`.
 
 ## Next session signposts
-- Branch/tip: `main@<close commit>` (code tip `004dc20`; prior docs `32260e4`)
-- State: `state/session-state.json` (phase `P7-complete`; decisions/open_risks/next_actions/artifacts appended)
-- Handoff: `state/handoff/latest.md` · Context: `docs/activeContext.md`
-- Plan: `docs/plans/07-evaluation-benchmarks.md` (DONE) · Next: `docs/plans/08-delivery.md`
-- First action: fresh session → P8 delivery; read state/handoff/activeContext/NORTH-STAR/plan 08;
-  alignment check; present P8 refinement at Approve gate (blast radius/revert/DoD); ask founder
-  confirmations before any GitHub push.
-- Holds: no GitHub push before P8; never commit datasets/secrets/models; one plan per session;
-  compose stack down; llama-server stopped; no config/model changes mid-session.
+- Branch/tip: `main@8ecba20` (delivery + tag `v1.0.0`), close commit follows at tip; `origin/main`
+  matches final HEAD after push.
+- State: `state/session-state.json` (phase updated; decisions/risks/actions/artifacts appended)
+- Handoff: `state/handoff/latest.md` · Context: `docs/activeContext.md` · Plan:
+  `docs/plans/08-delivery.md` (DONE) · Changelog: `CHANGELOG.md`
+- Live: repo https://github.com/ibraramin/ledgerlens · demo https://ibraramin.github.io/ledgerlens/ ·
+  release https://github.com/ibraramin/ledgerlens/releases/tag/v1.0.0
+- First action: none required for submission (all brief deliverables 1–9 + Tasks 1–7 delivered;
+  panel + CI + Pages + release verified). Optional follow-ups: pin Actions by SHA, clean supporting
+  screenshots, human-narrated walkthrough, branch protection.
+- Holds: never commit datasets/secrets/models (`eval/data`, `deploy/.env`, models gitignored);
+  static Pages demo only; no force-push; compose stack down; llama-server stopped.

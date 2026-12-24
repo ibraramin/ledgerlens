@@ -1,6 +1,6 @@
 # Plan 8 — Delivery: docs, public repo, Pages demo, walkthrough, final gates
 
-- **Owner:** orchestrator · **Status:** APPROVED + EXECUTING (2026-12-24) · **Est:** 5–6 h
+- **Owner:** orchestrator · **Status:** DONE (2026-12-24) · **Est:** 5–6 h
 - **North-star link:** brief Deliverables 1–9; “AMAZING” presentation for hiring reviewer.
 - **Spec refs:** §17 traceability matrix, ADR-0004, NORTH-STAR metrics.
 
@@ -98,3 +98,27 @@ tag pushed. Exit 0. Screenshot of deployed demo observed.
 - A stranger can: open repo → understand in 2 min → click live demo → run `docker compose up` and
   reproduce the flow → read actual metrics → watch walkthrough. All 9 deliverables exist and are linked.
 - No secrets, no unlicensed data, no TODO placeholders in deliverables.
+
+## Close evidence (2026-12-24)
+- **Final local gate PASS 6/6** at delivery tip `8ecba20`:
+  `/var/tmp/opencode/gates/gate-20261224-111443.log` (`api_checks` 315 tests 53.16 s + ruff/mypy
+  clean; `web_checks` 326 tests / 26 files + live/demo builds; `e2e.sh` live 10 passed + demo 1
+  passed, 24 screenshots; `delivery_check.sh --local` 89 checks incl. walkthrough ffprobe; eval
+  report drift OK; benchmark report drift OK).
+- **Public repo + CI + Pages:** https://github.com/ibraramin/ledgerlens (public, homepage
+  https://ibraramin.github.io/ledgerlens/). CI run `51515936620` **success** @`8ecba20`
+  (backend 313 passed + 2 legit fastembed skips; web green); Pages run `51513736048` success
+  @`21ea4ac`; live index 200, `demo/snapshot.json` 200 (776,170 B, 10 docs); deployed-demo E2E
+  1 passed (21.5 s) + observer addendum PASS.
+- **Walkthrough + release:** `walkthrough.mp4` 226.44 s / 7,011,618 B, 1440×900 h264 + aac,
+  sha256 `ef19ea0a…` (local == release asset); poster t=74.1 s; 9-chapter guide
+  `docs/WALKTHROUGH.md`; observer PASS (local + deployed). Tag/release `v1.0.0` at `8ecba20`
+  (re-cut after round-1 fixes; initial `0323e76` tag deleted; asset unchanged).
+- **Live check:** `scripts/delivery_check.sh --live` **PASS (102 checks)** at `8ecba20`.
+- **CI-caught delivery defects fixed:** ignored `apps/web/src/data/*` restored (`/data/` root-only
+  ignore + guard, `21ea4ac`); host-path probe tests moved to `tmp_path` (`59b5fa9`);
+  evidence/CHANGELOG committed (`0323e76`). History kept transparent in
+  `docs/evidence/p8/VERIFICATION.md`.
+- **Panel:** round 1 — R1 CHANGES_REQUESTED (3 blocking doc/state items → fixed `8ecba20`),
+  R2 APPROVE, Q1 APPROVE, Q2 APPROVE; post-fix re-review verdicts and final live check are
+  recorded in `docs/evidence/p8/VERIFICATION.md` + `state/handoff/latest.md` in the close commit.

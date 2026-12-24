@@ -36,6 +36,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   tag `v1.0.0` and GitHub Release with walkthrough asset; `docs/evidence/p8/` verification and
   screenshot review. `docs/NORTH-STAR.md` marked confirmed with current stage updated (founder
   approval, 2026-12-24).
+- **Fixed (P8 round-1 review panel, commit `8ecba20`):** corrected README environment-template
+  description, removed the non-existent compose profile claim in `AI_DISCLOSURE.md`, aligned the
+  PIPELINES retry backoff formula with `ai/llm.py`, fixed the ARCHITECTURE repo map (`ocr` under
+  `ai/`); hardened `delivery_check.py` (`.env.*` detection, missing CI/Pages run failure, tag
+  ancestry check, MP4 status check without loading the body) and `walkthrough.sh` partial-start
+  teardown. Tag/release `v1.0.0` re-cut at `8ecba20` (asset unchanged).
 - **Fixed (delivery defects caught by the first CI runs, no product behaviour change):** the broad
   `.gitignore` rule `data/` had silently ignored `apps/web/src/data/{DataContext,liveApi,liveApi.test,
   mode}.ts*` (restored; ignore is now root-only `/data/`; `delivery_check.sh --local` fails on any
