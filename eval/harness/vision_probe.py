@@ -55,7 +55,10 @@ from eval.harness.corpus import (  # noqa: E402
 from eval.harness.metrics import aggregate_results, evaluate_extraction  # noqa: E402
 from eval.harness.runner import _git_commit, _timing  # noqa: E402
 from ledgerlens.ai.llm import _extract_responses_text, parse_llm_json  # noqa: E402
-from ledgerlens.ai.schema import INVOICE_JSON_SCHEMA  # noqa: E402
+from ledgerlens.ai.schema import (  # noqa: E402
+    INVOICE_JSON_SCHEMA,
+    INVOICE_JSON_SCHEMA_RESPONSES,
+)
 
 SCHEMA_NAME = "invoice_extraction"
 MAX_TOKENS = 2048
@@ -250,7 +253,7 @@ def build_request(
                 "format": {
                     "type": "json_schema",
                     "name": SCHEMA_NAME,
-                    "schema": INVOICE_JSON_SCHEMA,
+                    "schema": INVOICE_JSON_SCHEMA_RESPONSES,
                     "strict": True,
                 }
             },

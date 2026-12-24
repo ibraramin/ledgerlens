@@ -21,6 +21,8 @@ from eval.harness.vision_probe import (
     probe_documents,
 )
 
+from ledgerlens.ai.schema import INVOICE_JSON_SCHEMA, INVOICE_JSON_SCHEMA_RESPONSES
+
 _EXTRACTED = {
     "data": {
         "invoice_number": "INV-1",
@@ -103,6 +105,11 @@ def test_chat_completions_request_shape_and_scoring(tmp_path: Path) -> None:
     schema = body["response_format"]["json_schema"]
     assert schema["name"] == "invoice_extraction"
     assert schema["strict"] is True
+    assert schema["schema"] == INVOICE_JSON_SCHEMA
+    assert schema["schema"]["properties"]["field_refs"] == {
+        "type": "object",
+        "additionalProperties": {"type": "array", "items": {"type": "string"}},
+    }
     assert schema["schema"]["properties"]["data"]["properties"]["invoice_number"]
     messages = body["messages"]
     assert messages[0]["role"] == "system"
@@ -166,6 +173,8 @@ def test_responses_request_shape_and_output_text_parsing(tmp_path: Path) -> None
     assert fmt["type"] == "json_schema"
     assert fmt["name"] == "invoice_extraction"
     assert fmt["strict"] is True
+    assert fmt["schema"] == INVOICE_JSON_SCHEMA_RESPONSES
+    assert "properties" in fmt["schema"]["properties"]["field_refs"]
     assert "data" in fmt["schema"]["properties"]
     assert "messages" not in body and "response_format" not in body
     content = body["input"][0]["content"]

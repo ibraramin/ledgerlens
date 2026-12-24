@@ -12,7 +12,14 @@ from ledgerlens.ai.llm import (
     build_provider,
     parse_llm_json,
 )
-from ledgerlens.ai.schema import INVOICE_JSON_SCHEMA, canonicalize_llm_output
+from ledgerlens.ai.schema import (
+    INVOICE_JSON_SCHEMA,
+    INVOICE_JSON_SCHEMA_RESPONSES,
+    canonicalize_llm_output,
+    field_paths,
+    responses_strict_schema,
+    strict_object_violations,
+)
 from ledgerlens.config import (
     Settings,
     normalize_llm_api_style,
@@ -63,6 +70,10 @@ def test_extract_json_sends_schema_and_parses_response() -> None:
     schema = body["response_format"]["json_schema"]
     assert schema["strict"] is True and schema["name"] == "invoice_extraction"
     assert schema["schema"] == INVOICE_JSON_SCHEMA
+    assert schema["schema"]["properties"]["field_refs"] == {
+        "type": "object",
+        "additionalProperties": {"type": "array", "items": {"type": "string"}},
+    }
     assert result.model == "stub-model"
     assert result.attempts == 1
 
@@ -323,7 +334,11 @@ def test_responses_style_request_and_output_array_parsing() -> None:
     assert fmt["type"] == "json_schema"
     assert fmt["name"] == "invoice_extraction"
     assert fmt["strict"] is True
-    assert fmt["schema"] == INVOICE_JSON_SCHEMA
+    assert fmt["schema"] == INVOICE_JSON_SCHEMA_RESPONSES
+    assert fmt["schema"] != INVOICE_JSON_SCHEMA
+    assert "properties" in fmt["schema"]["properties"]["field_refs"]
+    # The caller's original schema is never mutated.
+    assert "properties" not in INVOICE_JSON_SCHEMA["properties"]["field_refs"]
 
 
 def test_responses_style_output_text_fallback_and_retry() -> None:
@@ -452,6 +467,76 @@ def test_local_default_config_unchanged_and_build_provider_wires_new_fields() ->
 
 
 # ---------------------------------------------------------------------------
+# INVOICE_JSON_SCHEMA_RESPONSES (strict Responses-API variant)
+# ---------------------------------------------------------------------------
+
+
+def test_responses_schema_variant_is_strict_and_enumerates_field_refs() -> None:
+    schema = INVOICE_JSON_SCHEMA_RESPONSES
+    assert strict_object_violations(schema) == []
+    paths = field_paths()
+    assert len(paths) == 13
+    field_refs = schema["properties"]["field_refs"]
+    assert field_refs["type"] == "object"
+    assert field_refs["additionalProperties"] is False
+    assert list(field_refs["properties"].keys()) == paths
+    assert field_refs["required"] == paths
+    for name in paths:
+        assert field_refs["properties"][name] == {
+            "type": "array",
+            "items": {"type": "string"},
+        }
+
+
+def test_responses_schema_variant_differs_from_original_only_in_field_refs() -> None:
+    derived = INVOICE_JSON_SCHEMA_RESPONSES
+    assert derived["properties"]["field_refs"] != INVOICE_JSON_SCHEMA["properties"]["field_refs"]
+    expected = json.loads(json.dumps(INVOICE_JSON_SCHEMA))
+    expected["properties"]["field_refs"] = derived["properties"]["field_refs"]
+    assert derived == expected
+    # Original stays in open-map form and is rejected by the strict invariant.
+    original_field_refs = INVOICE_JSON_SCHEMA["properties"]["field_refs"]
+    assert original_field_refs == {
+        "type": "object",
+        "additionalProperties": {"type": "array", "items": {"type": "string"}},
+    }
+    assert "properties" not in original_field_refs
+    assert "required" not in original_field_refs
+    violations = strict_object_violations(INVOICE_JSON_SCHEMA)
+    assert any("field_refs" in violation for violation in violations)
+    assert strict_object_violations(responses_strict_schema()) == []
+
+
+def test_responses_strict_schema_selector_copies_and_is_idempotent() -> None:
+    source = {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]}
+    derived = responses_strict_schema(source)
+    assert derived == source and derived is not source
+    assert responses_strict_schema(INVOICE_JSON_SCHEMA) == INVOICE_JSON_SCHEMA_RESPONSES
+    assert responses_strict_schema(INVOICE_JSON_SCHEMA_RESPONSES) == INVOICE_JSON_SCHEMA_RESPONSES
+    assert responses_strict_schema() == INVOICE_JSON_SCHEMA_RESPONSES
+
+
+def test_strict_object_violations_reports_missing_flags_and_required() -> None:
+    bad = {
+        "type": "object",
+        "properties": {
+            "a": {"type": "string"},
+            "b": {
+                "type": "object",
+                "properties": {"c": {"type": "string"}},
+                "additionalProperties": False,
+            },
+        },
+        "required": ["a"],
+        "additionalProperties": True,
+    }
+    violations = strict_object_violations(bad)
+    assert any("root: additionalProperties" in item for item in violations)
+    assert any("root: properties not required: ['b']" in item for item in violations)
+    assert any("root.properties.b: properties not required: ['c']" in item for item in violations)
+
+
+# ---------------------------------------------------------------------------
 # canonicalize_llm_output (defensive post-validation)
 # ---------------------------------------------------------------------------
 
@@ -502,6 +587,17 @@ def test_canonicalize_valid_payload() -> None:
     assert canon.data["line_items"][0]["line_no"] == 1
     assert canon.rejected_values == 0
     assert canon.field_refs["invoice_number"] == ["p1:L2"]
+
+
+def test_canonicalize_accepts_enumerated_field_refs_shape() -> None:
+    refs: dict[str, list[str]] = {name: [] for name in field_paths()}
+    refs["invoice_number"] = ["p1:L2"]
+    refs["total"] = ["p1:L9"]
+    canon = canonicalize_llm_output(_valid_payload(field_refs=refs))
+    assert canon is not None
+    assert canon.rejected_values == 0
+    assert canon.field_refs == {"invoice_number": ["p1:L2"], "total": ["p1:L9"]}
+    assert canon.data["invoice_number"] == "INV-1"
 
 
 @pytest.mark.parametrize(

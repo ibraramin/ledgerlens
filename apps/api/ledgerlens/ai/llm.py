@@ -29,6 +29,7 @@ from ..config import (
     parse_llm_extra_headers,
 )
 from ..observability.metrics import observe_llm
+from .schema import responses_strict_schema
 
 # Serialize chat calls inside one worker process (llama-server itself is single-slot).
 _CALL_LOCK = threading.Lock()
@@ -259,7 +260,7 @@ class OpenAICompatibleProvider:
                     "format": {
                         "type": "json_schema",
                         "name": schema_name,
-                        "schema": schema,
+                        "schema": responses_strict_schema(schema),
                         "strict": True,
                     }
                 },

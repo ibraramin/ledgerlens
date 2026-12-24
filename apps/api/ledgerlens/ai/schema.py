@@ -2,6 +2,9 @@
 
 - ``INVOICE_JSON_SCHEMA`` — grammar schema sent as ``response_format`` (llama.cpp JSON
   schema mode): all properties required (strict), nullable counterparts, no extra keys.
+- ``INVOICE_JSON_SCHEMA_RESPONSES`` — derived strict Responses-API variant: every object
+  node sets ``additionalProperties: false`` and ``field_refs`` enumerates the scalar
+  field paths as properties (no open-ended map). Built by ``responses_strict_schema``.
 - ``canonicalize_llm_output`` — defensive post-validation: type/format re-validation
   (spec §10 "types re-validated"), per-field coercion with None-on-invalid, capped
   sizes, and reference-id sanitization. Invalid values never raise; they become null
@@ -10,6 +13,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -99,6 +103,79 @@ _FIELD_PATHS = [
     "tax",
     "total",
 ]
+
+
+def responses_strict_schema(schema: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return a deep-copied Responses-API strict variant of ``schema``.
+
+    Replaces the open-ended ``field_refs`` map with the enumerated ``_FIELD_PATHS``
+    properties (all required, ``additionalProperties: false``); every other node is
+    left identical. With ``schema=None`` derives from ``INVOICE_JSON_SCHEMA``. The
+    input schema is never mutated; idempotent when already derived.
+    """
+    base = INVOICE_JSON_SCHEMA if schema is None else schema
+    derived = copy.deepcopy(base)
+    if not isinstance(derived, dict):
+        return derived
+    properties = derived.get("properties")
+    if isinstance(properties, dict):
+        field_refs = properties.get("field_refs")
+        if isinstance(field_refs, dict) and "properties" not in field_refs:
+            properties["field_refs"] = {
+                "type": "object",
+                "properties": {
+                    name: {"type": "array", "items": {"type": "string"}} for name in _FIELD_PATHS
+                },
+                "required": list(_FIELD_PATHS),
+                "additionalProperties": False,
+            }
+    return derived
+
+
+INVOICE_JSON_SCHEMA_RESPONSES: dict[str, Any] = responses_strict_schema()
+
+
+def strict_object_violations(schema: Any, path: str = "root") -> list[str]:
+    """Return paths of object schema nodes missing strict-object invariants.
+
+    Every object node must have ``additionalProperties: false`` and, when it declares
+    ``properties``, ``required`` must cover all of them.
+    """
+    problems: list[str] = []
+
+    def visit(node: Any, node_path: str) -> None:
+        if isinstance(node, list):
+            for index, item in enumerate(node):
+                visit(item, f"{node_path}[{index}]")
+            return
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "object" or "properties" in node:
+            if node.get("additionalProperties") is not False:
+                problems.append(
+                    f"{node_path}: additionalProperties={node.get('additionalProperties')!r}"
+                )
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                required = set(node.get("required") or [])
+                missing = sorted(set(properties.keys()) - required)
+                if missing:
+                    problems.append(f"{node_path}: properties not required: {missing}")
+                for name, child in properties.items():
+                    visit(child, f"{node_path}.properties.{name}")
+        for key, value in node.items():
+            if key in ("properties", "required", "enum"):
+                continue
+            if key == "additionalProperties":
+                if isinstance(value, dict):
+                    visit(value, f"{node_path}.additionalProperties")
+                continue
+            visit(value, f"{node_path}.{key}")
+
+    visit(schema, path)
+    return problems
+
+
 LINE_ITEM_FIELDS = ["description", "quantity", "unit_price", "tax_rate", "amount"]
 _MAX_REFS_PER_FIELD = 5
 _MAX_REF_KEYS = 400
@@ -277,9 +354,12 @@ def field_paths() -> list[str]:
 __all__ = [
     "DOCUMENT_TYPES",
     "INVOICE_JSON_SCHEMA",
+    "INVOICE_JSON_SCHEMA_RESPONSES",
     "LINE_ITEM_FIELDS",
     "LINE_ITEM_SCHEMA",
     "LlmCanonical",
     "canonicalize_llm_output",
     "field_paths",
+    "responses_strict_schema",
+    "strict_object_violations",
 ]
