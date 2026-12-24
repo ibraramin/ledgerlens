@@ -10,8 +10,9 @@ checks. Hosted CI green: `51515936620` @`8ecba20`, `51517056930` @`2193262` (bac
 2 fastembed skips; web green). Pages `51513736048` success @`21ea4ac`; deployed demo E2E passed +
 observer PASS; `delivery_check --live` **PASS (102 checks)** at `8ecba20` and `2193262`. Panels:
 round 1 R1 CHANGES_REQUESTED (fixed `8ecba20`), R2/Q1/Q2 APPROVE; post-fix re-review R1/R2/R3
-APPROVE, Q3 CHANGES_REQUESTED only for missing final-CI citation / pending close wording → fixed
-in the close commit. No blockers; submission delivered.
+APPROVE, Q3 CHANGES_REQUESTED → fixed `3283aa4` → Q3 re-review APPROVE. Post-close CI
+`51518072104` green @`3283aa4`; `delivery_check --live` PASS (102 checks) @`3283aa4`. No
+blockers; submission delivered.
 
 ## Project
 - Repo: `/home/shafin/projects/ledgerlens` · branch `main` · remote `origin`

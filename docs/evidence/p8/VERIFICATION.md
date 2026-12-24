@@ -111,7 +111,7 @@ Round 1 (dispatched in parallel on `0323e76` + live Pages/release):
 | R1 technical accuracy (re-review) | reviewer `ses_d597ce80dffe05gSYZcG5gHC4w` | **APPROVE** | All 3 round-1 blockers verified fixed (compose-profile claim removed, state/handoff/context current, env docs accurate) + nits fixed; no new blocking inaccuracy. Nitpicks: deployed-E2E duration 21.1 vs 21.5 s (clarified here as 21.5 s total / 21.1 s body); README deploy-template wording (clarified that extraction/LLM are compose-substituted); CHANGELOG shorthand (clarified CI-on-HEAD vs latest Pages). |
 | R2 CI/security/hygiene (re-review) | reviewer `ses_d597ce806ffeUFugYZWT9bOqBY` | **APPROVE** | Verified `.env.*` regex, missing-run failure, MP4 no-body check, tag ancestry, partial-start teardown; no new blockers. Notes tracked: remote-vs-local tag SHA equality, `LLM_STARTED` partial start (local tool), ignored-source guard scope message, mutable action tags. |
 | R3 fresh confirmation | reviewer `ses_d597ce805ffeQmE19HiLsQNsvy` | **APPROVE** | Independently confirmed live CI `51517056930` @`2193262`, Pages/fetch, release asset sha256, tag→`8ecba20`, gate log 6/6, round-1 fixes and hygiene. Nitpick: README repo map `p1..p7` (fixed in close commit). |
-| Q3 fresh requirements confirmation | requirements-reviewer `ses_d597ce804ffe4hVw67xqYLsdbD` | **CHANGES_REQUESTED** → fixed in close commit | Deliverables 1–9, Tasks 1–7, founder decisions all pass. Blocking: the final-CI run (`51517056930` @`2193262`) was not yet cited in evidence/state/handoff and phase/next actions still said re-review/close pending. Non-blocking: repo map `p1..p8`, NORTH-STAR stage "in progress", deployed-E2E duration 21.1 vs 21.5. |
+| Q3 fresh requirements confirmation | requirements-reviewer `ses_d597ce804ffe4hVw67xqYLsdbD` | **CHANGES_REQUESTED** → fixed `3283aa4` → **APPROVE** (re-review `ses_d59770025ffegQdvyILNSYH9XR`) | Deliverables 1–9, Tasks 1–7, founder decisions all pass. Blocking: the final-CI run (`51517056930` @`2193262`) was not yet cited in evidence/state/handoff and phase/next actions still said re-review/close pending. Non-blocking: repo map `p1..p8`, NORTH-STAR stage "in progress", deployed-E2E duration 21.1 vs 21.5. Re-review verified the citations, `phase: P8-complete`, next-actions, README/NORTH-STAR/CHANGELOG/duration fixes; no blockers. |
 
 **Close-commit updates (docs/evidence/state only):** recorded CI `51517056930` @`2193262` and the
 post-fix verdicts above in `VERIFICATION.md`, `state/handoff/latest.md`, `state/session-state.json`
@@ -119,3 +119,8 @@ post-fix verdicts above in `VERIFICATION.md`, `state/handoff/latest.md`, `state/
 config wording clarified; `NORTH-STAR.md` current stage → Plans 1–8 complete (founder-authorized
 stage edit); CHANGELOG wording; deployed-E2E duration disambiguated (21.5 s total, 21.1 s test).
 No application/test/workflow files changed after the gated tip `8ecba20` other than documentation.
+
+**Post-close verification (after `3283aa4` push):** CI run `51518072104` **success**
+@`3283aa4` (backend + web; https://github.com/ibraramin/ledgerlens/actions/runs/51518072104);
+`scripts/delivery_check.sh --live` **PASS (102 checks)** @`3283aa4`; Q3 re-review **APPROVE**.
+All later commits are docs/state only.
