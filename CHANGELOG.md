@@ -5,6 +5,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-24 — P8 delivery: docs, CI, Pages demo, walkthrough, release)
+- **Documentation set:** rewritten `README.md` (pitch, quickstart, measured results, deliverables,
+  limitations); `docs/ARCHITECTURE.md` + Graphviz source/PNG/SVG (`docs/assets/architecture.*`,
+  optional pipeline diagram); `docs/SCHEMA.md` + ER source/PNG/SVG (`docs/assets/schema.*`, 14
+  tables, data dictionary, index rationale, migration history); `docs/PIPELINES.md` (formats, OCR,
+  spreadsheets, tiered extraction/fusion, 18 validation rules, search, reconciliation, recovery);
+  `docs/PROMPTS.md` + `docs/AI_DISCLOSURE.md`; `docs/WALKTHROUGH.md`; `docs/DELIVERABLES.md`
+  (deliverables 1–9 and Tasks 1–7 mapped to artifacts + evidence); MIT `LICENSE` with dataset scope
+  note; committed UI screenshots under `docs/assets/screenshots/`; `docs/TESTING.md` CI section.
+- **CI:** `.github/workflows/ci.yml` — backend job (ParadeDB PG19 + Redis service containers, ruff,
+  mypy, 315 pytest, evaluation-report drift check, benchmark-report drift check,
+  `scripts/delivery_check.sh --local`) and web job (Node 22, `npm ci`, typecheck, Vitest, live +
+  demo builds).
+- **GitHub Pages demo:** `.github/workflows/pages.yml` builds `VITE_DEMO=true` and deploys the
+  static snapshot to https://ibraramin.github.io/ledgerlens/; `apps/web/playwright.config.ts`
+  accepts `PW_DEPLOYED_URL` so the demo E2E runs against the deployed site without a local preview
+  server.
+- **Walkthrough video:** `scripts/walkthrough.sh`, `scripts/walkthrough_video.py`,
+  `apps/web/scripts/walkthrough.mjs` record the real local compose stack with Playwright
+  (1440×900, visible cursor, chapter captions), synthesize chapter-timed narration with espeak-ng,
+  assemble an H.264/AAC MP4 with ffmpeg and commit the poster; the MP4 is attached to GitHub
+  Release `v1.0.0` and linked from README/WALKTHROUGH.
+- **Delivery checks:** `scripts/delivery_check.sh` (`--local`: deliverable files, markdown links,
+  README front-door links, 9 deliverables + 7 tasks checklist, placeholder/secret/dataset/model
+  hygiene, workflow YAML; optional `WALKTHROUGH_VIDEO` ffprobe checks; `--live`: public repo,
+  Pages HTTP 200 + snapshot, latest CI/Pages runs green on HEAD, release asset, remote tag,
+  `origin/main` == HEAD, clean tree).
+- **Public release:** public repository `ibraramin/ledgerlens` with CI + Pages enabled; annotated
+  tag `v1.0.0` and GitHub Release with walkthrough asset; `docs/evidence/p8/` verification and
+  screenshot review. `docs/NORTH-STAR.md` marked confirmed with current stage updated (founder
+  approval, 2026-12-24).
+- **Fixed (delivery defects caught by the first CI runs, no product behaviour change):** the broad
+  `.gitignore` rule `data/` had silently ignored `apps/web/src/data/{DataContext,liveApi,liveApi.test,
+  mode}.ts*` (restored; ignore is now root-only `/data/`; `delivery_check.sh --local` fails on any
+  ignored/untracked source or doc file); two probe tests depended on host-only
+  `/var/tmp/opencode/p2probe-*` files (now pytest `tmp_path`). CI also surfaced the expected
+  untracked-evidence failure until `docs/evidence/p8/*` and this entry were committed.
+
 ### Added (2026-12-24 — P7 evaluation corpus, harness, reports & benchmarks)
 - **Corpus adapters + synthetic suite:** `eval/datasets/adapters.py` normalizes the existing 375
   public files / GT (CORD 100, SROIE 100, InvoiceOCR-Synth 100, ConfBench 75; absent GT fields
