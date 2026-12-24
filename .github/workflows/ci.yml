@@ -1,0 +1,86 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (ruff, mypy, pytest, eval/benchmark docs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      db:
+        # Same image as deploy/docker-compose.yml (Postgres 19 + pg_search 0.28.3 + pgvector).
+        image: paradedb/paradedb:0.28.3-pg19
+        env:
+          POSTGRES_USER: ledgerlens
+          POSTGRES_PASSWORD: ledgerlens
+          POSTGRES_DB: ledgerlens
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ledgerlens -d ledgerlens"
+          --health-interval 3s --health-timeout 5s --health-retries 40
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      POSTGRES_PASSWORD: ledgerlens
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Lint, type-check and test
+        working-directory: apps/api
+        run: |
+          uv run ruff check .
+          uv run mypy ledgerlens
+          uv run pytest -q
+
+      - name: Evaluation report drift check
+        run: uv run --project apps/api python -m eval.harness --check-report eval/reports/eval-latest.json --doc docs/EVALUATION.md
+
+      - name: Benchmark report drift check
+        run: python3 scripts/render_benchmarks.py --report eval/reports/perf-20261224-051746.json --doc docs/BENCHMARKS.md --check
+
+      - name: Delivery docs and repository hygiene check
+        run: bash scripts/delivery_check.sh --local
+
+  web:
+    name: web (typecheck, vitest, live + demo builds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Typecheck, unit tests and builds
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test -- --run
+          npm run build
+          npm run build:demo

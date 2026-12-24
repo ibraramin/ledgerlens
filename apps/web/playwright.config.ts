@@ -11,6 +11,9 @@ process.env.PW_SHOTS_DIR = shotsDir;
 
 const liveUrl = process.env.PW_LIVE_URL ?? "http://127.0.0.1:8088";
 const demoUrl = process.env.PW_DEMO_URL ?? "http://127.0.0.1:4173";
+// When set (Plan 8), run the demo spec against an already-deployed Pages URL
+// instead of starting the local preview server.
+const deployedUrl = process.env.PW_DEPLOYED_URL ?? "";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -26,7 +29,7 @@ export default defineConfig({
   ],
   outputDir: "/var/tmp/opencode/p6-playwright-results",
   use: {
-    baseURL: isDemo ? demoUrl : liveUrl,
+    baseURL: deployedUrl || (isDemo ? demoUrl : liveUrl),
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     viewport: { width: 1440, height: 1000 },
@@ -34,7 +37,7 @@ export default defineConfig({
     navigationTimeout: 45_000,
   },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
-  webServer: isDemo
+  webServer: isDemo && !deployedUrl
     ? {
         // VITE_DEMO=true makes vite.config.ts serve dist-demo on port 4173.
         // Bind explicitly to 127.0.0.1 so Playwright's URL probe matches (vite

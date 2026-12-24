@@ -50,7 +50,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   const diag = attachDiagnostics(page);
 
   await test.step("login with the prefilled demo credentials", async () => {
-    await page.goto("/");
+    await page.goto("./");
     await expect(page).toHaveURL(/#\/login$/);
     await expect(page.getByLabel("Work email")).toHaveValue("demo@ledgerlens.local");
     await expect(page.getByLabel("Password", { exact: true })).toHaveValue("demo");
@@ -77,7 +77,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("documents: 10 rows, 1 failed, 4 needs review; open sample invoice", async () => {
-    await page.goto("/#/documents");
+    await page.goto("./#/documents");
     await expect(page.getByTestId("documents-page")).toBeVisible();
     await expectDemoBanner(page);
     expect(snapshot.documents).toHaveLength(10);
@@ -152,7 +152,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("review queue: list + populated preview with source thumbnail", async () => {
-    await page.goto("/#/review");
+    await page.goto("./#/review");
     await expect(page.getByTestId("review-queue-page")).toBeVisible();
     await expectDemoBanner(page);
     const rows = page.getByTestId("review-row");
@@ -171,7 +171,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("findings: ignore blocking finding -> Auto-approved; persists on reload", async () => {
-    await page.goto(`/#/documents/${incompleteDoc.id}?tab=findings`);
+    await page.goto(`./#/documents/${incompleteDoc.id}?tab=findings`);
     await expect(page.getByTestId("document-detail-page")).toBeVisible();
     await expectDemoBanner(page);
     await expect(page.getByTestId("findings-panel")).toBeVisible();
@@ -222,7 +222,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     await expect(restored.getByTestId(/^ignore-finding-/)).toBeVisible();
     await expect(page.getByTestId("document-detail-page")).toContainText("Needs review");
 
-    await page.goto(`/#/documents/${sampleDoc.id}`);
+    await page.goto(`./#/documents/${sampleDoc.id}`);
     await expect(page.getByTestId("extraction-panel")).toBeVisible();
     await expect(page.locator('[data-testid="field-customer_name"] input')).toHaveValue(
       "Globex Corporation",
@@ -230,7 +230,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("search: keyword, semantic preset (no degraded notice), unknown semantic (degraded)", async () => {
-    await page.goto("/#/search");
+    await page.goto("./#/search");
     await expect(page.getByTestId("search-page")).toBeVisible();
     await expectDemoBanner(page);
     const input = page.getByTestId("search-input");
@@ -264,7 +264,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("reconcile: seeded report renders the diff", async () => {
-    await page.goto("/#/reconcile");
+    await page.goto("./#/reconcile");
     await expect(page.getByTestId("reconcile-page")).toBeVisible();
     await expectDemoBanner(page);
     await expect(page.getByTestId("reconcile-list-item")).toHaveCount(
@@ -279,7 +279,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("jobs: failed job detail, retry adds a row, screenshot", async () => {
-    await page.goto("/#/jobs");
+    await page.goto("./#/jobs");
     await expect(page.getByTestId("jobs-page")).toBeVisible();
     await expectDemoBanner(page);
     const rows = page.getByTestId("jobs-row");
@@ -304,7 +304,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("settings: system info, placeholder, hash deep-link reload", async () => {
-    await page.goto("/#/settings");
+    await page.goto("./#/settings");
     await expect(page.getByTestId("settings-page")).toBeVisible();
     await expectDemoBanner(page);
     const systemInfo = page.getByTestId("system-info");
@@ -322,7 +322,7 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
   });
 
   await test.step("upload: simulated processing completes and opens the demo document", async () => {
-    await page.goto("/#/upload");
+    await page.goto("./#/upload");
     await expect(page.getByTestId("upload-page")).toBeVisible();
     await expectDemoBanner(page);
     await page.getByTestId("file-input").setInputFiles(
