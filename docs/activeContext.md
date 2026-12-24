@@ -1,19 +1,19 @@
 # Active Context (rolling memory)
 
 ## Current task
-**v1.1 panel blocker fixes DONE (2026-12-24, branch `feat/v1.1-provider-vision`, code commit
-`9990c85`; phase stays P8-complete).** Fixed R1 majors (OCR fallback-chain exception wrapping to
-`TIMEOUT`/`OCR_ENGINE_ERROR`, single per-page deadline with fallback reserve, HTML-entity +
-unclosed-table OCR parsing, vision-probe scoring isolation), R1 non-blocking (Responses content
-parts preferred over duplicate `text`; chat list-form content parts), R2 major (`scripts/eval.sh`
-compose override keeps literal `${POSTGRES_PASSWORD}` for compose interpolation, chmod 600 +
-EXIT-trap removal), and R2 non-blocking (logging redaction keys, `SystemInfo.llm` type field).
-Gate at `9990c85`: full API suite **377 passed** (`/var/tmp/opencode/v11/gate-full-pytest.log`),
-ruff clean, mypy clean, eval drift `EVAL CHECK OK`, delivery_check `--local` PASS 84 checks,
-web `tsc --noEmit` exit 0; logs `gate-{ruff,mypy,drift,delivery,web-typecheck}.log` under
-`/var/tmp/opencode/v11/`. Web unit/e2e not rerun (no `apps/web` behavior change; type-only field
-in `types.ts`; typecheck passed). Panel status: R1/R2/Q2 fixes landed, **rerun pending**.
-Docs/evidence commit added on top; not pushed.
+**v1.1 MERGED TO MAIN & PUSHED (2026-12-24, main `20cc825`, fast-forward `d294ff0..20cc825`;
+phase stays P8-complete).** Parallel review panel on `feat/v1.1-provider-vision` tip `20cc825`
+ALL APPROVE, zero blockers: R1 correctness rerun APPROVE, R2 contract/security rerun APPROVE, Q1
+scope APPROVED, Q2 evidence rerun APPROVED, R3 fresh confirmation APPROVE. Close commit
+(docs/state only) records verdicts + merge; `git push origin main` done (post-v1.0.0; tag
+`v1.0.0` untouched at `8ecba20`). Post-push CI + `scripts/delivery_check.sh --live` verified by
+the orchestrator. Non-blocking follow-ups only: legacy password-expansion pattern in
+`scripts/walkthrough.sh:95` / `scripts/smoke_extract.sh:42` (pre-existing, out of v1.1 diff
+scope); dead helper `_remaining_page_budget` (`ai/ocr.py`); reasoning-only Responses test
+suggestion; remote cache identity excludes endpoint host (ADR-0006 workaround: bump
+`ocr_vlm_prompt_version`).
+
+## Closed previous stage — v1.1 panel blocker fixes DONE (2026-12-24, code commit `9990c85`)
 
 ## Previous stage — v1.1 docs stage DONE (2026-12-24, code tip `85b06df`)
 Documented generic OpenAI-compatible LLM provider (`70329de`), selectable OCR engines `rapidocr`
@@ -41,7 +41,7 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
 - Repo: `/home/shafin/projects/ledgerlens` · branch `main` · remote `origin`
   (`https://github.com/ibraramin/ledgerlens.git`, public) · deadline **2026-12-27**
 - North star: `docs/NORTH-STAR.md` (confirmed; Plans 1–8 complete) · Spec:
-  `docs/specs/001-ledgerlens.md` · Plans `00`–`08` (all DONE) · ADRs `0001`–`0005`
+  `docs/specs/001-ledgerlens.md` · Plans `00`–`08` (all DONE) · ADRs `0001`–`0006`
 - Docs: `README.md`, `docs/{ARCHITECTURE,SCHEMA,PIPELINES,PROMPTS,AI_DISCLOSURE,WALKTHROUGH,
   DELIVERABLES,EVALUATION,BENCHMARKS,TESTING,SECURITY}.md`; diagrams in `docs/assets/`
 - Evidence: `docs/evidence/p8/{VERIFICATION,SCREENSHOT-REVIEW}.md`; `docs/evidence/p1..p7/`
@@ -68,20 +68,24 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- v1.1 branch `feat/v1.1-provider-vision`: blocker-fix commit `9990c85` + docs/evidence commit on
-  top; not pushed/merged. Panel rerun pending after fixes.
+- Nothing in progress. v1.1 merged to `main` at `20cc825` and pushed; close commit (docs/state
+  only) records panel approvals and merge.
 
 ## Next (in order)
-1. Orchestrator: rerun review panel on the fixed branch tip (≥2 `@reviewer` + ≥2
-   `@requirements-reviewer`; R1/R2/Q2 fixes landed; panel rerun pending), reconcile findings,
-   merge/push decision.
+1. Optional follow-ups only (all non-blocking, from v1.1 panel): legacy password-expansion
+   pattern in `scripts/walkthrough.sh:95` / `scripts/smoke_extract.sh:42` (pre-existing, out of
+   v1.1 diff scope); dead helper `_remaining_page_budget` (`ai/ocr.py`); reasoning-only Responses
+   test suggestion; bump `ocr_vlm_prompt_version` when endpoint host changes (remote cache identity
+   excludes endpoint host). Orchestrator records post-push CI + `delivery_check --live` in the
+   final report.
 2. If cloud/vision iteration resumes: retain worker logs before stack teardown, diagnose the
    DeepSeek `DecodingError` / empty-content vision failures, repeat runs before comparative claims.
-3. Optional (from v1.0.0): pin Actions by commit SHA, clean supporting screenshots, human-narrated
-   walkthrough, branch protection on `main`. Hosted backend stays out of scope (ADR-0004).
+3. From v1.0.0 (non-blocking): pin Actions by commit SHA, clean supporting screenshots,
+   human-narrated walkthrough, branch protection on `main`. Hosted backend stays out of scope
+   (ADR-0004).
 
 ## Blockers / holds
-- None blocking v1.1 fixes. Pending for orchestrator: panel rerun + merge/push.
+- None. v1.1 merged fast-forward to `main` (`d294ff0..20cc825`), pushed, all panel lanes APPROVE.
 - v1.1 residuals: cloud passes incomplete (33 / 2 hybrid invocations; root cause unresolved),
   vision probes empty (28/30 and 30/30), Ollama GLM ~291 s/page note unverified (no log), single
   seed-42 runs; raw artifacts local-only cannot be re-audited outside this host.

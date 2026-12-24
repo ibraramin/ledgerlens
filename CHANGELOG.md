@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ## [Unreleased]
 
 ### Added (2026-12-24 — v1.1 branch work: provider config, selectable OCR engines, benchmark ablation)
+*Merged to `main` 2026-12-24 (fast-forward `d294ff0..20cc825`; tag `v1.0.0` untouched).*
 - **Generic OpenAI-compatible LLM provider config** (`70329de`): `LL_LLM_API_STYLE`
   (`chat_completions` default or `responses`), optional `LL_LLM_EXTRA_HEADERS` (JSON object,
   invalid → `{}`), `LL_LLM_SESSION_ID` sent as `x-session-id` (generated when blank);
