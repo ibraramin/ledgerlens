@@ -528,11 +528,19 @@ export interface AuthInfo {
   note: string;
 }
 
+export interface LlmInfo {
+  provider: string;
+  model: string;
+  api_style: string;
+  endpoint_host: string;
+}
+
 export interface SystemInfo {
   version: string;
   environment: string;
   extraction_mode: string;
   llm_model: string;
+  llm?: LlmInfo;
   embeddings: EmbeddingsInfo;
   reranker: RerankerInfo;
   search_limits: SearchLimits;

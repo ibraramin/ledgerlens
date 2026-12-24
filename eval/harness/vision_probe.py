@@ -461,7 +461,22 @@ def probe_documents(
                     )
                 )
                 continue
-            result = evaluate_extraction(doc, _extraction_data(parsed), [])
+            try:
+                result = evaluate_extraction(doc, _extraction_data(parsed), [])
+            except Exception as exc:  # noqa: BLE001 - scoring failures are recorded, not raised
+                failures.append(
+                    _failure(
+                        doc,
+                        config,
+                        phase="score",
+                        error_code="SCORE_ERROR",
+                        http_status=response.status_code,
+                        parse_error=type(exc).__name__,
+                        latency_s=latency_s,
+                        model=response_model,
+                    )
+                )
+                continue
             result["status"] = "completed"
             result["success"] = True
             result["http_status"] = response.status_code

@@ -401,6 +401,59 @@ def test_responses_style_errors_returned_not_raised() -> None:
     assert result.error.startswith("llm_bad_response")
 
 
+def test_responses_prefers_content_parts_over_duplicate_top_level_text() -> None:
+    payload = {"data": {"invoice_number": "INV-9"}, "field_refs": {}, "warnings": []}
+    content_json = json.dumps(payload)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "resp-model",
+                "output": [
+                    {
+                        "type": "message",
+                        "text": content_json,
+                        "content": [{"type": "output_text", "text": content_json}],
+                    }
+                ],
+            },
+        )
+
+    provider = _provider(handler, api_style="responses")
+    result = provider.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+    assert result.ok and result.data == payload
+
+
+def test_chat_completions_accepts_list_form_content_parts() -> None:
+    payload = {"data": {"invoice_number": "INV-LIST"}, "field_refs": {}, "warnings": []}
+    content_json = json.dumps(payload)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "stub-model",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": [
+                                {"type": "text", "text": content_json[:12]},
+                                {"type": "output_text", "text": content_json[12:]},
+                            ],
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            },
+        )
+
+    provider = _provider(handler)
+    result = provider.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+    assert result.ok and result.data == payload
+
+
 def test_health_probe_works_for_responses_style() -> None:
     seen: list[str] = []
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import time
 from datetime import date
 from typing import Any
 
@@ -289,6 +290,19 @@ def test_markdown_to_lines_converts_html_table_rows() -> None:
     ]
 
 
+def test_markdown_to_lines_decodes_html_entities_after_stripping() -> None:
+    content = (
+        "<table><tr><td>AT&amp;T</td><td>1&nbsp;000</td><td>&lt;tag&gt;</td></tr></table>"
+    )
+    assert markdown_to_lines(content) == ["AT&T   1 000   <tag>"]
+    assert parse_ocr_blocks(content)[0]["text"] == "AT&T   1 000   <tag>"
+
+
+def test_markdown_to_lines_handles_omitted_html_cell_and_row_closes() -> None:
+    content = "<table><tr><td>Alpha<td>Beta<tr><td>Gamma<td>Delta</table>"
+    assert markdown_to_lines(content) == ["Alpha   Beta", "Gamma   Delta"]
+
+
 def test_padded_pipe_table_rows_still_become_column_lines() -> None:
     content = (
         "| Description        | Qty | Unit Price | Amount | Tax % |\n"
@@ -553,6 +567,153 @@ def test_fallback_disabled_raises_without_rapid_fallback(
     with pytest.raises(PipelineError) as excinfo:
         run_ocr_pages([page], settings=settings)
     assert excinfo.value.code == "OCR_ENGINE_ERROR"
+
+
+class _RaisingRapidEngine:
+    name = "rapidocr"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def recognize(self, image_bgr: Any) -> list[dict[str, Any]]:
+        self.calls += 1
+        raise RuntimeError("rapidocr crashed")
+
+
+class _SlowRapidEngine:
+    name = "rapidocr"
+
+    def __init__(self, delay: float) -> None:
+        self.delay = delay
+        self.calls = 0
+
+    def recognize(self, image_bgr: Any) -> list[dict[str, Any]]:
+        self.calls += 1
+        time.sleep(self.delay)
+        return []
+
+
+def _dual_remote_factory(
+    monkeypatch: pytest.MonkeyPatch,
+    handlers: dict[str, Any],
+) -> None:
+    def factory(name: str, settings: Settings, **_kwargs: Any) -> Any:
+        if name == "glm_ocr":
+            return GlmOcrEngine(
+                base_url=settings.ocr_vlm_base_url,
+                model=settings.ocr_vlm_model,
+                max_retries=0,
+                transport=httpx.MockTransport(handlers["glm_ocr"]),
+            )
+        if name == "paddleocr_vl":
+            return PaddleOcrVlEngine(
+                base_url=settings.ocr_vlm_base_url,
+                model=settings.ocr_vlm_model,
+                max_retries=0,
+                transport=httpx.MockTransport(handlers["paddleocr_vl"]),
+            )
+        raise AssertionError(f"unexpected engine {name}")
+
+    monkeypatch.setattr(ocr_vlm, "get_page_ocr_engine", factory)
+
+
+def test_fallback_chain_exhausted_remote_to_remote_raises_pipeline_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"error": "boom"})
+
+    _dual_remote_factory(monkeypatch, {"glm_ocr": fail, "paddleocr_vl": fail})
+    settings = _vlm_settings(ocr_engine="glm_ocr", ocr_engine_fallback="paddleocr_vl")
+    page = OcrPageInput(page_no=1, png_bytes=b"fake-page-png", width=100, height=100, dpi=150)
+    with pytest.raises(PipelineError) as excinfo:
+        run_ocr_pages([page], settings=settings)
+    assert excinfo.value.code == "OCR_ENGINE_ERROR"
+
+
+def test_rapidocr_runtime_error_is_caught_as_fallback_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def ok(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_openai_body("Invoice No: FALLBACK-OK"))
+
+    _patch_remote_engine(monkeypatch, ok)
+    rapid = _RaisingRapidEngine()
+    monkeypatch.setattr(ocr, "get_ocr_engine", lambda settings=None: rapid)
+    settings = _vlm_settings(ocr_engine="rapidocr", ocr_engine_fallback="glm_ocr")
+    page = OcrPageInput(page_no=1, png_bytes=_png_bytes(), width=100, height=100, dpi=150)
+
+    result = run_ocr_pages([page], settings=settings)[1]
+    assert rapid.calls == 1
+    assert result["text"] == "Invoice No: FALLBACK-OK"
+    assert result["quality"]["engine_requested"] == "rapidocr"
+    assert result["quality"]["engine_used"] == "glm_ocr"
+    assert result["quality"]["fallback"] is True
+    assert result["quality"]["fallback_reason"] == "engine_error"
+
+
+def test_fallback_chain_exhausted_rapidocr_to_remote_raises_pipeline_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback_calls = {"n": 0}
+
+    def fail(request: httpx.Request) -> httpx.Response:
+        fallback_calls["n"] += 1
+        return httpx.Response(500, json={"error": "boom"})
+
+    _patch_remote_engine(monkeypatch, fail)
+    rapid = _RaisingRapidEngine()
+    monkeypatch.setattr(ocr, "get_ocr_engine", lambda settings=None: rapid)
+    settings = _vlm_settings(ocr_engine="rapidocr", ocr_engine_fallback="glm_ocr")
+    page = OcrPageInput(page_no=1, png_bytes=_png_bytes(), width=100, height=100, dpi=150)
+    with pytest.raises(PipelineError) as excinfo:
+        run_ocr_pages([page], settings=settings)
+    assert excinfo.value.code == "OCR_ENGINE_ERROR"
+    assert rapid.calls == 1
+    assert fallback_calls["n"] == 1
+
+
+def test_per_page_deadline_bounds_slow_primary_and_slow_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def slow(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.5)
+        return httpx.Response(500, json={"error": "late"})
+
+    _patch_remote_engine(monkeypatch, slow)
+    rapid = _SlowRapidEngine(delay=0.5)
+    monkeypatch.setattr(ocr, "get_ocr_engine", lambda settings=None: rapid)
+    settings = _vlm_settings(ocr_page_timeout_s=0.4)
+    page = OcrPageInput(page_no=1, png_bytes=_png_bytes(), width=100, height=100, dpi=150)
+    start = time.perf_counter()
+    with pytest.raises(PipelineError) as excinfo:
+        run_ocr_pages([page], settings=settings)
+    elapsed = time.perf_counter() - start
+    assert excinfo.value.code == "TIMEOUT"
+    assert elapsed < 0.4 + 0.25
+
+
+def test_per_page_deadline_reserves_time_for_fallback_after_slow_rapidocr_primary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def ok(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_openai_body("Invoice No: AFTER-TIMEOUT"))
+
+    _patch_remote_engine(monkeypatch, ok)
+    rapid = _SlowRapidEngine(delay=0.5)
+    monkeypatch.setattr(ocr, "get_ocr_engine", lambda settings=None: rapid)
+    settings = _vlm_settings(
+        ocr_engine="rapidocr", ocr_engine_fallback="glm_ocr", ocr_page_timeout_s=0.4
+    )
+    page = OcrPageInput(page_no=1, png_bytes=_png_bytes(), width=100, height=100, dpi=150)
+    start = time.perf_counter()
+    result = run_ocr_pages([page], settings=settings)[1]
+    elapsed = time.perf_counter() - start
+    assert elapsed < 0.4 + 0.25
+    assert result["text"] == "Invoice No: AFTER-TIMEOUT"
+    assert result["quality"]["fallback"] is True
+    assert result["quality"]["fallback_reason"] == "timeout"
+    assert result["quality"]["engine_used"] == "glm_ocr"
 
 
 def test_cache_identity_differs_per_engine_model_protocol_and_keeps_rapidocr_key() -> None:

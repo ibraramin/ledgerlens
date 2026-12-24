@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -317,6 +318,93 @@ def test_eval_sh_rejects_conflicting_pass_flags(tmp_path: Path) -> None:
     result = _run_eval_sh(env_file, "--suite", "all", "--cloud-llm", "--ocr-pass")
     assert result.returncode != 0
     assert "mutually exclusive" in result.stderr
+
+
+def _extract_shell_function(source: str, name: str) -> str:
+    lines = source.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith(f"{name}() {{"))
+    for end in range(start + 1, len(lines)):
+        if lines[end] == "}":
+            return "\n".join(lines[start : end + 1])
+    raise AssertionError(f"unterminated shell function {name}")
+
+
+@pytest.mark.parametrize(
+    ("mode", "service_name"),
+    [("hybrid", "worker-llm"), ("cloud", "worker-llm"), ("ocr", "worker")],
+)
+def test_eval_override_keeps_password_unexpanded_and_compose_interpolates_it(
+    tmp_path: Path, mode: str, service_name: str
+) -> None:
+    source = EVAL_SH.read_text(encoding="utf-8")
+    assert 'chmod 600 "$override"' in source
+    assert 'rm -f "$TMP_DIR"/compose-*.yml' in source
+    sentinel = "SENTINEL-PASSWORD-9f3c7a"
+    tmp_dir = tmp_path / "tmpdir"
+    tmp_dir.mkdir()
+    script = (
+        "set -euo pipefail\n"
+        f"{_extract_shell_function(source, 'write_override')}\n"
+        f'TMP_DIR="{tmp_dir}"\n'
+        'FASTEMBED_DIR="/nonexistent-fastembed-cache"\n'
+        f'override="$(write_override {mode})"\n'
+        'printf "%s" "$override"\n'
+    )
+    result = subprocess.run(
+        ["bash", "-c", script],
+        env=_base_env(
+            POSTGRES_PASSWORD=sentinel,
+            POSTGRES_USER="ledgerlens",
+            POSTGRES_DB="ledgerlens",
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    override = Path(result.stdout.strip())
+    assert override == tmp_dir / f"compose-{mode}.yml"
+    assert override.is_file()
+    assert override.stat().st_mode & 0o777 == 0o600
+    text = override.read_text(encoding="utf-8")
+    assert sentinel not in text
+    assert "${POSTGRES_PASSWORD}" in text
+    assert 'LL_OCR_PREPROCESS: "true"' in text  # intentional heredoc expansion preserved
+
+    empty_env = tmp_path / "empty.env"
+    empty_env.write_text("", encoding="utf-8")
+    config = subprocess.run(
+        [
+            "docker",
+            "compose",
+            "--env-file",
+            str(empty_env),
+            "-f",
+            str(COMPOSE),
+            "-f",
+            str(override),
+            "config",
+            "--format",
+            "json",
+        ],
+        env=_base_env(
+            POSTGRES_PASSWORD=sentinel,
+            POSTGRES_USER="ledgerlens",
+            POSTGRES_DB="ledgerlens",
+            LL_JWT_SECRET="test-jwt-secret",
+            LL_ADMIN_PASSWORD="test-admin-password",
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert config.returncode == 0, "docker compose config failed"
+    services = json.loads(config.stdout)["services"]
+    database_url = services[service_name]["environment"]["LL_DATABASE_URL"]
+    assert sentinel in database_url
+    assert "${POSTGRES_PASSWORD}" not in database_url
 
 
 def test_compose_passes_through_v11_env_vars() -> None:

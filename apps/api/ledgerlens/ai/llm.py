@@ -341,7 +341,7 @@ class OpenAICompatibleProvider:
                 if self.api_style == "responses":
                     content = _extract_responses_text(body)
                 else:
-                    content = body["choices"][0]["message"]["content"]
+                    content = _extract_chat_content(body)
                 if not isinstance(content, str):
                     raise ValueError("content is not a string")
                 data = parse_llm_json(content)
@@ -383,6 +383,33 @@ class OpenAICompatibleProvider:
         )
 
 
+def _extract_chat_content(body: Any) -> str:
+    """Extract assistant text from a chat-completions body (string or content-part list)."""
+    if not isinstance(body, dict):
+        raise ValueError("response body is not an object")
+    choices = body.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ValueError("response body missing choices")
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        raise ValueError("response body missing message")
+    content = message.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for entry in content:
+            if isinstance(entry, str):
+                parts.append(entry)
+            elif isinstance(entry, dict):
+                entry_type = entry.get("type")
+                text = entry.get("text")
+                if isinstance(text, str) and entry_type in (None, "text", "output_text"):
+                    parts.append(text)
+        return "".join(parts)
+    raise ValueError("content is not a string")
+
+
 def _extract_responses_text(body: Any) -> str:
     """Extract assistant text from a Responses-API body (``output[]`` or ``output_text``)."""
     if not isinstance(body, dict):
@@ -396,12 +423,11 @@ def _extract_responses_text(body: Any) -> str:
             item_type = item.get("type")
             if item_type in {"reasoning", "reasoning_text"}:
                 continue
-            direct = item.get("text")
-            if isinstance(direct, str):
-                parts.append(direct)
+            item_parts: list[str] = []
             content = item.get("content")
             if isinstance(content, str):
-                parts.append(content)
+                if content:
+                    item_parts.append(content)
             elif isinstance(content, list):
                 for entry in content:
                     if not isinstance(entry, dict):
@@ -411,7 +437,12 @@ def _extract_responses_text(body: Any) -> str:
                         continue
                     text = entry.get("text")
                     if isinstance(text, str) and entry_type in (None, "output_text", "text"):
-                        parts.append(text)
+                        item_parts.append(text)
+            if not item_parts:
+                direct = item.get("text")
+                if isinstance(direct, str):
+                    item_parts.append(direct)
+            parts.extend(item_parts)
     if not parts:
         fallback = body.get("output_text")
         if isinstance(fallback, str):

@@ -307,6 +307,47 @@ def test_missing_document_file_recorded_as_failure(tmp_path: Path) -> None:
     assert run["failures"][0]["error_code"] == "IMAGE_ERROR"
 
 
+def test_score_exception_recorded_as_failure_and_other_docs_still_scored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    doc1 = _doc(tmp_path, name="score-junk.jpg", id="sroie-score-1")
+    doc2 = _doc(tmp_path, name="score-valid.jpg", id="sroie-score-2")
+    for doc in (doc1, doc2):
+        doc["present_fields"] = [*doc["present_fields"], "line_items"]
+    monkeypatch.setattr(vision_probe, "load_corpus", lambda repo_root, suite: [doc1, doc2])
+    junk = json.loads(json.dumps(_EXTRACTED))
+    junk["data"]["line_items"] = ["junk"]
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        content = junk if calls["n"] == 1 else _EXTRACTED
+        return httpx.Response(200, json=_chat_body(json.dumps(content)))
+
+    out = tmp_path / "vision-raw.json"
+    env = {
+        "LL_LLM_BASE_URL": "https://api.vendor.example/v1",
+        "LL_LLM_MODEL": "vision-model-a",
+        "LL_LLM_API_KEY": "sk-test-key",
+    }
+    rc = main(
+        ["--suite", "smoke", "--out", str(out), "--repo-root", str(tmp_path)],
+        transport=httpx.MockTransport(handler),
+        environ=env,
+    )
+    captured = capsys.readouterr()
+    assert rc == 1, captured.err
+    assert out.exists()
+    raw = json.loads(out.read_text(encoding="utf-8"))
+    assert raw["counts"] == {"documents": 2, "completed": 1, "failed": 1}
+    failure = raw["failures"][0]
+    assert failure["doc_id"] == "sroie-score-1"
+    assert failure["phase"] == "score"
+    assert failure["error_code"] == "SCORE_ERROR"
+    assert raw["results"][0]["doc_id"] == "sroie-score-2"
+    assert raw["results"][0]["success"] is True
+
+
 def test_secret_sentinel_never_in_output_or_logs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:

@@ -15,6 +15,7 @@ back to the next engine in the configured chain.
 from __future__ import annotations
 
 import base64
+import html
 import json
 import math
 import re
@@ -36,10 +37,12 @@ _TABLE_SEPARATOR_CELL = re.compile(r"^:?-{1,}:?$")
 _HTML_TABLE_TAG_RE = re.compile(
     r"</?(?:table|thead|tbody|tfoot|tr|th|td)\b[^>]*>", re.IGNORECASE
 )
-_HTML_CELL_END_RE = re.compile(r"</t[hd]\s*>", re.IGNORECASE)
-_HTML_ROW_END_RE = re.compile(r"</tr\s*>", re.IGNORECASE)
+_HTML_CELL_TAG_RE = re.compile(r"</?t[hd]\b[^>]*>", re.IGNORECASE)
+_HTML_ROW_TAG_RE = re.compile(r"</?tr\b[^>]*>", re.IGNORECASE)
 _HTML_BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"</?[A-Za-z][^>]*>")
+_CELL_SEP_MARKER = "\x00"
+_CELL_SEP_RE = re.compile(rf"{re.escape(_CELL_SEP_MARKER)}+")
 
 
 class OcrEngineError(Exception):
@@ -86,14 +89,21 @@ def _clean_inline(text: str) -> str:
     return value.strip()
 
 
+def _decode_html_entities(text: str) -> str:
+    """Decode entities only after tag stripping so escaped tags stay literal text."""
+    return html.unescape(text).replace("\u00a0", " ")
+
+
 def _html_tables_to_lines(content: str) -> str:
     """Turn HTML table cells/rows into column runs and line breaks."""
     if not _HTML_TABLE_TAG_RE.search(content):
-        return content
-    text = _HTML_CELL_END_RE.sub("   ", content)
-    text = _HTML_ROW_END_RE.sub("\n", text)
+        return _decode_html_entities(content)
+    text = _HTML_CELL_TAG_RE.sub(_CELL_SEP_MARKER, content)
+    text = _CELL_SEP_RE.sub("   ", text)
+    text = _HTML_ROW_TAG_RE.sub("\n", text)
     text = _HTML_BREAK_RE.sub("\n", text)
-    return _HTML_TAG_RE.sub("", text)
+    text = _HTML_TAG_RE.sub("", text)
+    return _decode_html_entities(text)
 
 
 def markdown_to_lines(content: str) -> list[str]:

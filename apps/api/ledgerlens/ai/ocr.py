@@ -613,13 +613,38 @@ def _remaining_page_budget(settings: Settings, deadline: float | None) -> float:
     return remaining
 
 
+def _primary_page_budget(remaining: float, *, has_fallback: bool) -> float:
+    """Cap the primary attempt so a configured fallback still has time to run."""
+    remaining = max(0.0, float(remaining))
+    if not has_fallback:
+        return remaining
+    return min(remaining, max(0.02, remaining * 0.7))
+
+
 def _vlm_http_timeout(settings: Settings, remaining: float, *, reserve_fallback: bool) -> float:
     config_timeout = max(0.05, float(settings.ocr_vlm_timeout_s))
     limit = max(0.05, float(remaining))
     budget = limit
     if reserve_fallback:
-        budget = min(limit, max(5.0, limit * 0.7))
+        budget = min(limit, max(0.05, limit * 0.7))
     return max(0.05, min(config_timeout, budget))
+
+
+def _fallback_reason(exc: BaseException) -> str:
+    if isinstance(exc, OcrEngineError):
+        return exc.reason
+    if isinstance(exc, PipelineError):
+        return "timeout" if exc.code == "TIMEOUT" else exc.code.lower()
+    return "engine_error"
+
+
+def _pipeline_error_for(engine_name: str, exc: BaseException) -> PipelineError:
+    """Normalize a single-engine failure to the documented OCR pipeline error codes."""
+    if isinstance(exc, PipelineError):
+        return exc
+    code = "TIMEOUT" if _fallback_reason(exc) == "timeout" else "OCR_ENGINE_ERROR"
+    detail = exc.message if isinstance(exc, OcrEngineError) else type(exc).__name__
+    return PipelineError(code, f"OCR engine '{engine_name}' failed: {detail}")
 
 
 def _rapidocr_settings(settings: Settings) -> Settings:
@@ -646,7 +671,7 @@ def _run_remote_page(
 
     thread = threading.Thread(target=target, daemon=True, name="ledgerlens-ocr-vlm-page")
     thread.start()
-    thread.join(timeout=max(0.05, watchdog_timeout_s))
+    thread.join(timeout=max(0.01, watchdog_timeout_s))
     if thread.is_alive():
         raise OcrEngineError("timeout", f"{engine.name} exceeded the per-page OCR timeout")
     if errors:
@@ -707,10 +732,14 @@ def _run_ocr_pages_with_fallback(
             engines[name] = engine
         return engine
 
-    def run_primary(page: OcrPageInput, remaining: float) -> dict[str, Any]:
+    def run_primary(page: OcrPageInput, page_deadline: float) -> dict[str, Any]:
+        remaining = page_deadline - time.perf_counter()
+        if remaining <= 0:
+            raise PipelineError("TIMEOUT", "Document processing exceeded the configured timeout")
+        budget = _primary_page_budget(remaining, has_fallback=bool(fallback))
         if primary == ENGINE_NAME:
             result = _recognize_with_timeout(
-                page.png_bytes, page.dpi, _rapidocr_settings(settings), remaining
+                page.png_bytes, page.dpi, _rapidocr_settings(settings), budget
             )
             if not str(result.get("text") or "").strip():
                 raise OcrEngineError("empty", "RapidOCR returned no text")
@@ -718,15 +747,12 @@ def _run_ocr_pages_with_fallback(
                 result, requested=primary, used=primary, fallback=False, reason=None
             )
         engine = get_engine(primary)
-        http_timeout = _vlm_http_timeout(settings, remaining, reserve_fallback=bool(fallback))
-        watchdog_timeout = (
-            min(remaining, max(0.1, http_timeout + 1.0)) if fallback else remaining
-        )
+        http_timeout = _vlm_http_timeout(settings, budget, reserve_fallback=False)
         blocks = _run_remote_page(
             engine,
             page,
             http_timeout_s=http_timeout,
-            watchdog_timeout_s=watchdog_timeout,
+            watchdog_timeout_s=budget,
         )
         return _build_remote_result(
             blocks,
@@ -736,9 +762,10 @@ def _run_ocr_pages_with_fallback(
             fallback_reason=None,
         )
 
-    def run_fallback(page: OcrPageInput, *, primary_reason: str) -> dict[str, Any]:
-        _check_deadline(deadline)
-        remaining = _remaining_page_budget(settings, deadline)
+    def run_fallback(
+        page: OcrPageInput, *, primary_reason: str, page_deadline: float
+    ) -> dict[str, Any]:
+        remaining = page_deadline - time.perf_counter()
         if remaining <= 0:
             raise PipelineError("TIMEOUT", "Document processing exceeded the configured timeout")
         fallback_key = _make_cache_key_for_engine(page.png_bytes, settings, page.dpi, fallback)
@@ -775,28 +802,41 @@ def _run_ocr_pages_with_fallback(
     try:
         for page in misses:
             _check_deadline(deadline)
-            remaining = _remaining_page_budget(settings, deadline)
-            if remaining <= 0:
+            page_start = time.perf_counter()
+            page_budget = float(settings.ocr_page_timeout_s)
+            if deadline is not None:
+                page_budget = min(page_budget, deadline - page_start)
+            if page_budget <= 0:
                 raise PipelineError(
                     "TIMEOUT", "Document processing exceeded the configured timeout"
                 )
+            page_deadline = page_start + page_budget
             try:
-                result = run_primary(page, remaining)
-            except (OcrEngineError, PipelineError) as exc:
+                result = run_primary(page, page_deadline)
+            except Exception as exc:  # noqa: BLE001 - fallback chain boundary
+                primary_reason = _fallback_reason(exc)
                 if not fallback:
                     if isinstance(exc, PipelineError):
                         raise
-                    code = "TIMEOUT" if exc.reason == "timeout" else "OCR_ENGINE_ERROR"
+                    raise _pipeline_error_for(primary, exc) from exc
+                try:
+                    result = run_fallback(
+                        page, primary_reason=primary_reason, page_deadline=page_deadline
+                    )
+                except Exception as fallback_exc:  # noqa: BLE001 - chain exhausted
+                    if isinstance(fallback_exc, PipelineError) and fallback_exc.code == "TIMEOUT":
+                        raise
+                    fallback_reason = _fallback_reason(fallback_exc)
+                    code = "TIMEOUT" if fallback_reason == "timeout" else "OCR_ENGINE_ERROR"
+                    if isinstance(fallback_exc, (OcrEngineError, PipelineError)):
+                        detail = fallback_exc.message
+                    else:
+                        detail = type(fallback_exc).__name__
                     raise PipelineError(
-                        code, f"OCR engine '{primary}' failed: {exc.message}"
-                    ) from exc
-                if isinstance(exc, OcrEngineError):
-                    primary_reason = exc.reason
-                elif exc.code == "TIMEOUT":
-                    primary_reason = "timeout"
-                else:
-                    primary_reason = exc.code.lower()
-                result = run_fallback(page, primary_reason=primary_reason)
+                        code,
+                        f"OCR engines '{primary}' and '{fallback}' failed "
+                        f"(fallback after {primary_reason}): {detail}",
+                    ) from fallback_exc
             else:
                 if cache is not None:
                     cache.put(primary_keys[page.page_no], result)
@@ -839,7 +879,7 @@ def _recognize_with_timeout(
 
     thread = threading.Thread(target=target, daemon=True, name="ledgerlens-ocr-page")
     thread.start()
-    thread.join(timeout=max(0.1, timeout))
+    thread.join(timeout=max(0.01, timeout))
     if thread.is_alive():
         # The hung call may still hold the shared engine singleton; drop it so later tasks
         # build a fresh engine instead of reusing one that is busy/possibly wedged.
@@ -848,7 +888,12 @@ def _recognize_with_timeout(
             "TIMEOUT", f"OCR exceeded the {settings.ocr_page_timeout_s:.0f}s per-page timeout"
         )
     if errors:
-        raise errors[0]
+        exc = errors[0]
+        if isinstance(exc, (OcrEngineError, PipelineError)):
+            raise exc
+        raise OcrEngineError(
+            "engine_error", f"OCR engine failed: {type(exc).__name__}"
+        ) from exc
     return dict(box["result"])
 
 
@@ -921,9 +966,12 @@ def run_ocr_pages(
                 raise PipelineError(
                     "TIMEOUT", "Document processing exceeded the configured timeout"
                 )
-            processed[page.page_no] = _recognize_with_timeout(
-                page.png_bytes, page.dpi, settings, remaining
-            )
+            try:
+                processed[page.page_no] = _recognize_with_timeout(
+                    page.png_bytes, page.dpi, settings, remaining
+                )
+            except OcrEngineError as exc:
+                raise _pipeline_error_for(primary, exc) from exc
             if on_page_done is not None:
                 on_page_done(page.page_no)
     else:

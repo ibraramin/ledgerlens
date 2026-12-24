@@ -168,6 +168,9 @@ cleanup() {
   if [ "$LLM_STARTED" = "1" ]; then
     bash "$ROOT/scripts/start_llm.sh" --stop >/dev/null 2>&1 || true
   fi
+  if [ -n "${TMP_DIR:-}" ]; then
+    rm -f "$TMP_DIR"/compose-*.yml
+  fi
 }
 trap cleanup EXIT
 
@@ -201,7 +204,7 @@ write_override() { # $1 = deterministic|hybrid|cloud|ocr
   local workerllm_net=""
   local workerllm_host_env=""
   local host_env="
-      LL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ledgerlens}:${POSTGRES_PASSWORD}@127.0.0.1:5433/${POSTGRES_DB:-ledgerlens}
+      LL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ledgerlens}:\${POSTGRES_PASSWORD}@127.0.0.1:5433/${POSTGRES_DB:-ledgerlens}
       LL_REDIS_URL: redis://127.0.0.1:6380/0"
   case "$mode" in
     deterministic)
@@ -262,6 +265,7 @@ $workerllm_net
       LL_LLM_QUEUE_ENABLED: "true"$embedding_block$workerllm_host_env
 $volumes_block
 YAML
+  chmod 600 "$override"
   echo "$override"
 }
 

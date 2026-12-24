@@ -40,11 +40,17 @@ def test_redact_processor_scrubs_keys_and_token_patterns() -> None:
         "nested": {"token_hash": "abc", "note": "password=plain-secret"},
         "safe": "kept",
         "llm_api_key": "sk-live-secret",
+        "ocr_vlm_api_key": "vlm-live-secret",
+        "llm_extra_headers": '{"X-Api-Key":"header-secret"}',
+        "llm_session_id": "session-secret",
     }
     cleaned = redact_processor(None, "info", event)
     assert cleaned["password"] == "[REDACTED]"
     assert cleaned["Authorization"] == "[REDACTED]"
     assert cleaned["llm_api_key"] == "[REDACTED]"
+    assert cleaned["ocr_vlm_api_key"] == "[REDACTED]"
+    assert cleaned["llm_extra_headers"] == "[REDACTED]"
+    assert cleaned["llm_session_id"] == "[REDACTED]"
     assert isinstance(cleaned["nested"], dict)
     assert cleaned["nested"]["token_hash"] == "[REDACTED]"
     assert "plain-secret" not in cleaned["nested"]["note"]
