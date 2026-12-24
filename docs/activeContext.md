@@ -1,8 +1,22 @@
 # Active Context (rolling memory)
 
 ## Current task
-**Cloud BYOK DONE (2026-12-25, main `457f531`+`81db375`+`d991522` + docs/state close; phase
-stays P8-complete).** Two ways to supply a cloud LLM key, local Qwen default unchanged:
+**Windows Tier C Phase 0 DONE (2026-12-25, docs-only commit `b937b3b` on main; phase stays
+P8-complete, tag v1.0.0 untouched).** Founder approved **Phase 0 only** (research/spec, no code;
+verification path = `windows-latest` CI). Delivered `docs/plans/09-windows-tierc.md` +
+`docs/adr/0007-windows-tierc-native-support.md` (proposed) + one CHANGELOG bullet. Verdict
+**NO-GO for Tier C strict**: `pg_search` has no native Windows build (upstream issue #2686 open;
+Plan 09 L27) and Celery prefork/signal time limits are unsupported on Windows (Plan 09 L30; solo
+fallback, threads pool unverified). **Founder decision pending: Tier B vs Tier C-lite vs
+stop/defer** at Plan 09's approval gate (L66-102). No code/CI/NORTH-STAR changes; no Windows
+runtime used (inspection-only). Panel R1/R2/Q1/Q2/R3 all APPROVE (R3 after 4 minor wording
+fixes), zero blockers. DoD: `bash scripts/delivery_check.sh --local` → DELIVERY CHECK OK (84
+checks), exit 0. Risks: `windows-latest` Docker runs Windows containers only (Tier B compose
+verification likely needs a founder Windows host); threads-pool/beat unverified; Windows extends
+beyond the founder-owned NORTH-STAR Linux/RTX 3050 hard constraint.
+
+## Closed previous stage — Cloud BYOK DONE (2026-12-25, main `457f531`+`81db375`+`d991522` + docs/state close)
+Two ways to supply a cloud LLM key, local Qwen default unchanged:
 (1) env — `LL_LLM_*` now templated in `deploy/.env.example` + README guide + guard test;
 (2) in-app — admins enter endpoint/model/style/key in **Settings → LLM provider**, stored
 AES-GCM-encrypted (`llm_provider_settings`, migration `c8f1a2b3d4e5`, master key
@@ -45,7 +59,8 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
 - Repo: `/home/shafin/projects/ledgerlens` · branch `main` · remote `origin`
   (`https://github.com/ibraramin/ledgerlens.git`, public) · deadline **2026-12-27**
 - North star: `docs/NORTH-STAR.md` (confirmed; Plans 1–8 complete) · Spec:
-  `docs/specs/001-ledgerlens.md` · Plans `00`–`08` (all DONE) · ADRs `0001`–`0006`
+  `docs/specs/001-ledgerlens.md` · Plans `00`–`08` (all DONE) + `09` Phase 0 DONE (docs-only,
+  `b937b3b`) · ADRs `0001`–`0006` + `0007` (proposed)
 - Docs: `README.md`, `docs/{ARCHITECTURE,SCHEMA,PIPELINES,PROMPTS,AI_DISCLOSURE,WALKTHROUGH,
   DELIVERABLES,EVALUATION,BENCHMARKS,TESTING,SECURITY}.md`; diagrams in `docs/assets/`
 - Evidence: `docs/evidence/p8/{VERIFICATION,SCREENSHOT-REVIEW}.md`; `docs/evidence/p1..p7/`
@@ -72,15 +87,18 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- Nothing in progress. Cloud BYOK committed on `main` (`457f531`+`81db375`+`d991522` +
-  docs/state close); panel all APPROVE, zero blockers. Windows Tier C queued (deferred).
+- Nothing in progress. Windows Tier C Phase 0 docs committed on `main` (`b937b3b` + this
+  state close); panel R1/R2/Q1/Q2/R3 APPROVE, zero blockers; founder decision pending (Tier B
+  vs Tier C-lite vs stop/defer). No Windows implementation approved or started.
 
 ## Next (in order)
-1. **Windows Tier C (founder-chosen, deferred behind BYOK):** fully-native Windows support as a
-   separate burst — re-plan at that gate (PowerShell entry points, Windows llama.cpp host path,
-   Celery solo-pool + Postgres/Redis story; cannot be runtime-verified from this Linux host, so
-   claims must stay inspection-labeled). Orchestrator records post-push CI +
-   `delivery_check --live` for BYOK in the final report.
+1. **Founder decision at Plan 09's approval gate: Tier B vs Tier C-lite vs stop/defer**
+   (`docs/plans/09-windows-tierc.md` L66-102; ADR-0007 proposed). Tier C strict is NO-GO
+   (`pg_search` no native Windows build, issue #2686; Celery prefork/signal limits unsupported).
+   No Windows implementation is approved or started; if a tier is chosen it is a separate burst
+   re-planned at that gate with a `windows-latest` CI smoke as the first step (Plan 09
+   L166-190); Tier B verification may need a founder Windows host (windows-latest Docker runs
+   Windows containers only).
 2. Optional follow-ups only (all non-blocking): strip `input`/`ctx` echo in the global validation
    handler (R2 nit, pre-existing); move `smoke_extract.sh` EXIT trap before the override write;
    bump `ocr_vlm_prompt_version` when the OCR-VLM endpoint host changes (remote cache identity

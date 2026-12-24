@@ -1,115 +1,114 @@
-# Session handoff — 2026-12-25 (cloud BYOK wiring: DONE @ `457f531`/`81db375`/`d991522`)
+# Session handoff — 2026-12-25 (Windows Tier C Phase 0: DONE @ `b937b3b`, docs-only)
 
 ## Objective (this session)
-Wire cloud LLM options so users can bring their own API keys (local Qwen stays the measured-best
-default), approved as options 1+2+3: (1) env BYOK template/docs/test, (2) Settings UI display of
-LLM style/host, (3) full in-app key entry per approved sub-plan (encrypted DB row, admin-only).
-Windows Tier C was founder-chosen earlier but explicitly deferred behind this ("before windows")
-— no Windows changes in this burst.
+Founder-approved **Phase 0 only** (research/spec, **no code**) for Windows Tier C native support,
+with `windows-latest` CI as the verification path: deliver `docs/plans/09-windows-tierc.md`,
+`docs/adr/0007-windows-tierc-native-support.md` (proposed) and one `CHANGELOG.md` bullet, then
+close state. Outcome: **NO-GO for Tier C strict**; Tier B / Tier C-lite / stop-defer is left as a
+founder decision.
 
 ## Phase / plan
-- Phase: **P8-complete** (post-release follow-up on `main`) · Plan: none (founder-directed burst;
-  UI research record `docs/evidence/byok-ui/RESEARCH.md`)
-- Repo `/home/shafin/projects/ledgerlens`, branch `main`: started clean @ `a7f0fd3`; code commits
-  `457f531` (backend), `81db375` (web), `d991522` (docs/test) + this state close commit. Tag
-  `v1.0.0` untouched (`a60b49e` → `8ecba20`).
+- Phase: **P8-complete** (post-release follow-up on `main`) · Plan: `docs/plans/09-windows-tierc.md`
+  **Phase 0 DONE (2026-12-25)** (`docs/plans/09-windows-tierc.md:3`); status stays Phase 0 — no
+  follow-on phase approved or started.
+- Repo `/home/shafin/projects/ledgerlens`, branch `main`: started clean @ `130b752`; docs commit
+  `b937b3b` (`docs/plans/09-windows-tierc.md`, `docs/adr/0007-windows-tierc-native-support.md`,
+  CHANGELOG bullet) + this state-close commit. Tag `v1.0.0` untouched. No code / CI / NORTH-STAR
+  changes; no Windows runtime used (verdicts are inspection-only, official sources fetched
+  2026-12-25 on a Linux host).
 
 ## Decisions made (append-only; full list in `state/session-state.json`)
-- Founder clarified "1+2+3" as options 1+2+3 (env + UI display + UI key entry), then approved the
-  UI sub-plan as recommended: encrypted singleton DB row, admin-only, full form fields, test probe.
-- Storage: `llm_provider_settings` singleton (migration `c8f1a2b3d4e5`, down `b3c4d5e6f7a8`); key
-  AES-GCM at rest (fresh 12-byte nonce/encrypt), master key `LL_SETTINGS_ENC_KEY` (b64url/hex
-  32-byte; `ensure_env.sh` generates `token_urlsafe(32)`, chmod 600 on generation). Unset/invalid
-  enc key → PUT of a key returns 503; env config remains fallback everywhere.
-- Resolution: `resolve_llm_config()` (new `ai/llm_config.py`) consulted by `build_provider` and
-  `llm_tasks.llm_complete`; `extraction_mode="never"` gate restored inside `llm_complete` (R1 major:
-  refactor had routed the task through ungated `build_provider_from_config`); admin test probe
-  intentionally ungated. Key never transits Celery args/Redis; both workers read DB at build time.
-- Endpoints (`/api/v1/admin/llm-provider`, `require_admin`): GET effective masked display (decrypt
-  failure mirrors env fallback, matching `/system/info`), PUT (blank key = keep, `clear_api_key`
-  mutex, caps api_key ≤2048 / extra_headers ≤32 keys, URL userinfo rejected), DELETE, POST test
-  (class-only errors). Out schema has no key/ciphertext field; hint = last4 only.
-- Web: `LlmProviderCard` (admin + auth-enabled + non-demo only; password never refilled, cleared on
-  save; clear-key also applies to Test probe via `api_key:""`), System & models rows now include
-  LLM API style + endpoint host from `SystemInfo.llm`; demo stubs env-shaped no-ops.
-- Env path: `.env.example` LLM block (`LL_LLM_*` ×6, `LL_SETTINGS_ENC_KEY`) + OCR-VLM lines;
-  README two-path BYOK guide with honest v1.1 caveat (cloud incomplete vs local Qwen 126 hybrid);
-  guard test pins template vars. Compose already passed `LL_LLM_*` via `&backend_env` — unchanged.
-- Ops notes: first full-suite run caught the never-gate regression + stale `openapi.json` (regs
-  after schema caps) — both fixed, OpenAPI regenerated. Migration evidence initially missing as a
-  saved artifact (orchestrator scratch-DB attempts failed on a missing `-f` compose flag, not the
-  migration); clean cycle then saved to `gate-migration.log`.
+- Founder approved **Phase 0 only** (research/spec, no code) with `windows-latest` CI named as the
+  verification path; this session makes no implementation commitment.
+- **Verdict: NO-GO for Tier C strict** — two hard blockers (Plan 09 "Go / No-Go recommendation",
+  L66-70): (1) ParadeDB `pg_search` has no native Windows install path / build, upstream issue
+  #2686 still open (Plan 09 verdict 1, L27); (2) Celery officially does not support Windows under
+  the prefork + signal time-limit design LedgerLens relies on (Plan 09 verdict 4, L30; solo pool
+  is the documented fallback, threads pool unverified).
+- **Founder decision pending** between **Tier B** (Docker Desktop for DB/Redis/Celery + native
+  `llama-server.exe`), **Tier C-lite** (fully native but degraded: tsvector fallback without BM25,
+  `pgvector` source build, Memurai Developer / community Redis, Celery solo + app-level deadlines)
+  and **stop / defer** (Plan 09 L73-102; ADR-0007 Decision, L17-21).
+- Other verdicts recorded (Plan 09 L27-32): `pgvector` native Windows and Redis native Windows
+  VIABLE-WITH-COST; llama.cpp Windows CUDA VIABLE; `windows-latest` CI VIABLE-WITH-COST.
+- ADR-0007 is **proposed** and supersedes nothing — ADR-0002/0003/0004/0006 remain in force.
+- No code, CI, compose, NORTH-STAR or runtime changes; reverting is docs-only (Plan 09 L194-199).
 
 ## Risks / open questions
-- Rotating/losing `LL_SETTINGS_ENC_KEY` makes the saved key undecryptable → env fallback; admin
-  must re-enter. Documented in README/state.
-- `extra_headers` values stored plaintext in the settings row (admin-entered; may hold credential
-  headers) — this server only, admin-set.
-- Global validation handler may echo the submitter's own oversized input (pre-existing `main.py`
-  pattern, `no-store`; R2 nit — strip `input`/`ctx` if touched). `ensure_env` chmod 600 only on the
-  enc-key generation branch (pre-existing for JWT/admin writes).
-- Admin-set `base_url` is a trusted SSRF surface by design (admin-only; internal/cloud LLM targets
-  intended). Single workspace-shared key: every user's extraction uses the admin-set endpoint
-  (documents' text goes there when configured — disclosed in README/AI_DISCLOSURE).
-- Cloud measured passes remain incomplete (v1.1: DeepSeek 33, Muse 2 hybrid invocations);
-  no comparative claim made. Root causes unresolved (logs torn down).
+- **Founder decision pending**: Tier B vs Tier C-lite vs stop/defer at Plan 09's approval gate
+  (Plan 09 L66-102). Deadline 2026-12-27 makes any Windows implementation post-baseline unless the
+  founder reprioritizes (ADR-0007 L59-60).
+- **`windows-latest` Docker runs Windows containers only** (Plan 09 L121-123, L175-176, L216-218)
+  → Tier B compose verification likely needs a **founder Windows host with Docker Desktop**, not CI.
+- **Unverified flags** (Plan 09 L207-222; ADR-0007 L64-68): Celery threads pool and `celery beat`
+  on Windows; CUDA 13.5 / RTX 3050 4 GB fit with Windows `llama-server.exe`; Redis 7 parity in
+  Windows ports (Lua rate limiter, pub/sub SSE, cache, Celery broker); `pgvector` build on
+  `windows-latest`; core FastAPI/web portability not exhaustively audited; tsvector-only vs BM25
+  search-quality delta; Memurai Developer is dev/test only (10-day auto-shutdown, 10 client IPs,
+  50% RAM cap).
+- **Inspection-only labelling**: no Windows runtime and no `windows-latest` run in Phase 0;
+  candidate CI commands in Plan 09 L166-183 are **NOT YET RUN**. The first implementation step must
+  be a `windows-latest` CI smoke before any doc claim of Windows support (Plan 09 L185-190).
+- Windows support extends beyond the founder-owned NORTH-STAR hard constraint (Linux, RTX 3050
+  Laptop 4 GB VRAM) — amending `docs/NORTH-STAR.md` is founder-only (Plan 09 L4-6).
 
 ## Blockers
-- None. Panel: R1 APPROVE (rerun), R2 APPROVE (rerun), Q1 APPROVED (final rerun), Q2 APPROVED
-  (rerun), R3 fresh APPROVE — zero blockers. Screenshot gate PASS (vision).
+- None. Panel (reported by orchestrator): **R1 APPROVE, R2 APPROVE, Q1 APPROVED, Q2 APPROVED, R3
+  fresh confirmation APPROVE after 4 minor wording fixes** — zero blocking findings. Screenshot
+  gate: **N/A** (docs-only, no UI change). No Windows runtime used.
 
 ## Next actions (ordered, first action explicit)
-1. Orchestrator: verify post-push CI on `main` + `bash scripts/delivery_check.sh --live`, record
-   in final report (no code changes regardless of outcome).
-2. **Windows Tier C** (founder-chosen, deferred): separate burst, re-plan at its approval gate —
-   fully-native Windows (PowerShell entry points, Windows llama.cpp, Celery/DB/Redis story);
-   cannot be runtime-verified from this Linux host.
-3. Optional nits only otherwise (validation-handler input echo; smoke trap timing;
-   `ocr_vlm_prompt_version` bump on OCR-VLM host change).
+1. **Founder decision at Plan 09's approval gate: Tier B vs Tier C-lite vs stop/defer**
+   (`docs/plans/09-windows-tierc.md` L66-102; ADR-0007 proposed). No Windows implementation is
+   approved or started.
+2. If a tier is chosen: separate burst re-planned at that gate (Tier B candidates B1-B6, Plan 09
+   L104-125; Tier C-lite candidates C1-C7, Plan 09 L127-152); first implementation step must be
+   the `windows-latest` CI smoke before any Windows-support doc claim; Tier B verification may
+   require a founder Windows host with Docker Desktop.
+3. Optional nits only otherwise (unchanged): strip `input`/`ctx` echo in the global validation
+   handler (R2 nit, pre-existing); move `smoke_extract.sh` EXIT trap before the override write;
+   bump `ocr_vlm_prompt_version` when the OCR-VLM endpoint host changes.
 
 ## Uncommitted files
-- Docs/state close commit on `main` (on top of `d991522`): `state/session-state.json`,
-  `state/handoff/latest.md`, `docs/activeContext.md`, `CHANGELOG.md`; no code/test edits.
-- Gate logs + screenshots stay local-only: `/var/tmp/opencode/byok/gate-*.log`,
-  `/var/tmp/opencode/shots/byok/settings-{llm-card,full}.png`. `deploy/.env` (gitignored) gained
-  `LL_SETTINGS_ENC_KEY` locally via `ensure_env.sh` — never committed.
+- Docs/state close commit on `main` (on top of `b937b3b`): `state/session-state.json`,
+  `state/handoff/latest.md`, `docs/activeContext.md`; no code/test edits.
+- No new screenshots or gate logs produced by Phase 0. DoD gate log paths were not captured in
+  this state close (the `delivery_check.sh --local` run was performed by the orchestrator and
+  independently rerun by panel Q2; the log path is not recorded here).
 
 ## Verification table (claim → evidence)
 | Claim | Evidence (command / artifact) | Observed result |
 |---|---|---|
-| Full API suite | `uv run pytest -q` @ final tree → `/var/tmp/opencode/byok/gate-full-pytest-final.log:3` | **389 passed** (first run 386+1 fail on queue-never regression + stale OpenAPI; both fixed, rerun clean) |
-| Web suite + typecheck | `gate-web-vitest2.log` / `gate-web-typecheck.log` | **338 passed (27 files)**; `tsc --noEmit` exit 0 |
-| Ruff / mypy | `gate-ruff2.log:1` / `gate-mypy2.log:1` | `All checks passed!` / `Success: no issues found in 70 source files` |
-| Eval drift guard | `gate-drift2.log:2` | `EVAL CHECK OK` (rendered block + `eval-latest.json` untouched) |
-| Delivery checks (local) | `gate-delivery2.log:2` (+ rerun post-README-fix) | `DELIVERY CHECK OK (84 checks passed)` |
-| Migration up/down/up | `/var/tmp/opencode/byok/gate-migration.log` (scratch DB on compose postgres) | empty → `c8f1a2b3d4e5 (head)` → downgrade `b3c4d5e6f7a8` → re-upgrade; `current`/`heads` head; 0 tracebacks; full stack also booted healthy (api applies head on startup) |
-| Never-mode gate restored | `tests/test_llm_provider_settings.py:514` (never + base_url → `llm_disabled`, builder not called) + R1 rerun parity check vs `llm.py:488` | pass, in 389 |
-| Encrypted storage + masking | `test_llm_provider_settings.py` (crypto roundtrip/wrong-key, PUT stored≠plaintext, GET hint-only, 403 non-admin, 422s, 503 w/o enc key, clear/keep/Delete) | pass, in 389 |
-| Screenshot gate (UI change) | `/var/tmp/opencode/shots/byok/settings-llm-card.png` + `settings-full.png`, @vision inspected | **PASS** — card rendered populated (env source, `qwen3-4b-instruct-2507`, `host.docker.internal`, key "Not set", Save/Test/Clear legible), no errors/defects |
-| Research-first gate | `docs/evidence/byok-ui/RESEARCH.md` (committed in `81db375`) | 3 viewer types, card format/readback/density recorded before implementation |
-| Panel — R1 correctness | lane + rerun (never-gate major → fix → APPROVE) | **APPROVE** (rerun) |
-| Panel — R2 contract/security | lane + rerun (GET display, redaction, caps, chmod verified) | **APPROVE** (rerun) |
-| Panel — Q1 verbatim scope | lane + 2 reruns (README two-paths + secrets-bullet fixes) | **APPROVED** (final rerun) |
-| Panel — Q2 acceptance/evidence | lane + rerun (migration artifact closed the sole gap) | **APPROVED** (rerun) |
-| Panel — R3 fresh confirmation | fresh lane | **APPROVE** |
-| JSON state valid | `python3 -c json.load(state/session-state.json)` | OK — 77 decisions / 26 risks / 17 next / 54 artifacts, phase `P8-complete`, audit counter 9 |
-| Post-push CI + live delivery | pending at commit time — verified post-push by orchestrator (`gh run watch`, `delivery_check --live`, `git ls-remote`) | pending at commit time — verified post-push by orchestrator |
+| Delivery checks (local) — Phase 0 DoD | `bash scripts/delivery_check.sh --local` (Plan 09 L161) — orchestrator run + independent Q2 rerun | `DELIVERY CHECK OK` (**84 checks**), exit **0** (log path not recorded by this close) |
+| NO-GO Tier C strict — `pg_search` | `docs/plans/09-windows-tierc.md:27` (verdict 1: NOT VIABLE — no native Windows install path; upstream issue #2686 open) | read; matches "NO-GO for Tier C strict" rationale at Plan 09 L68-70 |
+| NO-GO Tier C strict — Celery | `docs/plans/09-windows-tierc.md:30` (verdict 4: NOT VIABLE for current design — prefork + SIGUSR1 time limits; solo pool fallback; threads unverified) | read; matches Plan 09 L69-70 |
+| Plan 09 status / scope | `docs/plans/09-windows-tierc.md:3` ("Phase 0 DONE (2026-12-25) — founder-approved Phase 0 only; verification via windows-latest CI"), L12-13 (research/spec only, no code), L14-16 (inspection-only; candidate job NOT YET RUN) | read |
+| ADR-0007 proposed | `docs/adr/0007-windows-tierc-native-support.md:3` ("Status: proposed (2026-12-25)"), L16-24 (Decision: NO-GO Tier C strict; founder decision pending; supersedes nothing) | read; proposed, not accepted |
+| CHANGELOG bullet | `CHANGELOG.md:6-16` — `## [Unreleased]` → `### Added (2026-12-25 — Windows support Phase 0: Plan 09 + ADR-0007)` | present; docs-only wording, no code/CI/NORTH-STAR change |
+| Docs commit | `b937b3b` on `main` (Plan 09 status line + ADR-0007 + CHANGELOG bullet read at this close) | present on `main`; commit contents per orchestrator report |
+| Panel — R1 correctness | lane verdict (orchestrator-reported; lane transcript not attached to this file) | **APPROVE** |
+| Panel — R2 contract/security | lane verdict (orchestrator-reported) | **APPROVE** |
+| Panel — Q1 verbatim scope | lane verdict (orchestrator-reported) | **APPROVED** |
+| Panel — Q2 acceptance/evidence | lane verdict + independent rerun of `bash scripts/delivery_check.sh --local` (orchestrator-reported) | **APPROVED** (84 checks, exit 0) |
+| Panel — R3 fresh confirmation | fresh lane after 4 minor wording fixes (orchestrator-reported) | **APPROVE**; zero blocking findings |
+| No Windows runtime used / no code change | Plan 09 L12-16, L194-199; this session's only committed files are docs | inspection-only; no code, CI, compose or NORTH-STAR diff |
+| JSON state valid | NOT validated with `python3 -m json.tool` by this close (no shell tool available to the docs-writer subagent); inserted fragments round-tripped through `JSON.parse` in Code Mode and boundary lines re-read (proper commas/quoting/closing brackets) | **orchestrator must run `python3 -m json.tool state/session-state.json` to confirm** |
 
 ## Screenshots / artifacts
-- Screenshots (local-only): `/var/tmp/opencode/shots/byok/settings-llm-card.png`,
-  `settings-full.png` (vision PASS recorded above).
-- Gate logs (local-only): `/var/tmp/opencode/byok/gate-*.log` (full suites, migration, web).
-- Code commits: `457f531` (backend, 18 files), `81db375` (web, 12 files), `d991522` (docs/test).
+- **None new.** Docs-only session, no UI change — screenshot gate **N/A**; no Windows runtime used.
+- Committed in `b937b3b`: `docs/plans/09-windows-tierc.md`, `docs/adr/0007-windows-tierc-native-support.md`,
+  `CHANGELOG.md` bullet. Candidate `windows-latest` CI job and commands (Plan 09 L166-183) are
+  **NOT YET RUN**.
 
 ## Next session signposts
-- Branch/tip: `main` @ `d991522` + this close-out commit; pushed to `origin/main`; tag `v1.0.0`
-  untouched at `8ecba20`.
-- State: `state/session-state.json` (appended; audit counter 9) · Handoff:
+- Branch/tip: `main` @ `b937b3b` + **this state-close commit pending**; tag `v1.0.0` untouched.
+- State: `state/session-state.json` (appended: 78 decisions / 27 risks / 18 next_actions / 55
+  artifacts; audit counter stays 9; `last_updated` 2026-12-25) · Handoff:
   `state/handoff/latest.md` · Context: `docs/activeContext.md` · `CHANGELOG.md` `[Unreleased]`.
-- Evidence: `/var/tmp/opencode/byok/gate-*.log` (389 passed) ·
-  `/var/tmp/opencode/shots/byok/` · `docs/evidence/byok-ui/RESEARCH.md`.
-- First action: orchestrator records post-push CI + `delivery_check --live` in the final report;
-  then (founder-directed) Windows Tier C planning in a fresh burst.
-- Holds: never commit `deploy/.env`/keys/datasets/models; no force-push; no tag operations;
-  rendered EVALUATION block + `eval-latest.json` untouched; local-first defaults unchanged
-  (cloud only when operator configures env or admin saves in-app settings).
+- Evidence: `docs/plans/09-windows-tierc.md` (verdicts L23-32, Go/No-Go L66-102, DoD L154-164),
+  `docs/adr/0007-windows-tierc-native-support.md`, `CHANGELOG.md` L6-16; DoD run
+  `bash scripts/delivery_check.sh --local` → 84 checks OK, exit 0.
+- First action: **founder Tier B vs Tier C-lite vs stop/defer decision at Plan 09's approval gate**.
+  Holds unchanged: never commit `deploy/.env`/keys/datasets/models; no force-push; no tag
+  operations; rendered EVALUATION block + `eval-latest.json` untouched; local-first defaults
+  unchanged; `docs/NORTH-STAR.md` founder-edited only.
