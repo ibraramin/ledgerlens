@@ -33,6 +33,13 @@ GLM_OLLAMA_PROTOCOL = "ollama_chat"
 PADDLE_PROTOCOL = "openai_chat"
 
 _TABLE_SEPARATOR_CELL = re.compile(r"^:?-{1,}:?$")
+_HTML_TABLE_TAG_RE = re.compile(
+    r"</?(?:table|thead|tbody|tfoot|tr|th|td)\b[^>]*>", re.IGNORECASE
+)
+_HTML_CELL_END_RE = re.compile(r"</t[hd]\s*>", re.IGNORECASE)
+_HTML_ROW_END_RE = re.compile(r"</tr\s*>", re.IGNORECASE)
+_HTML_BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][^>]*>")
 
 
 class OcrEngineError(Exception):
@@ -79,10 +86,20 @@ def _clean_inline(text: str) -> str:
     return value.strip()
 
 
+def _html_tables_to_lines(content: str) -> str:
+    """Turn HTML table cells/rows into column runs and line breaks."""
+    if not _HTML_TABLE_TAG_RE.search(content):
+        return content
+    text = _HTML_CELL_END_RE.sub("   ", content)
+    text = _HTML_ROW_END_RE.sub("\n", text)
+    text = _HTML_BREAK_RE.sub("\n", text)
+    return _HTML_TAG_RE.sub("", text)
+
+
 def markdown_to_lines(content: str) -> list[str]:
-    """Convert vision-model markdown output into ordered plain OCR lines."""
+    """Convert vision-model markdown/HTML-table output into ordered plain OCR lines."""
     lines: list[str] = []
-    for raw_line in content.splitlines():
+    for raw_line in _html_tables_to_lines(content).splitlines():
         raw = raw_line.strip()
         if not raw:
             continue

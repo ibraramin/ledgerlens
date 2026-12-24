@@ -34,7 +34,9 @@ from ledgerlens.ai.ocr_vlm import (
     parse_ocr_blocks,
 )
 from ledgerlens.config import Settings, get_settings
+from ledgerlens.pipeline.deterministic import extract_invoice_deterministic
 from ledgerlens.pipeline.errors import PipelineError
+from ledgerlens.pipeline.text import Block, DocumentContent, PageContent
 from ledgerlens.pipeline.validate import ValidationContext, validate_invoice
 
 
@@ -238,6 +240,67 @@ def test_markdown_to_lines_strips_markers_and_preserves_columns() -> None:
     assert [block["text"] for block in blocks] == ["[not valid json"]
     assert blocks[0]["bbox"] == [0.0, 0.0, 1.0, 1.0]
     assert blocks[0]["conf"] is None
+
+
+def test_markdown_to_lines_converts_html_table_rows() -> None:
+    content = (
+        '\n<table class="table table-bordered"><thead><tr>'
+        "<th>Description</th><th>Qty</th><th>Unit Price</th><th>Amount</th><th>Tax %</th>"
+        "</tr></thead><tbody>"
+        "<tr><td>Office chairs</td><td>2</td><td>95.50</td><td>191.00</td><td>10%</td></tr>"
+        "<tr><td>Courier service</td><td>3</td><td>106.50</td><td>319.50</td><td>10%</td></tr>"
+        "<tr><td></td><td></td><td></td><td></td><td></td></tr>"
+        "</tbody></table>"
+    )
+    lines = markdown_to_lines(content)
+    assert lines == [
+        "Description   Qty   Unit Price   Amount   Tax %",
+        "Office chairs   2   95.50   191.00   10%",
+        "Courier service   3   106.50   319.50   10%",
+    ]
+
+    blocks = parse_ocr_blocks(content)
+    page = PageContent(
+        page_no=1,
+        width=1.0,
+        height=1.0,
+        text="\n".join(block["text"] for block in blocks),
+        blocks=[
+            Block(text=block["text"], bbox=block["bbox"], conf=block["conf"])
+            for block in blocks
+        ],
+        source="ocr",
+    )
+    data = extract_invoice_deterministic(
+        DocumentContent(page_count=1, pages=[page])
+    )["data"]
+    assert [
+        (
+            item["description"],
+            item["quantity"],
+            item["unit_price"],
+            item["amount"],
+            item["tax_rate"],
+        )
+        for item in data["line_items"]
+    ] == [
+        ("Office chairs", 2.0, 95.5, 191.0, 10.0),
+        ("Courier service", 3.0, 106.5, 319.5, 10.0),
+    ]
+
+
+def test_padded_pipe_table_rows_still_become_column_lines() -> None:
+    content = (
+        "| Description        | Qty | Unit Price | Amount | Tax % |\n"
+        "| ------------------ | --- | ---------- | ------ | ----- |\n"
+        "| Printer paper      | 1   | 72.50      | 72.50  | 10%   |\n"
+        "| Annual maintenance | 2   | 83.50      | 167.00 | 10%   |\n"
+    )
+    assert markdown_to_lines(content) == [
+        "Description   Qty   Unit Price   Amount   Tax %",
+        "Printer paper   1   72.50   72.50   10%",
+        "Annual maintenance   2   83.50   167.00   10%",
+    ]
 
 
 def test_remote_engine_retries_transient_status_only() -> None:
