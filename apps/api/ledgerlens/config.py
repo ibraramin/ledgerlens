@@ -3,9 +3,25 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LLM_API_STYLES = ("chat_completions", "responses")
+OCR_ENGINE_NAMES = ("rapidocr", "glm_ocr", "paddleocr_vl")
+
+
+def normalize_ocr_engine(value: object) -> str:
+    """Return a supported OCR engine; unknown/blank values fall back to rapidocr."""
+    name = str(value or "").strip().lower()
+    return name if name in OCR_ENGINE_NAMES else "rapidocr"
+
+
+def normalize_ocr_engine_fallback(value: object) -> str:
+    """Return a fallback engine; blank disables fallback, unknown falls back to rapidocr."""
+    name = str(value or "").strip().lower()
+    if not name:
+        return ""
+    return name if name in OCR_ENGINE_NAMES else "rapidocr"
 
 
 def normalize_llm_api_style(value: object) -> str:
@@ -127,7 +143,14 @@ class Settings(BaseSettings):
     ocr_preprocess: bool = True
     ocr_min_text_chars: int = 25
     ocr_min_width_px: int = 1000
-    ocr_engine: str = "rapidocr"
+    ocr_engine: str = "rapidocr"  # rapidocr | glm_ocr | paddleocr_vl
+    ocr_engine_fallback: str = "rapidocr"  # blank disables per-page fallback
+    ocr_vlm_base_url: str = ""
+    ocr_vlm_model: str = ""
+    ocr_vlm_api_key: str = ""
+    ocr_vlm_timeout_s: float = 90.0
+    ocr_vlm_max_retries: int = 1
+    ocr_vlm_prompt_version: str = "vlm-direct-v1"
 
     # --- extraction tiers / local LLM (Plan 3) --------------------------------
     extraction_mode: str = "auto"  # auto | always | never
@@ -185,6 +208,16 @@ class Settings(BaseSettings):
     page_image_default_dpi: int = 150
     page_image_max_dpi: int = 200
     sse_heartbeat_s: float = 15.0
+
+    @field_validator("ocr_engine", mode="before")
+    @classmethod
+    def _normalize_ocr_engine(cls, value: object) -> str:
+        return normalize_ocr_engine(value)
+
+    @field_validator("ocr_engine_fallback", mode="before")
+    @classmethod
+    def _normalize_ocr_engine_fallback(cls, value: object) -> str:
+        return normalize_ocr_engine_fallback(value)
 
 
 @lru_cache

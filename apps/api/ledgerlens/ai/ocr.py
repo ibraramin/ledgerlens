@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import atexit
+import contextlib
 import hashlib
 import importlib.metadata
 import logging
@@ -28,8 +29,15 @@ from typing import Any, Protocol
 import cv2
 import numpy as np
 
-from ..config import Settings, get_settings
+from ..config import (
+    Settings,
+    get_settings,
+    normalize_ocr_engine,
+    normalize_ocr_engine_fallback,
+)
 from ..pipeline.errors import PipelineError
+from . import ocr_vlm
+from .ocr_vlm import OcrEngineError
 
 logger = logging.getLogger(__name__)
 
@@ -125,8 +133,8 @@ def get_ocr_engine(settings: Settings | None = None) -> OcrEngine:
         with _engine_lock:
             if _engine is None:
                 settings = settings or get_settings()
-                engine_name = settings.ocr_engine.lower()
-                if engine_name not in ("rapidocr", ENGINE_NAME):
+                engine_name = normalize_ocr_engine(settings.ocr_engine)
+                if engine_name != ENGINE_NAME:
                     raise RuntimeError(f"OCR engine '{engine_name}' is not available")
                 _engine = RapidOcrEngine()
     return _engine
@@ -478,18 +486,19 @@ def _atexit_shutdown() -> None:
 atexit.register(_atexit_shutdown)
 
 
-def make_cache_key(
-    png_bytes: bytes, settings: Settings, dpi_hint: float | None = None
-) -> str:
-    """Cache key: page image + OCR pipeline/engine versions + preprocessing params + DPI bucket.
+def _engine_cache_identity(engine_name: str, settings: Settings) -> str:
+    if engine_name == ENGINE_NAME:
+        return f"{ENGINE_NAME}:{ENGINE_VERSION}"
+    return ocr_vlm.engine_cache_identity(engine_name, settings)
 
-    The DPI hint affects only quality metrics today, but it is part of the result payload, so it
-    is bucketed into the key to keep cached results faithful.
-    """
+
+def _make_cache_key_for_engine(
+    png_bytes: bytes, settings: Settings, dpi_hint: float | None, engine_name: str
+) -> str:
     digest = hashlib.sha256()
     digest.update(OCR_PIPELINE_VERSION.encode())
     digest.update(b"|")
-    digest.update(f"{ENGINE_NAME}:{ENGINE_VERSION}".encode())
+    digest.update(_engine_cache_identity(engine_name, settings).encode())
     digest.update(b"|")
     digest.update(b"preprocess=1" if settings.ocr_preprocess else b"preprocess=0")
     digest.update(b"|")
@@ -500,6 +509,314 @@ def make_cache_key(
     digest.update(b"|")
     digest.update(png_bytes)
     return "ocr:" + digest.hexdigest()
+
+
+def make_cache_key(
+    png_bytes: bytes, settings: Settings, dpi_hint: float | None = None
+) -> str:
+    """Cache key: page image + effective OCR engine identity + preprocessing + DPI bucket.
+
+    RapidOCR keeps the original ``rapidocr:<version>`` identity so existing keys stay stable.
+    Remote engines include their ``cache_identity()`` (engine + model + prompt/protocol
+    version). The DPI hint is bucketed into the key to keep cached results faithful.
+    """
+    engine_name = normalize_ocr_engine(settings.ocr_engine)
+    return _make_cache_key_for_engine(png_bytes, settings, dpi_hint, engine_name)
+
+
+def _annotate_engine_metadata(
+    result: dict[str, Any],
+    *,
+    requested: str,
+    used: str,
+    fallback: bool,
+    reason: str | None,
+) -> dict[str, Any]:
+    annotated = dict(result)
+    quality = annotated.get("quality")
+    quality_dict = dict(quality) if isinstance(quality, dict) else {}
+    quality_dict.update(
+        {
+            "engine_requested": requested,
+            "engine_used": used,
+            "fallback": fallback,
+            "fallback_reason": reason,
+        }
+    )
+    annotated["quality"] = quality_dict
+    return annotated
+
+
+def _normalize_result_bbox(value: Any) -> list[float]:
+    if isinstance(value, (list, tuple)) and len(value) == 4:
+        try:
+            coords = [float(item) for item in value]
+        except (TypeError, ValueError):
+            coords = []
+        if len(coords) == 4 and all(math.isfinite(item) for item in coords):
+            clamped = [min(1.0, max(0.0, item)) for item in coords]
+            x0, y0, x1, y1 = clamped
+            if x0 > x1:
+                x0, x1 = x1, x0
+            if y0 > y1:
+                y0, y1 = y1, y0
+            return [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)]
+    return [0.0, 0.0, 1.0, 1.0]
+
+
+def _build_remote_result(
+    blocks: list[dict[str, Any]],
+    *,
+    engine_name: str,
+    requested: str,
+    fallback: bool,
+    fallback_reason: str | None,
+) -> dict[str, Any]:
+    normalized: list[dict[str, Any]] = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        text = str(block.get("text", "")).strip()
+        if not text:
+            continue
+        normalized.append(
+            {
+                "text": text,
+                "bbox": _normalize_result_bbox(block.get("bbox")),
+                "conf": None,
+            }
+        )
+    text = "\n".join(item["text"] for item in normalized)
+    quality = {
+        "mean_conf": None,
+        "line_count": len(normalized),
+        "score": None,
+        "engine_requested": requested,
+        "engine_used": engine_name,
+        "fallback": fallback,
+        "fallback_reason": fallback_reason,
+    }
+    return {
+        "text": text,
+        "blocks": normalized,
+        "mean_conf": None,
+        "quality": quality,
+        "quality_score": None,
+        "source": "ocr" if engine_name == ENGINE_NAME else engine_name,
+    }
+
+
+def _remaining_page_budget(settings: Settings, deadline: float | None) -> float:
+    remaining = float(settings.ocr_page_timeout_s)
+    if deadline is not None:
+        remaining = min(remaining, deadline - time.perf_counter())
+    return remaining
+
+
+def _vlm_http_timeout(settings: Settings, remaining: float, *, reserve_fallback: bool) -> float:
+    config_timeout = max(0.05, float(settings.ocr_vlm_timeout_s))
+    limit = max(0.05, float(remaining))
+    budget = limit
+    if reserve_fallback:
+        budget = min(limit, max(5.0, limit * 0.7))
+    return max(0.05, min(config_timeout, budget))
+
+
+def _rapidocr_settings(settings: Settings) -> Settings:
+    if normalize_ocr_engine(settings.ocr_engine) == ENGINE_NAME:
+        return settings
+    return settings.model_copy(update={"ocr_engine": ENGINE_NAME})
+
+
+def _run_remote_page(
+    engine: ocr_vlm.PageOcrEngine,
+    page: OcrPageInput,
+    *,
+    http_timeout_s: float,
+    watchdog_timeout_s: float,
+) -> list[dict[str, Any]]:
+    box: dict[str, Any] = {}
+    errors: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            box["blocks"] = engine.recognize_page(page.png_bytes, timeout_s=http_timeout_s)
+        except BaseException as exc:  # noqa: BLE001 - re-raised in the caller thread
+            errors.append(exc)
+
+    thread = threading.Thread(target=target, daemon=True, name="ledgerlens-ocr-vlm-page")
+    thread.start()
+    thread.join(timeout=max(0.05, watchdog_timeout_s))
+    if thread.is_alive():
+        raise OcrEngineError("timeout", f"{engine.name} exceeded the per-page OCR timeout")
+    if errors:
+        exc = errors[0]
+        if isinstance(exc, (OcrEngineError, PipelineError)):
+            raise exc
+        raise OcrEngineError(
+            "engine_error", f"{engine.name} failed: {type(exc).__name__}"
+        ) from exc
+    raw_blocks = box.get("blocks")
+    blocks = raw_blocks if isinstance(raw_blocks, list) else []
+    if not any(
+        isinstance(block, dict) and str(block.get("text", "")).strip() for block in blocks
+    ):
+        raise OcrEngineError("empty", f"{engine.name} returned no OCR lines")
+    return list(blocks)
+
+
+def _run_ocr_pages_with_fallback(
+    pages: list[OcrPageInput],
+    *,
+    settings: Settings,
+    cache: OcrPageCache | None,
+    deadline: float | None,
+    on_page_done: Callable[[int], None] | None,
+    primary: str,
+    fallback: str,
+) -> dict[int, dict[str, Any]]:
+    """Sequential per-page OCR for remote engines and/or configured fallback chains."""
+    results: dict[int, dict[str, Any]] = {}
+    misses: list[OcrPageInput] = []
+    primary_keys: dict[int, str] = {}
+
+    for page in pages:
+        _check_deadline(deadline)
+        cache_key = _make_cache_key_for_engine(page.png_bytes, settings, page.dpi, primary)
+        primary_keys[page.page_no] = cache_key
+        cached = cache.get(cache_key) if cache is not None else None
+        if cached is not None:
+            results[page.page_no] = _annotate_engine_metadata(
+                cached, requested=primary, used=primary, fallback=False, reason=None
+            )
+            if on_page_done is not None:
+                on_page_done(page.page_no)
+        else:
+            misses.append(page)
+
+    if not misses:
+        return results
+
+    processed: dict[int, dict[str, Any]] = {}
+    engines: dict[str, Any] = {}
+
+    def get_engine(name: str) -> Any:
+        engine = engines.get(name)
+        if engine is None:
+            engine = ocr_vlm.get_page_ocr_engine(name, settings)
+            engines[name] = engine
+        return engine
+
+    def run_primary(page: OcrPageInput, remaining: float) -> dict[str, Any]:
+        if primary == ENGINE_NAME:
+            result = _recognize_with_timeout(
+                page.png_bytes, page.dpi, _rapidocr_settings(settings), remaining
+            )
+            if not str(result.get("text") or "").strip():
+                raise OcrEngineError("empty", "RapidOCR returned no text")
+            return _annotate_engine_metadata(
+                result, requested=primary, used=primary, fallback=False, reason=None
+            )
+        engine = get_engine(primary)
+        http_timeout = _vlm_http_timeout(settings, remaining, reserve_fallback=bool(fallback))
+        watchdog_timeout = (
+            min(remaining, max(0.1, http_timeout + 1.0)) if fallback else remaining
+        )
+        blocks = _run_remote_page(
+            engine,
+            page,
+            http_timeout_s=http_timeout,
+            watchdog_timeout_s=watchdog_timeout,
+        )
+        return _build_remote_result(
+            blocks,
+            engine_name=primary,
+            requested=primary,
+            fallback=False,
+            fallback_reason=None,
+        )
+
+    def run_fallback(page: OcrPageInput, *, primary_reason: str) -> dict[str, Any]:
+        _check_deadline(deadline)
+        remaining = _remaining_page_budget(settings, deadline)
+        if remaining <= 0:
+            raise PipelineError("TIMEOUT", "Document processing exceeded the configured timeout")
+        fallback_key = _make_cache_key_for_engine(page.png_bytes, settings, page.dpi, fallback)
+        if cache is not None:
+            cached = cache.get(fallback_key)
+            if cached is not None:
+                return _annotate_engine_metadata(
+                    cached, requested=primary, used=fallback, fallback=True, reason=primary_reason
+                )
+        if fallback == ENGINE_NAME:
+            raw = _recognize_with_timeout(
+                page.png_bytes, page.dpi, _rapidocr_settings(settings), remaining
+            )
+            result = _annotate_engine_metadata(
+                raw, requested=primary, used=fallback, fallback=True, reason=primary_reason
+            )
+        else:
+            engine = get_engine(fallback)
+            http_timeout = _vlm_http_timeout(settings, remaining, reserve_fallback=False)
+            blocks = _run_remote_page(
+                engine, page, http_timeout_s=http_timeout, watchdog_timeout_s=remaining
+            )
+            result = _build_remote_result(
+                blocks,
+                engine_name=fallback,
+                requested=primary,
+                fallback=True,
+                fallback_reason=primary_reason,
+            )
+        if cache is not None:
+            cache.put(fallback_key, result)
+        return result
+
+    try:
+        for page in misses:
+            _check_deadline(deadline)
+            remaining = _remaining_page_budget(settings, deadline)
+            if remaining <= 0:
+                raise PipelineError(
+                    "TIMEOUT", "Document processing exceeded the configured timeout"
+                )
+            try:
+                result = run_primary(page, remaining)
+            except (OcrEngineError, PipelineError) as exc:
+                if not fallback:
+                    if isinstance(exc, PipelineError):
+                        raise
+                    code = "TIMEOUT" if exc.reason == "timeout" else "OCR_ENGINE_ERROR"
+                    raise PipelineError(
+                        code, f"OCR engine '{primary}' failed: {exc.message}"
+                    ) from exc
+                if isinstance(exc, OcrEngineError):
+                    primary_reason = exc.reason
+                elif exc.code == "TIMEOUT":
+                    primary_reason = "timeout"
+                else:
+                    primary_reason = exc.code.lower()
+                result = run_fallback(page, primary_reason=primary_reason)
+            else:
+                if cache is not None:
+                    cache.put(primary_keys[page.page_no], result)
+            processed[page.page_no] = result
+            if on_page_done is not None:
+                on_page_done(page.page_no)
+    finally:
+        for engine in engines.values():
+            close = getattr(engine, "close", None)
+            if callable(close):
+                with contextlib.suppress(Exception):
+                    close()
+
+    for page in misses:
+        results[page.page_no] = processed[page.page_no]
+    if processed:
+        from ..observability.metrics import OCR_PAGES
+
+        OCR_PAGES.inc(len(processed))
+    return results
 
 
 def _check_deadline(deadline: float | None) -> None:
@@ -549,17 +866,33 @@ def run_ocr_pages(
     pool workers are terminated on timeout, and in-process calls run behind a watchdog thread.
     """
     settings = settings or get_settings()
+    primary = normalize_ocr_engine(settings.ocr_engine)
+    fallback = normalize_ocr_engine_fallback(settings.ocr_engine_fallback)
+    if fallback == primary:
+        fallback = ""
+    if primary != ENGINE_NAME or fallback:
+        return _run_ocr_pages_with_fallback(
+            pages,
+            settings=settings,
+            cache=cache,
+            deadline=deadline,
+            on_page_done=on_page_done,
+            primary=primary,
+            fallback=fallback,
+        )
     results: dict[int, dict[str, Any]] = {}
     misses: list[OcrPageInput] = []
     miss_keys: dict[int, str] = {}
 
     for page in pages:
         _check_deadline(deadline)
-        cache_key = make_cache_key(page.png_bytes, settings, page.dpi)
+        cache_key = _make_cache_key_for_engine(page.png_bytes, settings, page.dpi, primary)
         miss_keys[page.page_no] = cache_key
         cached = cache.get(cache_key) if cache is not None else None
         if cached is not None:
-            results[page.page_no] = cached
+            results[page.page_no] = _annotate_engine_metadata(
+                cached, requested=primary, used=primary, fallback=False, reason=None
+            )
             if on_page_done is not None:
                 on_page_done(page.page_no)
         else:
@@ -629,7 +962,13 @@ def run_ocr_pages(
                 on_page_done(page.page_no)
 
     for page in misses:
-        result = processed[page.page_no]
+        result = _annotate_engine_metadata(
+            processed[page.page_no],
+            requested=primary,
+            used=primary,
+            fallback=False,
+            reason=None,
+        )
         results[page.page_no] = result
         if cache is not None:
             cache.put(miss_keys[page.page_no], result)
