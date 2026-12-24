@@ -1,0 +1,186 @@
+// LedgerLens — system architecture (committed Graphviz source).
+// Render from docs/assets:
+//   dot -Tsvg architecture.dot -o architecture.svg
+//   dot -Tpng -Gdpi=140 architecture.dot -o architecture.png
+// Mirrors deploy/docker-compose.yml, apps/api/ledgerlens/*, apps/web (P8 final).
+digraph ledgerlens_architecture {
+  graph [
+    rankdir=TB,
+    newrank=true,
+    compound=true,
+    nodesep=0.38,
+    ranksep=0.52,
+    pad="0.28",
+    bgcolor="#ffffff",
+    fontname="Helvetica",
+    label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="21"><B>LedgerLens — system architecture</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10" COLOR="#333333">Local-first single-host stack: Vite/React SPA to nginx to FastAPI to Celery workers to PostgreSQL (ParadeDB) + Redis + host-native llama.cpp.</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9" COLOR="#555555">Committed source: docs/assets/architecture.dot · rendered with Graphviz dot (-Tsvg / -Tpng -Gdpi=140) · mirrors deploy/docker-compose.yml (P8 final)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9" COLOR="#555555">Solid = request or storage path · dashed = in-process model call or LLM path used only when the llm queue is disabled · details in docs/ARCHITECTURE.md</FONT></TD></TR>
+      </TABLE>>,
+    labelloc="t",
+    labeljust="l"
+  ];
+  node [shape=box, style="rounded,filled", fillcolor="#ffffff", fontname="Helvetica", fontsize=10, margin="0.11,0.06", penwidth=1.3];
+  edge [fontname="Helvetica", fontsize=9, color="#3f3f3f", fontcolor="#1f1f1f", penwidth=1.1, arrowhead=vee, arrowsize=0.7];
+
+  // ------------------------------------------------------------------ client
+  subgraph cluster_client {
+    label="Client & edge — browser, static demo build, nginx";
+    style="rounded,filled"; fillcolor="#eef4fb"; color="#7aa3c9"; fontname="Helvetica-Bold"; fontsize=11; fontcolor="#1f3a56"; labeljust="l"; margin=14;
+
+    browser [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>Browser SPA — Vite + React + TypeScript</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">TanStack Query · React Router · Recharts</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">PDF.js canvas viewer + evidence overlay</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">live mode (/api) | demo mode (VITE_DEMO):</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">static public/demo snapshot + MiniSearch,</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">no API calls (GitHub Pages build)</FONT></TD></TR>
+      </TABLE>>, color="#2f5d8a"];
+
+    nginx [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>nginx edge — :80 (host 127.0.0.1:8088)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">serves SPA · CSP + security headers</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">proxy /api/, /health, /ready to api:8000</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">/api/v1/events/stream: proxy_buffering off</FONT></TD></TR>
+      </TABLE>>, color="#2f5d8a"];
+  }
+
+  // --------------------------------------------------------------------- api
+  subgraph cluster_api {
+    label="API — FastAPI + uvicorn (:8000), host 127.0.0.1:8000";
+    style="rounded,filled"; fillcolor="#eaf6ee"; color="#7cae8d"; fontname="Helvetica-Bold"; fontsize=11; fontcolor="#17402a"; labeljust="l"; margin=14;
+
+    api [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>FastAPI application (sync SQLAlchemy in threadpool; async SSE)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">routers: auth · tokens · admin · documents · content · extraction</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">search · reconciliations · exports · stats · jobs · events · health/system</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">middleware: request-id · rate limit · metrics · CORS · gzip · error envelope</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">rate limit 120/min default · 20/min upload · 10/min login</FONT></TD></TR>
+      </TABLE>>, color="#2e7d4f"];
+  }
+
+  // ----------------------------------------------------------------- workers
+  subgraph cluster_workers {
+    label="Celery workers — Redis broker and result backend";
+    style="rounded,filled"; fillcolor="#fff4e0"; color="#d3a554"; fontname="Helvetica-Bold"; fontsize=11; fontcolor="#4d3300"; labeljust="l"; margin=14;
+
+  worker [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>worker — queue doc, concurrency 2</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">ledgerlens.process_document</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">parse/OCR · extract tiers · validate · index</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">reads blob · SQL persist · embeds chunks</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">acks_late · prefetch 1 · SSE publish</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+
+    worker_llm [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>worker-llm — queue llm, concurrency 1</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">ledgerlens.llm_complete</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">one in-flight call to llama-server</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">consumes llm queue · HTTP :8081</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+
+    worker_beat [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>worker-beat — celery beat</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">every 60 s: recover_stale_claims</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">requeue stale processing claims (STALE_CLAIM)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">every 300 s or more: gc_orphan_blobs</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+  }
+
+  // -------------------------------------------------------------------- data
+  subgraph cluster_data {
+    label="Data — PostgreSQL (ParadeDB), Redis, content-addressed blob volume";
+    style="rounded,filled"; fillcolor="#f4eefc"; color="#a58ac9"; fontname="Helvetica-Bold"; fontsize=11; fontcolor="#2f1c4d"; labeljust="l"; margin=14;
+
+    pg [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>PostgreSQL 19 — paradedb/paradedb:0.28.3-pg19</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">relational + JSONB: documents, jobs, findings,</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">extraction_versions, invoice_records, line_items</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">pg_search BM25 · pgvector HNSW (m=16, ef=64)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">pg_trgm fuzzy dupes · generated search_vector</FONT></TD></TR>
+      </TABLE>>, color="#6b4fa3"];
+
+    redis [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>Redis 7 — redis:7-alpine</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">Celery broker + result backend</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">SSE pub/sub · rate-limit sorted sets</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">stats cache (TTL 30 s) · token revocation</FONT></TD></TR>
+      </TABLE>>, color="#6b4fa3"];
+
+    blobs [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>Blob volume — blobs:/data/blobs</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">blobs/sha[0:2]/sha256.ext (content-addressed)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">tmp/*.part staging (upload two-phase)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">renders/ cached page images (API)</FONT></TD></TR>
+      </TABLE>>, color="#6b4fa3"];
+  }
+
+  // ---------------------------------------------------------------------- ai
+  subgraph cluster_ai {
+    label="Local AI — no cloud APIs required";
+    style="rounded,filled"; fillcolor="#fdeceb"; color="#d39a95"; fontname="Helvetica-Bold"; fontsize=11; fontcolor="#501a16"; labeljust="l"; margin=14;
+
+    llama [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>llama.cpp llama-server — host-native, 127.0.0.1:8081</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">Qwen3-4B-Instruct-2507 Q4_K_M · -c 4096 · -ngl 99</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">-fa on · --jinja · -np 1 (single slot)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">/v1/chat/completions · response_format json_schema</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">containers reach it via host.docker.internal:8081</FONT></TD></TR>
+      </TABLE>>, color="#a33b3b"];
+
+    fastembed [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>fastembed ONNX — library, runs in-process</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">embeddinggemma-300m (768-d) for chunks + queries</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">bge-reranker-base cross-encoder (top-25, opt-in)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9">cache dir not mounted in compose: hash/lexical fallback</FONT></TD></TR>
+      </TABLE>>, color="#a33b3b"];
+  }
+
+  // ------------------------------------------------------------------- edges
+  browser -> nginx [label="HTTP :8088\nlive mode", weight=100];
+  nginx -> api [label="proxy /api/, /health, /ready", weight=100];
+
+  api -> pg [weight=30];
+  api -> redis [weight=1];
+  api -> blobs [weight=1];
+  api -> fastembed [style=dashed, weight=1];
+
+  worker -> pg [weight=100];
+  worker -> redis [weight=4];
+  worker -> blobs [weight=3];
+  worker -> fastembed [style=dashed, weight=2];
+  worker -> llama [style=dashed, weight=2];
+
+  worker_llm -> redis [weight=3];
+  worker_llm -> llama [weight=20];
+
+  worker_beat -> pg [weight=15];
+  worker_beat -> redis [weight=3];
+
+  // ------------------------------------------------------------- rank layout
+  { rank=same; browser; }
+  { rank=same; nginx; }
+  { rank=same; api; }
+  { rank=same; worker; worker_llm; worker_beat; }
+  { rank=same; pg; redis; blobs; }
+  { rank=same; llama; fastembed; }
+
+  // Pin cluster rows and a shared centre line without adding visible edges.
+  api -> worker [style=invis, weight=200];
+  pg -> llama [style=invis, weight=80];
+  blobs -> fastembed [style=invis, weight=80];
+}

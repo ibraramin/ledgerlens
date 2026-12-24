@@ -1,6 +1,6 @@
 # Plan 8 — Delivery: docs, public repo, Pages demo, walkthrough, final gates
 
-- **Owner:** orchestrator · **Status:** draft (refine at session start) · **Est:** 5–6 h
+- **Owner:** orchestrator · **Status:** APPROVED + EXECUTING (2026-12-24) · **Est:** 5–6 h
 - **North-star link:** brief Deliverables 1–9; “AMAZING” presentation for hiring reviewer.
 - **Spec refs:** §17 traceability matrix, ADR-0004, NORTH-STAR metrics.
 
@@ -27,6 +27,67 @@
 - Submission checklist vs brief deliverables 1–9 + Tasks 1–7 mapped to evidence; final full CI green;
   final parallel review panel (≥2 reviewer + ≥2 requirements lanes on whole deliverable); handoff
   with signposts; tag commit.
+
+## Refined decisions (founder-approved 2026-12-24)
+
+- **Public repo:** create and push `ibraramin/ledgerlens` (public) from local `main`; enable GitHub
+  Actions CI and Pages (source = GitHub Actions); tag `v1.0.0` + GitHub Release.
+- **Demo:** static `VITE_DEMO=true` Pages snapshot only (ADR-0004); no hosted live backend.
+- **Walkthrough:** scripted Playwright capture (1440×900, visible cursor + chapter captions) of the
+  **real local compose stack** (hybrid extraction with host llama.cpp when available, fastembed
+  embeddings) + `espeak-ng` synthesized narration + ffmpeg H.264/AAC assembly; MP4 attached to
+  Release `v1.0.0` as `walkthrough.mp4`; poster committed at `docs/assets/walkthrough-poster.jpg`.
+- **Docs set (new):** `README.md` rewrite, `docs/{ARCHITECTURE,SCHEMA,PIPELINES,PROMPTS,
+  AI_DISCLOSURE,WALKTHROUGH,DELIVERABLES}.md`, Graphviz diagrams
+  `docs/assets/{architecture,architecture-pipeline,schema}.{dot,svg,png}`, committed screenshots
+  under `docs/assets/screenshots/`, `LICENSE` (MIT for code; datasets not redistributed), updated
+  `docs/TESTING.md` CI section. **Code changes limited to delivery:** `apps/web/playwright.config.ts`
+  (`PW_DEPLOYED_URL` for deployed-demo E2E), `scripts/delivery_check.{sh,py}`,
+  `scripts/walkthrough.sh`, `scripts/walkthrough_video.py`, `apps/web/scripts/walkthrough.mjs`,
+  `.github/workflows/{ci,pages}.yml`.
+- **North star:** founder confirmed the draft and authorized updating the founder-owned
+  `Current stage`/status lines (`confirmed 2026-12-24`; Plans 1–7 complete → P8 in progress).
+- **License:** MIT for project code; public datasets/models remain under their own licenses and
+  are not redistributed.
+
+## DoD (runnable)
+```bash
+bash scripts/gates/task-gate.sh \
+  "bash scripts/api_checks.sh" \
+  "bash scripts/web_checks.sh" \
+  "bash scripts/e2e.sh" \
+  "bash scripts/delivery_check.sh --local" \
+  "uv run --project apps/api python -m eval.harness --check-report eval/reports/eval-latest.json --doc docs/EVALUATION.md" \
+  "python3 scripts/render_benchmarks.py --report eval/reports/perf-20261224-051746.json --doc docs/BENCHMARKS.md --check"
+# post-push / post-release:
+WALKTHROUGH_VIDEO=/var/tmp/opencode/p8-walkthrough/walkthrough.mp4 bash scripts/delivery_check.sh --local
+bash scripts/delivery_check.sh --live
+git status --porcelain
+git ls-remote --tags origin v1.0.0
+```
+Expected exit 0 for every command. Screenshot gate: deployed-demo Playwright screenshots +
+walkthrough poster/frames observed by `@observer`; CI and Pages runs green on `main`.
+
+## Weakest assumption / alternative
+- **Weakest:** GitHub-hosted CI reproduces the backend suite on first push (ParadeDB PG19 + Redis
+  service containers on ports 5433/6380, `uv` environment) and Pages serves the `dist-demo` build
+  correctly under `/ledgerlens/`. Mitigations: validate the Pages subpath locally and keep
+  workflows minimal; fallback: run the suite inside the job via `docker compose` (the same
+  `scripts/api_checks.sh`) instead of service containers; if subpath assets fail, set the demo
+  `base` to `/ledgerlens/`.
+- **Alternative rejected:** local evidence only with no Actions/Pages — weaker against the
+  north-star “public demo + green CI” and directly checkable by a hiring reviewer.
+
+## Blast radius / revert
+- **Touches:** public GitHub repo `ibraramin/ledgerlens` (history + `main`), GitHub Pages site
+  `https://ibraramin.github.io/ledgerlens/`, tag/release `v1.0.0` + walkthrough asset; local docs,
+  workflows, scripts, LICENSE. No product code changes (only Playwright deployed-URL config hook).
+- **Risk tier: R3** (public, irreversible history). Push only after local gate PASS and founder
+  confirmation; pre-push audit checks secrets/datasets/models.
+- **Revert (only with founder approval):** pre-push `git reset --hard 237a36d` or per-task
+  `git revert <sha>`; post-push `gh repo edit ibraramin/ledgerlens --visibility private`
+  (or `gh repo delete ibraramin/ledgerlens --yes` if deletion is explicitly confirmed),
+  `gh release delete v1.0.0 --yes`, `git push origin :refs/tags/v1.0.0`, `git remote remove origin`.
 
 ## DoD
 `task-gate.sh`: full backend+frontend test suites; `curl -fsS <pages-url>` 200; `docs/DELIVERABLES.md`

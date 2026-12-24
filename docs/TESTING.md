@@ -84,6 +84,25 @@ counts/screenshots and `docs/evidence/p7/VERIFICATION.md` for the Plan 7 gate.
 
 ## CI
 
-The smoke command `bash scripts/eval.sh --suite smoke` is CI-ready and completes in under two
-minutes once images are built. The GitHub Actions workflow (backend/web/E2E/eval-smoke jobs) is
-wired with the public repository in Plan 8 (there is no remote yet in Plan 7).
+GitHub Actions workflows live in `.github/workflows/` (public repo `ibraramin/ledgerlens`):
+
+- **`ci.yml`** — on pushes to `main` and pull requests:
+  - `backend`: ParadeDB Postgres (`paradedb/paradedb:0.28.3-pg19` on `5433`) + Redis (`6380`)
+    service containers; `uv run ruff check .`, `uv run mypy ledgerlens`, `uv run pytest -q`
+    (315 tests); evaluation-report drift check
+    (`uv run --project apps/api python -m eval.harness --check-report … --doc docs/EVALUATION.md`);
+    benchmark-report drift check (`scripts/render_benchmarks.py … --check`); and
+    `bash scripts/delivery_check.sh --local` (delivery docs, links, repo hygiene, workflow YAML).
+  - `web`: Node 22; `npm ci`, `npm run typecheck`, `npm run test -- --run` (Vitest),
+    `npm run build`, `npm run build:demo`.
+  - `e2e.sh` (live compose journey + demo journey) is run locally and recorded in the phase gates;
+    it needs Docker-in-Docker and the multi-container stack, so it is not part of hosted CI.
+- **`pages.yml`** — on pushes to `main` touching `apps/web/**` (or manual dispatch): builds
+  `VITE_DEMO=true npm run build:demo`, uploads the artifact and deploys it to GitHub Pages at
+  https://ibraramin.github.io/ledgerlens/ (`pages: write`, `id-token: write`, `github-pages`
+  environment). The deployed demo is verified with Playwright (`PW_DEPLOYED_URL=… PW_MODE=demo`)
+  and the live checks in `scripts/delivery_check.sh --live`.
+
+The smoke command `bash scripts/eval.sh --suite smoke` completes in under two minutes once images
+are built; it is not part of the hosted workflow (the full evaluation report is committed and
+drift-checked instead). Latest run results are recorded in `docs/evidence/p8/VERIFICATION.md`.

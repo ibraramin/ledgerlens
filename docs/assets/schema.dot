@@ -1,0 +1,229 @@
+digraph ledgerlens_schema {
+  graph [
+    rankdir=LR,
+    splines=true,
+    overlap=false,
+    size="12.5,30",
+    nodesep=0.22,
+    ranksep=0.55,
+    pad=0.2,
+    bgcolor="white",
+    fontname="Helvetica",
+    fontsize=11,
+    label="LedgerLens PostgreSQL schema — migration head b3c4d5e6f7a8\n(edges point parent → child (1 : N); labels show the FK ON DELETE action; dotted = logical reference without FK)",
+    labelloc="t",
+    labeljust="c"
+  ];
+  node [shape=plain, fontname="Helvetica", fontsize=10];
+  edge [color="#555555", fontcolor="#333333", fontname="Helvetica", fontsize=9, arrowsize=0.7];
+
+  users [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dbeafe"><B>users</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">uuid PK</TD></TR>
+      <TR><TD ALIGN="LEFT">email</TD><TD ALIGN="LEFT">varchar(255) UNIQUE</TD></TR>
+      <TR><TD ALIGN="LEFT">password_hash</TD><TD ALIGN="LEFT">varchar(255)</TD></TR>
+      <TR><TD ALIGN="LEFT">display_name</TD><TD ALIGN="LEFT">varchar(128)</TD></TR>
+      <TR><TD ALIGN="LEFT">role</TD><TD ALIGN="LEFT">varchar(32) = user</TD></TR>
+      <TR><TD ALIGN="LEFT">is_active</TD><TD ALIGN="LEFT">boolean = true</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at / last_login_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  api_tokens [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dbeafe"><B>api_tokens</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">uuid PK</TD></TR>
+      <TR><TD ALIGN="LEFT">user_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">name</TD><TD ALIGN="LEFT">varchar(128)</TD></TR>
+      <TR><TD ALIGN="LEFT">prefix</TD><TD ALIGN="LEFT">varchar(16)</TD></TR>
+      <TR><TD ALIGN="LEFT">token_hash</TD><TD ALIGN="LEFT">varchar(64) UNIQUE</TD></TR>
+      <TR><TD ALIGN="LEFT">scopes</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at / last_used_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+      <TR><TD ALIGN="LEFT">revoked_at / expires_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  batches [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dcfce7"><B>batches</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">uuid PK</TD></TR>
+      <TR><TD ALIGN="LEFT">name</TD><TD ALIGN="LEFT">varchar(255)</TD></TR>
+      <TR><TD ALIGN="LEFT">source</TD><TD ALIGN="LEFT">varchar(32) = upload</TD></TR>
+      <TR><TD ALIGN="LEFT">created_by</TD><TD ALIGN="LEFT">varchar(64)</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  documents [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dcfce7"><B>documents</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">uuid PK</TD></TR>
+      <TR><TD ALIGN="LEFT">sha256</TD><TD ALIGN="LEFT">varchar(64) UNIQUE</TD></TR>
+      <TR><TD ALIGN="LEFT">filename / original_filename</TD><TD ALIGN="LEFT">varchar(255)</TD></TR>
+      <TR><TD ALIGN="LEFT">extension / mime_type</TD><TD ALIGN="LEFT">varchar</TD></TR>
+      <TR><TD ALIGN="LEFT">size_bytes / storage_path</TD><TD ALIGN="LEFT">bigint / varchar(512)</TD></TR>
+      <TR><TD ALIGN="LEFT">batch_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">uploaded_by / language</TD><TD ALIGN="LEFT">varchar</TD></TR>
+      <TR><TD ALIGN="LEFT">status</TD><TD ALIGN="LEFT">varchar(32)</TD></TR>
+      <TR><TD ALIGN="LEFT">stage / progress</TD><TD ALIGN="LEFT">varchar(32) / smallint</TD></TR>
+      <TR><TD ALIGN="LEFT">doc_type / quality_score</TD><TD ALIGN="LEFT">varchar(32) / float</TD></TR>
+      <TR><TD ALIGN="LEFT">needs_review / review_status</TD><TD ALIGN="LEFT">boolean / varchar(32)</TD></TR>
+      <TR><TD ALIGN="LEFT">has_text_layer / ocr_used / ocr_pages</TD><TD ALIGN="LEFT">bool / bool / int</TD></TR>
+      <TR><TD ALIGN="LEFT">is_near_duplicate / duplicate_of</TD><TD ALIGN="LEFT">bool / uuid FK self</TD></TR>
+      <TR><TD ALIGN="LEFT">page_count / sheet_count</TD><TD ALIGN="LEFT">integer</TD></TR>
+      <TR><TD ALIGN="LEFT">metadata</TD><TD ALIGN="LEFT">jsonb (search_text)</TD></TR>
+      <TR><TD ALIGN="LEFT">search_vector</TD><TD ALIGN="LEFT">tsvector GENERATED</TD></TR>
+      <TR><TD ALIGN="LEFT">error_code / error_message</TD><TD ALIGN="LEFT">varchar(64) / text</TD></TR>
+      <TR><TD ALIGN="LEFT">processing_ms / completed_at</TD><TD ALIGN="LEFT">int / timestamptz</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at / updated_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  document_chunks [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#e0f2fe"><B>document_chunks</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">bigint PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">page_no / chunk_index</TD><TD ALIGN="LEFT">int UNIQUE(doc,idx)</TD></TR>
+      <TR><TD ALIGN="LEFT">content</TD><TD ALIGN="LEFT">text</TD></TR>
+      <TR><TD ALIGN="LEFT">token_count</TD><TD ALIGN="LEFT">integer</TD></TR>
+      <TR><TD ALIGN="LEFT">embedding</TD><TD ALIGN="LEFT">vector(768)</TD></TR>
+      <TR><TD ALIGN="LEFT">embedding_model</TD><TD ALIGN="LEFT">varchar(128)</TD></TR>
+      <TR><TD ALIGN="LEFT">tsv</TD><TD ALIGN="LEFT">tsvector GENERATED (GIN)</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  document_pages [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dcfce7"><B>document_pages</B></TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid PK, FK</TD></TR>
+      <TR><TD ALIGN="LEFT">page_no</TD><TD ALIGN="LEFT">integer PK</TD></TR>
+      <TR><TD ALIGN="LEFT">width / height</TD><TD ALIGN="LEFT">float</TD></TR>
+      <TR><TD ALIGN="LEFT">source</TD><TD ALIGN="LEFT">text_layer|ocr|sheet</TD></TR>
+      <TR><TD ALIGN="LEFT">text</TD><TD ALIGN="LEFT">text</TD></TR>
+      <TR><TD ALIGN="LEFT">blocks / quality</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">char_count / mean_conf</TD><TD ALIGN="LEFT">int / float</TD></TR>
+    </TABLE>>];
+
+  processed_cache [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dcfce7"><B>processed_cache</B></TD></TR>
+      <TR><TD ALIGN="LEFT">cache_key</TD><TD ALIGN="LEFT">varchar(128) PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK (nullable)</TD></TR>
+      <TR><TD ALIGN="LEFT">result</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  jobs [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dcfce7"><B>jobs</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">uuid PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">type / queue</TD><TD ALIGN="LEFT">varchar(32)</TD></TR>
+      <TR><TD ALIGN="LEFT">status</TD><TD ALIGN="LEFT">varchar(16)</TD></TR>
+      <TR><TD ALIGN="LEFT">attempt / max_attempts</TD><TD ALIGN="LEFT">integer</TD></TR>
+      <TR><TD ALIGN="LEFT">worker</TD><TD ALIGN="LEFT">varchar(128)</TD></TR>
+      <TR><TD ALIGN="LEFT">error_code / error_message</TD><TD ALIGN="LEFT">varchar(64) / text</TD></TR>
+      <TR><TD ALIGN="LEFT">queued_at / started_at / finished_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  document_events [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#dcfce7"><B>document_events</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">bigint PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+      <TR><TD ALIGN="LEFT">actor / event_type</TD><TD ALIGN="LEFT">varchar(64)</TD></TR>
+      <TR><TD ALIGN="LEFT">detail</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+    </TABLE>>];
+
+  extraction_versions [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#fef3c7"><B>extraction_versions</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">bigint PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">version / is_current</TD><TD ALIGN="LEFT">int / bool UNIQUE(doc,ver)</TD></TR>
+      <TR><TD ALIGN="LEFT">origin / provider</TD><TD ALIGN="LEFT">varchar</TD></TR>
+      <TR><TD ALIGN="LEFT">model / prompt_version</TD><TD ALIGN="LEFT">varchar</TD></TR>
+      <TR><TD ALIGN="LEFT">runtime_ms / raw_response_digest</TD><TD ALIGN="LEFT">int / varchar(64)</TD></TR>
+      <TR><TD ALIGN="LEFT">data / confidence / evidence</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">line_item_confidence / warnings</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at / created_by</TD><TD ALIGN="LEFT">timestamptz / varchar(64)</TD></TR>
+    </TABLE>>];
+
+  invoice_records [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#fef3c7"><B>invoice_records</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">bigint PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">record_index</TD><TD ALIGN="LEFT">int UNIQUE(doc,rec)</TD></TR>
+      <TR><TD ALIGN="LEFT">extraction_version_id</TD><TD ALIGN="LEFT">bigint FK</TD></TR>
+      <TR><TD ALIGN="LEFT">invoice_number / _norm</TD><TD ALIGN="LEFT">varchar(128)</TD></TR>
+      <TR><TD ALIGN="LEFT">supplier_name / _norm</TD><TD ALIGN="LEFT">varchar(255)</TD></TR>
+      <TR><TD ALIGN="LEFT">customer_name</TD><TD ALIGN="LEFT">varchar(255)</TD></TR>
+      <TR><TD ALIGN="LEFT">invoice_date / due_date</TD><TD ALIGN="LEFT">date</TD></TR>
+      <TR><TD ALIGN="LEFT">currency</TD><TD ALIGN="LEFT">varchar(3)</TD></TR>
+      <TR><TD ALIGN="LEFT">subtotal / tax / total</TD><TD ALIGN="LEFT">numeric(18,2)</TD></TR>
+      <TR><TD ALIGN="LEFT">line_items_count / confidence_overall</TD><TD ALIGN="LEFT">int / float</TD></TR>
+    </TABLE>>];
+
+  line_items [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#fef3c7"><B>line_items</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">bigint PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">extraction_version_id</TD><TD ALIGN="LEFT">bigint FK</TD></TR>
+      <TR><TD ALIGN="LEFT">record_index / line_no</TD><TD ALIGN="LEFT">integer</TD></TR>
+      <TR><TD ALIGN="LEFT">description</TD><TD ALIGN="LEFT">text</TD></TR>
+      <TR><TD ALIGN="LEFT">quantity / unit_price / tax_rate</TD><TD ALIGN="LEFT">numeric(18,4)/(8,4)</TD></TR>
+      <TR><TD ALIGN="LEFT">amount / confidence</TD><TD ALIGN="LEFT">numeric(18,2) / jsonb</TD></TR>
+    </TABLE>>];
+
+  validation_findings [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#fef3c7"><B>validation_findings</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">bigint PK</TD></TR>
+      <TR><TD ALIGN="LEFT">document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">record_index</TD><TD ALIGN="LEFT">integer</TD></TR>
+      <TR><TD ALIGN="LEFT">rule_code / severity / field</TD><TD ALIGN="LEFT">varchar</TD></TR>
+      <TR><TD ALIGN="LEFT">message</TD><TD ALIGN="LEFT">text</TD></TR>
+      <TR><TD ALIGN="LEFT">expected / actual</TD><TD ALIGN="LEFT">varchar(255)</TD></TR>
+      <TR><TD ALIGN="LEFT">status / resolved_by</TD><TD ALIGN="LEFT">varchar</TD></TR>
+      <TR><TD ALIGN="LEFT">resolution_note / resolved_at</TD><TD ALIGN="LEFT">text / timestamptz</TD></TR>
+      <TR><TD ALIGN="LEFT">detail</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">extraction_version</TD><TD ALIGN="LEFT">integer (logical)</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at / updated_at</TD><TD ALIGN="LEFT">timestamptz</TD></TR>
+    </TABLE>>];
+
+  reconciliations [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">
+      <TR><TD COLSPAN="2" BGCOLOR="#ede9fe"><B>reconciliations</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">uuid PK</TD></TR>
+      <TR><TD ALIGN="LEFT">batch_id</TD><TD ALIGN="LEFT">uuid FK (nullable)</TD></TR>
+      <TR><TD ALIGN="LEFT">source_document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">target_document_id</TD><TD ALIGN="LEFT">uuid FK</TD></TR>
+      <TR><TD ALIGN="LEFT">source_record_index</TD><TD ALIGN="LEFT">integer</TD></TR>
+      <TR><TD ALIGN="LEFT">target_record_index</TD><TD ALIGN="LEFT">integer</TD></TR>
+      <TR><TD ALIGN="LEFT">status / score</TD><TD ALIGN="LEFT">varchar(16) / float</TD></TR>
+      <TR><TD ALIGN="LEFT">field_results</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">line_item_results</TD><TD ALIGN="LEFT">jsonb</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at / created_by</TD><TD ALIGN="LEFT">timestamptz / varchar(64)</TD></TR>
+    </TABLE>>];
+
+  users -> api_tokens [label="CASCADE"];
+  batches -> documents [label="SET NULL"];
+
+  documents -> document_pages [label="CASCADE"];
+  documents -> document_chunks [label="CASCADE"];
+  documents -> extraction_versions [label="CASCADE"];
+  documents -> jobs [label="CASCADE"];
+  documents -> document_events [label="CASCADE"];
+  documents -> invoice_records [label="CASCADE"];
+  documents -> line_items [label="CASCADE"];
+  documents -> validation_findings [label="CASCADE"];
+  documents -> processed_cache [label="SET NULL"];
+  documents -> documents [label="duplicate_of (self, no cascade)"];
+  documents -> reconciliations [label="source (CASCADE)"];
+  documents -> reconciliations [label="target (CASCADE)"];
+  batches -> reconciliations [label="SET NULL"];
+  extraction_versions -> invoice_records [label="CASCADE"];
+  extraction_versions -> line_items [label="CASCADE"];
+  extraction_versions -> validation_findings [label="logical (version int)", style=dotted];
+}

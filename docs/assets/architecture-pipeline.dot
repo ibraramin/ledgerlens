@@ -1,0 +1,221 @@
+// LedgerLens — document + search pipeline (committed Graphviz source).
+// Render from docs/assets:
+//   dot -Tsvg architecture-pipeline.dot -o architecture-pipeline.svg
+//   dot -Tpng -Gdpi=140 architecture-pipeline.dot -o architecture-pipeline.png
+// Mirrors apps/api/ledgerlens/pipeline/{tasks,ingest,search,indexing}.py,
+// api/routes/{documents,extraction,search,reconciliations,exports}.py (P8 final).
+digraph ledgerlens_pipeline {
+  graph [
+    rankdir=TB,
+    newrank=true,
+    nodesep=0.35,
+    ranksep=0.42,
+    pad="0.28",
+    bgcolor="#ffffff",
+    fontname="Helvetica",
+    label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="21"><B>LedgerLens — document and search pipeline</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10" COLOR="#333333">Upload validates and enqueues; the Celery worker parses, extracts, validates and indexes; search and post-upload actions are API handlers.</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9" COLOR="#555555">Committed source: docs/assets/architecture-pipeline.dot · Graphviz dot (-Tsvg / -Tpng -Gdpi=140) · stage names are Document.stage values</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="9" COLOR="#555555">Orange = worker stage · green = search read path · purple = post-upload actions · grey = events · dashed arrow = optional or indirect path</FONT></TD></TR>
+      </TABLE>>,
+    labelloc="t",
+    labeljust="l"
+  ];
+  node [shape=box, style="rounded,filled", fillcolor="#ffffff", fontname="Helvetica", fontsize=9, margin="0.10,0.05", penwidth=1.3];
+  edge [fontname="Helvetica", fontsize=8, color="#3f3f3f", fontcolor="#1f1f1f", penwidth=1.0, arrowhead=vee, arrowsize=0.65];
+
+  // ----------------------------------------------------------- upload request
+  subgraph cluster_upload {
+    label="Upload request — POST /api/v1/documents (no parsing in the request)";
+    style="rounded,filled"; fillcolor="#eef4fb"; color="#7aa3c9"; fontname="Helvetica-Bold"; fontsize=10; fontcolor="#1f3a56"; labeljust="l"; margin=12;
+
+    upload [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>POST /api/v1/documents</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">multipart files + batch_name</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">Bearer (write scope) · 20 uploads/min</FONT></TD></TR>
+      </TABLE>>, color="#2f5d8a"];
+
+    stage_validate [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>Phase 2 — stage + validate every file</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">temp .part stream, SHA-256, 100 MB/file cap</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">allowlist + MIME + magic bytes; empty rejected</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">one failure rejects the whole request</FONT></TD></TR>
+      </TABLE>>, color="#2f5d8a"];
+
+    commit_enqueue [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>Phase 3 — one transaction, then enqueue</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">dedupe by sha256 · commit blobs/sha[0:2]/sha256</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">Document(status=queued) + Job(type=process)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">after commit: process_document.delay(id) to 202</FONT></TD></TR>
+      </TABLE>>, color="#2f5d8a"];
+  }
+
+  // ---------------------------------------------------------- worker pipeline
+  subgraph cluster_pipeline {
+    label="Document pipeline — Celery worker on queue doc (concurrency 2)";
+    style="rounded,filled"; fillcolor="#fff4e0"; color="#d3a554"; fontname="Helvetica-Bold"; fontsize=10; fontcolor="#4d3300"; labeljust="l"; margin=12;
+
+    claim [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>claim — queued to processing (atomic)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">UPDATE WHERE status='queued' RETURNING id</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">stage extracting_text, progress 5</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">Job: running, worker hostname, started_at</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+
+    parse [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>parse — stage extracting_text</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">PDF: PyMuPDF text layer + blocks (page, bbox)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">OCR only textless pages: RapidOCR pool, 60 s/page</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">OCR cache by page-image hash · CSV/XLSX sheet rows</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">progress 5-49%, throttled to bucket changes</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+
+    extract [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>extract — stage extracting_fields (50%)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">deterministic tier always runs (spreadsheets stop here)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">auto policy may add LLM tier via queue llm</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">evidence gate + field-level fusion; schema-validated</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">LLM failure keeps deterministic envelope + warning</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+
+    validate_persist [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>validate + persist — stage validating (80%)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">rule registry to validation_findings (synced)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">new ExtractionVersion + InvoiceRecord + line_items</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">near-duplicate check · refresh documents.search_vector</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+
+    index [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>index — stage indexing (90%)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">page-aligned chunks: 400 tokens, 60 overlap</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">fastembed 768-d vectors to document_chunks</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">reuse chunk row when text + embedding_model unchanged</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+
+    finalize [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>finalize — stage done (100%)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">Document completed, doc_type, processing_ms</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">recompute_review_state to needs_review flag</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">Job succeeded · publish document.completed</FONT></TD></TR>
+      </TABLE>>, color="#b26b00"];
+  }
+
+  // ------------------------------------------------------------ observability
+  events [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>document_events + Redis pub/sub</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">every transition: audit row + SSE publish</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">GET /api/v1/events/stream (SSE)</FONT></TD></TR>
+      </TABLE>>, fillcolor="#f2f2f2", color="#777777"];
+
+  // ------------------------------------------------------------------- search
+  search_kw [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>search: keyword leg (keyword | hybrid)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">pg_search BM25 on document_chunks (limit 500)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">tsvector ts_rank_cd fallback if pg_search fails</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">plus canonical documents.search_vector leg</FONT></TD></TR>
+      </TABLE>>, fillcolor="#eaf6ee", color="#2e7d4f"];
+
+  search_sem [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>search: semantic leg (semantic | hybrid)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">query embedding to pgvector HNSW cosine</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">same SQL filters before ranking (limit 500)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">reads document_chunks from the index stage</FONT></TD></TR>
+      </TABLE>>, fillcolor="#eaf6ee", color="#2e7d4f"];
+
+  fuse_search [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>search: RRF k=60, optional top-25 rerank</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">GET /api/v1/search (API process, read-only)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">one row per document (best chunk)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">keyset cursor, or rank cursor when reranked</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">score_breakdown: bm25, vector, rrf, rerank</FONT></TD></TR>
+      </TABLE>>, fillcolor="#eaf6ee", color="#2e7d4f"];
+
+  // ---------------------------------------------------------- after completion
+  corrections [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>PATCH /documents/{id}/extraction</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">new immutable version (origin=manual)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">revalidate; resolve findings; approve</FONT></TD></TR>
+      </TABLE>>, fillcolor="#f4eefc", color="#6b4fa3"];
+
+  reprocess [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>POST /documents/{id}/reprocess</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">new Job(type=reprocess), 409 if active</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">re-enqueued on queue doc</FONT></TD></TR>
+      </TABLE>>, fillcolor="#f4eefc", color="#6b4fa3"];
+
+  reconcile [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>POST /reconciliations, /reconciliations/auto</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">pairwise / auto-match compare, sync in request</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">revalidates source doc; reconciliation rows</FONT></TD></TR>
+      </TABLE>>, fillcolor="#f4eefc", color="#6b4fa3"];
+
+  export [label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="LEFT"><B>POST /export</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">filtered CSV / XLSX / JSON, sync</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="8">current extraction version per record</FONT></TD></TR>
+      </TABLE>>, fillcolor="#f4eefc", color="#6b4fa3"];
+
+  // -------------------------------------------------------------------- edges
+  upload -> stage_validate [weight=50];
+  stage_validate -> commit_enqueue [weight=50];
+  commit_enqueue -> claim [label="Redis doc queue\nprocess_document task", weight=50];
+  claim -> parse [weight=50];
+  parse -> extract [weight=50];
+  extract -> validate_persist [weight=50];
+  validate_persist -> index [weight=50];
+  index -> finalize [weight=50];
+
+  commit_enqueue -> events [style=dotted, weight=4];
+  parse -> events [style=dotted, weight=1];
+
+  validate_persist -> search_kw [style=dashed, weight=10];
+  index -> search_sem [style=dashed, weight=10];
+  search_kw -> fuse_search [weight=10];
+  search_sem -> fuse_search [weight=10];
+
+  finalize -> corrections [style=dashed, weight=2];
+  finalize -> reprocess [style=dashed, weight=2];
+  finalize -> reconcile [style=dashed, weight=2];
+  finalize -> export [style=dashed, weight=2];
+  reprocess -> claim [style=dashed, weight=1];
+
+  // Rank pins: search cards below the main chain, action cards in two rows.
+  finalize -> search_kw [style=invis];
+  fuse_search -> corrections [style=invis];
+  corrections -> reconcile [style=invis, weight=5];
+  reprocess -> export [style=invis, weight=5];
+
+  // ------------------------------------------------------------- rank layout
+  { rank=same; upload; }
+  { rank=same; stage_validate; }
+  { rank=same; commit_enqueue; }
+  { rank=same; claim; events; }
+  { rank=same; parse; }
+  { rank=same; extract; }
+  { rank=same; validate_persist; }
+  { rank=same; index; }
+  { rank=same; finalize; }
+  { rank=same; search_kw; search_sem; }
+  { rank=same; fuse_search; }
+  { rank=same; corrections; reprocess; }
+  { rank=same; reconcile; export; }
+}

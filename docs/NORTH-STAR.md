@@ -1,7 +1,7 @@
 # NORTH-STAR — LedgerLens
 
 > **Owner:** founder (user). Agents read this file; they never rewrite it.
-> Status: **proposed 2026-12-22, awaiting founder confirmation** (drafted by orchestrator from founder's answers).
+> Status: **confirmed 2026-12-24** (founder).
 
 ## Goal
 Turn messy business documents — digital and scanned PDFs, images, Excel and CSV —
@@ -21,7 +21,7 @@ real performance numbers, real tests, clean design, strong security, no hand-wav
 - No mobile app, no browser extension, no real-time collaboration.
 
 ## Current stage
-**Phase 0 — planning complete** → next: Plan 1 (walking skeleton). Deadline: **2026-12-27** (5 days, full-time priority).
+**Plans 1–7 complete** (ingestion, extraction/validation, data/search/reconcile, frontend, security/reliability/performance, evaluation/benchmarks) → **Plan 8 delivery in progress** (public repo, Pages demo, walkthrough, submission checklist). Deadline: **2026-12-27** (5 days, full-time priority).
 
 ## Success metrics (measured, reported in repo)
 | Area | Metric | Target |
