@@ -49,6 +49,10 @@ services:
       LL_EXTRACTION_MODE: ${LL_EXTRACTION_MODE:-auto}
       LL_LLM_BASE_URL: ${LL_LLM_BASE_URL:-http://host.docker.internal:8081/v1}
       LL_LLM_MODEL: ${LL_LLM_MODEL:-qwen3-4b-instruct-2507}
+      LL_LLM_API_KEY: ${LL_LLM_API_KEY:-}
+      LL_LLM_API_STYLE: ${LL_LLM_API_STYLE:-chat_completions}
+      LL_LLM_EXTRA_HEADERS: ${LL_LLM_EXTRA_HEADERS:-}
+      LL_LLM_SESSION_ID: ${LL_LLM_SESSION_ID:-}
       # Plan 4: embeddings/reranker (mount fastembed cache at LL_EMBEDDINGS_CACHE_DIR;
       # falls back to deterministic hash/lexical providers if absent) + search/stats knobs.
       LL_EMBEDDINGS_PROVIDER: ${LL_EMBEDDINGS_PROVIDER:-fastembed}

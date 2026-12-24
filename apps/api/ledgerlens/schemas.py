@@ -476,6 +476,13 @@ class AuthInfoOut(BaseModel):
     note: str
 
 
+class LlmInfoOut(BaseModel):
+    provider: str
+    model: str
+    api_style: str
+    endpoint_host: str
+
+
 class SystemInfoOut(BaseModel):
     """Non-secret runtime configuration exposed to the UI (never URLs/keys/tokens)."""
 
@@ -487,6 +494,12 @@ class SystemInfoOut(BaseModel):
                     "environment": "development",
                     "extraction_mode": "auto",
                     "llm_model": "qwen3-4b-instruct-2507",
+                    "llm": {
+                        "provider": "openai_compatible",
+                        "model": "qwen3-4b-instruct-2507",
+                        "api_style": "chat_completions",
+                        "endpoint_host": "127.0.0.1",
+                    },
                     "embeddings": {
                         "provider": "fastembed",
                         "model": "google/embeddinggemma-300m",
@@ -532,6 +545,7 @@ class SystemInfoOut(BaseModel):
     environment: str
     extraction_mode: str
     llm_model: str
+    llm: LlmInfoOut
     embeddings: EmbeddingsInfoOut
     reranker: RerankerInfoOut
     search_limits: SearchLimitsOut

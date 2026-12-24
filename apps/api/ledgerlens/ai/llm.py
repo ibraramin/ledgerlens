@@ -16,12 +16,18 @@ from __future__ import annotations
 import json
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import httpx
 
-from ..config import Settings, get_settings
+from ..config import (
+    Settings,
+    get_settings,
+    normalize_llm_api_style,
+    parse_llm_extra_headers,
+)
 from ..observability.metrics import observe_llm
 
 # Serialize chat calls inside one worker process (llama-server itself is single-slot).
@@ -70,7 +76,7 @@ def _root_url(base_url: str) -> str:
 
 
 class OpenAICompatibleProvider:
-    """OpenAI-compatible ``/chat/completions`` provider with JSON-schema output."""
+    """OpenAI-compatible provider (chat completions or responses API) with JSON-schema output."""
 
     def __init__(
         self,
@@ -80,13 +86,27 @@ class OpenAICompatibleProvider:
         api_key: str | None = None,
         max_retries: int = 1,
         transport: httpx.BaseTransport | None = None,
+        api_style: str = "chat_completions",
+        extra_headers: dict[str, str] | None = None,
+        session_id: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.max_retries = max(0, int(max_retries))
-        headers = {"Content-Type": "application/json"}
+        self.api_style = normalize_llm_api_style(api_style)
+        self.session_id = (session_id or "").strip() or uuid.uuid4().hex
+        headers = httpx.Headers(
+            {
+                "Content-Type": "application/json",
+                "User-Agent": "ledgerlens",
+                "x-session-id": self.session_id,
+            }
+        )
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
+        for name, value in (extra_headers or {}).items():
+            if isinstance(name, str) and name and isinstance(value, str):
+                headers[name] = value
         self._client = httpx.Client(
             base_url=self.base_url,
             headers=headers,
@@ -221,25 +241,45 @@ class OpenAICompatibleProvider:
         max_tokens: int = 2048,
         deadline: float | None = None,
     ) -> LlmResult:
-        """POST a schema-constrained chat completion.
+        """POST a schema-constrained completion (chat completions or responses style).
 
         ``deadline`` is an absolute ``time.perf_counter()`` timestamp; every attempt's
         timeout is clamped to the remaining budget so retries can never exceed it.
         """
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "temperature": 0,
-            "max_tokens": max_tokens,
-            "stream": False,
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": schema_name, "schema": schema, "strict": True},
-            },
-        }
+        if self.api_style == "responses":
+            endpoint = "/responses"
+            payload: dict[str, Any] = {
+                "model": self.model,
+                "instructions": system,
+                "input": user,
+                "temperature": 0,
+                "max_output_tokens": max_tokens,
+                "stream": False,
+                "text": {
+                    "format": {
+                        "type": "json_schema",
+                        "name": schema_name,
+                        "schema": schema,
+                        "strict": True,
+                    }
+                },
+            }
+        else:
+            endpoint = "/chat/completions"
+            payload = {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                "temperature": 0,
+                "max_tokens": max_tokens,
+                "stream": False,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": schema_name, "schema": schema, "strict": True},
+                },
+            }
         started = time.perf_counter()
         last_error = "unknown error"
         attempts = 0
@@ -258,7 +298,7 @@ class OpenAICompatibleProvider:
                             break
                         attempt_timeout = min(timeout_s, max(0.1, remaining))
                     response = self._client.post(
-                        "/chat/completions", json=payload, timeout=attempt_timeout
+                        endpoint, json=payload, timeout=attempt_timeout
                     )
             except httpx.TimeoutException:
                 last_error = "llm_timeout"
@@ -297,7 +337,10 @@ class OpenAICompatibleProvider:
                 )
             try:
                 body = response.json()
-                content = body["choices"][0]["message"]["content"]
+                if self.api_style == "responses":
+                    content = _extract_responses_text(body)
+                else:
+                    content = body["choices"][0]["message"]["content"]
                 if not isinstance(content, str):
                     raise ValueError("content is not a string")
                 data = parse_llm_json(content)
@@ -339,6 +382,42 @@ class OpenAICompatibleProvider:
         )
 
 
+def _extract_responses_text(body: Any) -> str:
+    """Extract assistant text from a Responses-API body (``output[]`` or ``output_text``)."""
+    if not isinstance(body, dict):
+        raise ValueError("response body is not an object")
+    parts: list[str] = []
+    output = body.get("output")
+    if isinstance(output, list):
+        for item in output:
+            if not isinstance(item, dict):
+                continue
+            item_type = item.get("type")
+            if item_type in {"reasoning", "reasoning_text"}:
+                continue
+            direct = item.get("text")
+            if isinstance(direct, str):
+                parts.append(direct)
+            content = item.get("content")
+            if isinstance(content, str):
+                parts.append(content)
+            elif isinstance(content, list):
+                for entry in content:
+                    if not isinstance(entry, dict):
+                        continue
+                    entry_type = entry.get("type")
+                    if entry_type in {"reasoning_text", "summary_text", "refusal"}:
+                        continue
+                    text = entry.get("text")
+                    if isinstance(text, str) and entry_type in (None, "output_text", "text"):
+                        parts.append(text)
+    if not parts:
+        fallback = body.get("output_text")
+        if isinstance(fallback, str):
+            parts.append(fallback)
+    return "".join(parts)
+
+
 def _reject_constant(token: str) -> Any:
     raise ValueError(f"invalid JSON constant {token}")
 
@@ -364,6 +443,9 @@ def build_provider(settings: Settings) -> LlmProvider | None:
         settings.llm_model,
         api_key=settings.llm_api_key,
         max_retries=settings.llm_max_retries,
+        api_style=settings.llm_api_style,
+        extra_headers=parse_llm_extra_headers(settings.llm_extra_headers),
+        session_id=settings.llm_session_id,
     )
 
 

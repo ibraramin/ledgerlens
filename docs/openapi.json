@@ -1768,6 +1768,34 @@
         "title": "JobReprocessOut",
         "type": "object"
       },
+      "LlmInfoOut": {
+        "properties": {
+          "api_style": {
+            "title": "Api Style",
+            "type": "string"
+          },
+          "endpoint_host": {
+            "title": "Endpoint Host",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "api_style",
+          "endpoint_host"
+        ],
+        "title": "LlmInfoOut",
+        "type": "object"
+      },
       "LoginIn": {
         "properties": {
           "email": {
@@ -2734,6 +2762,12 @@
             },
             "environment": "development",
             "extraction_mode": "auto",
+            "llm": {
+              "api_style": "chat_completions",
+              "endpoint_host": "127.0.0.1",
+              "model": "qwen3-4b-instruct-2507",
+              "provider": "openai_compatible"
+            },
             "llm_model": "qwen3-4b-instruct-2507",
             "render_limits": {
               "max_image_pixels": 80000000,
@@ -2783,6 +2817,9 @@
             "title": "Extraction Mode",
             "type": "string"
           },
+          "llm": {
+            "$ref": "#/components/schemas/LlmInfoOut"
+          },
           "llm_model": {
             "title": "Llm Model",
             "type": "string"
@@ -2812,6 +2849,7 @@
           "environment",
           "extraction_mode",
           "llm_model",
+          "llm",
           "embeddings",
           "reranker",
           "search_limits",

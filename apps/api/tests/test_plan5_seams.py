@@ -410,3 +410,39 @@ def test_system_info_shape_and_no_secret_values(
     assert str(Path(settings.storage_dir)) not in text
     assert "password" not in text.lower()
     assert "secret" not in text.lower()
+
+
+def test_system_info_exposes_llm_summary_without_secrets(
+    client: TestClient, monkeypatch: Any
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model", "vendor/model-x")
+    monkeypatch.setattr(settings, "llm_api_style", "responses")
+    monkeypatch.setattr(
+        settings, "llm_base_url", "https://user:url-sentinel@gateway.example.com:8443/v1"
+    )
+    monkeypatch.setattr(settings, "llm_api_key", "key-sentinel")
+    monkeypatch.setattr(
+        settings, "llm_extra_headers", '{"X-Secret-Header":"header-value-sentinel"}'
+    )
+    monkeypatch.setattr(settings, "llm_session_id", "session-sentinel")
+
+    response = client.get("/api/v1/system/info")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["llm"] == {
+        "provider": "openai_compatible",
+        "model": "vendor/model-x",
+        "api_style": "responses",
+        "endpoint_host": "gateway.example.com",
+    }
+    text = response.text
+    for sentinel in (
+        "key-sentinel",
+        "url-sentinel",
+        "header-value-sentinel",
+        "session-sentinel",
+        "X-Secret-Header",
+        "8443",
+    ):
+        assert sentinel not in text

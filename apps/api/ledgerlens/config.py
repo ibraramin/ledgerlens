@@ -1,7 +1,50 @@
+import json
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LLM_API_STYLES = ("chat_completions", "responses")
+
+
+def normalize_llm_api_style(value: object) -> str:
+    """Return a supported API style; unknown/blank values fall back to chat_completions."""
+    style = str(value or "").strip().lower()
+    return style if style in LLM_API_STYLES else "chat_completions"
+
+
+def parse_llm_extra_headers(raw: str | None) -> dict[str, str]:
+    """Parse ``LL_LLM_EXTRA_HEADERS`` (JSON object) defensively; never raises."""
+    if not raw or not str(raw).strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    headers: dict[str, str] = {}
+    for key, value in parsed.items():
+        if not isinstance(key, str):
+            continue
+        name = key.strip()
+        if not name or "\r" in name or "\n" in name:
+            continue
+        if isinstance(value, (str, int, float, bool)):
+            text = str(value)
+            if "\r" in text or "\n" in text:
+                continue
+            headers[name] = text
+    return headers
+
+
+def llm_endpoint_host(base_url: str) -> str:
+    """Hostname only (no scheme, credentials, port or path); blank when unparseable."""
+    try:
+        return urlsplit((base_url or "").strip()).hostname or ""
+    except ValueError:
+        return ""
 
 
 class Settings(BaseSettings):
@@ -91,6 +134,9 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://127.0.0.1:8081/v1"
     llm_model: str = "qwen3-4b-instruct-2507"
     llm_api_key: str | None = None
+    llm_api_style: str = "chat_completions"  # chat_completions | responses
+    llm_extra_headers: str = "{}"  # JSON object; invalid values fall back to {}
+    llm_session_id: str | None = None  # blank -> generated per provider instance
     llm_timeout_s: float = 60.0
     llm_total_budget_s: float = 90.0
     llm_max_retries: int = 1

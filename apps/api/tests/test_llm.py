@@ -13,7 +13,11 @@ from ledgerlens.ai.llm import (
     parse_llm_json,
 )
 from ledgerlens.ai.schema import INVOICE_JSON_SCHEMA, canonicalize_llm_output
-from ledgerlens.config import Settings
+from ledgerlens.config import (
+    Settings,
+    normalize_llm_api_style,
+    parse_llm_extra_headers,
+)
 
 _MESSAGES: list[dict[str, Any]] = []
 
@@ -208,6 +212,243 @@ def test_build_provider_respects_mode() -> None:
     )
     assert provider is not None
     assert provider.model == "qwen3-4b-instruct-2507"
+
+
+# ---------------------------------------------------------------------------
+# generic provider configuration: headers, session id, responses API style
+# ---------------------------------------------------------------------------
+
+
+def test_chat_sends_default_headers_and_stable_session_id() -> None:
+    seen: list[httpx.Headers] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers)
+        return httpx.Response(200, json=_ok_body('{"data": {}, "field_refs": {}, "warnings": []}'))
+
+    provider = _provider(handler)
+    assert provider.api_style == "chat_completions"
+    assert provider.session_id
+    for _ in range(2):
+        result = provider.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+        assert result.ok
+    assert len(seen) == 2
+    assert seen[0]["user-agent"] == "ledgerlens"
+    assert seen[0]["x-session-id"] == provider.session_id
+    assert seen[1]["x-session-id"] == provider.session_id
+
+
+def test_extra_headers_are_sent_and_override_defaults() -> None:
+    captured: dict[str, httpx.Headers] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["headers"] = request.headers
+        return httpx.Response(200, json=_ok_body('{"data": {}, "field_refs": {}, "warnings": []}'))
+
+    provider = _provider(
+        handler,
+        api_key="sk-test",
+        extra_headers={
+            "X-Custom": "custom-value",
+            "User-Agent": "custom-agent",
+            "x-session-id": "fixed-session",
+            "authorization": "Bearer extra-token",
+        },
+    )
+    result = provider.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+    assert result.ok
+    headers = captured["headers"]
+    assert headers["x-custom"] == "custom-value"
+    assert headers["user-agent"] == "custom-agent"
+    assert headers["x-session-id"] == "fixed-session"
+    assert headers["authorization"] == "Bearer extra-token"
+    assert headers.get_list("user-agent") == ["custom-agent"]
+    assert headers.get_list("x-session-id") == ["fixed-session"]
+    assert headers.get_list("authorization") == ["Bearer extra-token"]
+
+
+def test_explicit_session_id_is_used() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404)
+
+    provider = _provider(handler, session_id="configured-session")
+    assert provider.session_id == "configured-session"
+    assert provider._client.headers["x-session-id"] == "configured-session"
+
+
+def test_responses_style_request_and_output_array_parsing() -> None:
+    captured: dict[str, Any] = {}
+    payload = {"data": {"invoice_number": "INV-9"}, "field_refs": {}, "warnings": []}
+    content_json = json.dumps(payload)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["body"] = json.loads(request.content)
+        assert request.headers["x-session-id"]
+        assert request.headers["user-agent"] == "ledgerlens"
+        return httpx.Response(
+            200,
+            json={
+                "model": "resp-model",
+                "output": [
+                    {
+                        "type": "reasoning",
+                        "content": [{"type": "reasoning_text", "text": "ignored"}],
+                    },
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": content_json}],
+                    },
+                ],
+                "usage": {"input_tokens": 12, "output_tokens": 4},
+            },
+        )
+
+    provider = _provider(handler, api_style="responses")
+    result = provider.extract_json(
+        system="sys", user="usr", schema=INVOICE_JSON_SCHEMA, timeout_s=5, max_tokens=256
+    )
+    assert result.ok and result.data == payload
+    assert result.model == "resp-model"
+    assert result.usage == {"input_tokens": 12, "output_tokens": 4}
+    assert captured["url"].endswith("/v1/responses")
+    body = captured["body"]
+    assert body["model"] == "stub-model"
+    assert body["instructions"] == "sys"
+    assert body["input"] == "usr"
+    assert body["temperature"] == 0
+    assert body["max_output_tokens"] == 256
+    assert "messages" not in body and "response_format" not in body
+    fmt = body["text"]["format"]
+    assert fmt["type"] == "json_schema"
+    assert fmt["name"] == "invoice_extraction"
+    assert fmt["strict"] is True
+    assert fmt["schema"] == INVOICE_JSON_SCHEMA
+
+
+def test_responses_style_output_text_fallback_and_retry() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(503, json={"error": "busy"})
+        return httpx.Response(
+            200,
+            json={
+                "model": "resp-model",
+                "output": [],
+                "output_text": '{"data": {}, "field_refs": {}, "warnings": []}',
+            },
+        )
+
+    provider = _provider(handler, api_style="responses", max_retries=1)
+    result = provider.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+    assert result.ok and result.data == {"data": {}, "field_refs": {}, "warnings": []}
+    assert calls["n"] == 2
+    assert result.attempts == 2
+
+
+def test_responses_style_errors_returned_not_raised() -> None:
+    bad_status = _provider(
+        lambda request: httpx.Response(400, json={"error": "bad"}),
+        api_style="responses",
+        max_retries=2,
+    )
+    result = bad_status.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+    assert not result.ok and result.error == "llm_http_400" and result.attempts == 1
+
+    invalid_json = _provider(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": "not json"}],
+                    }
+                ]
+            },
+        ),
+        api_style="responses",
+    )
+    result = invalid_json.extract_json(
+        system="s", user="u", schema={}, timeout_s=5, max_tokens=10
+    )
+    assert not result.ok and result.error == "llm_invalid_json"
+
+    bad_shape = _provider(
+        lambda request: httpx.Response(200, json=["not", "an", "object"]),
+        api_style="responses",
+    )
+    result = bad_shape.extract_json(system="s", user="u", schema={}, timeout_s=5, max_tokens=10)
+    assert not result.ok and result.error is not None
+    assert result.error.startswith("llm_bad_response")
+
+
+def test_health_probe_works_for_responses_style() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if request.url.path == "/health":
+            return httpx.Response(200, text="ok")
+        return httpx.Response(404)
+
+    provider = _provider(handler, api_style="responses")
+    assert provider.health() is True
+    assert seen == ["http://llm.test/health"]
+
+
+def test_extra_headers_json_parsing_is_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert parse_llm_extra_headers('{"X-Test":"v","n":1}') == {"X-Test": "v", "n": "1"}
+    assert parse_llm_extra_headers("not-json") == {}
+    assert parse_llm_extra_headers('["X-Test"]') == {}
+    assert parse_llm_extra_headers("") == {}
+    assert parse_llm_extra_headers(None) == {}
+    assert parse_llm_extra_headers('{"Bad\\nName":"v","X-Ok":"ok"}') == {"X-Ok": "ok"}
+
+    monkeypatch.setenv("LL_LLM_EXTRA_HEADERS", "{broken")
+    settings = Settings(_env_file=None)
+    assert parse_llm_extra_headers(settings.llm_extra_headers) == {}
+
+    monkeypatch.setenv("LL_LLM_EXTRA_HEADERS", json.dumps({"X-Env": "1"}))
+    settings = Settings(_env_file=None)
+    assert parse_llm_extra_headers(settings.llm_extra_headers) == {"X-Env": "1"}
+
+    assert normalize_llm_api_style("responses") == "responses"
+    assert normalize_llm_api_style("chat_completions") == "chat_completions"
+    assert normalize_llm_api_style("unknown") == "chat_completions"
+    assert normalize_llm_api_style(None) == "chat_completions"
+
+
+def test_local_default_config_unchanged_and_build_provider_wires_new_fields() -> None:
+    fields = Settings.model_fields
+    assert fields["llm_base_url"].default == "http://127.0.0.1:8081/v1"
+    assert fields["llm_model"].default == "qwen3-4b-instruct-2507"
+    assert fields["llm_api_style"].default == "chat_completions"
+    assert fields["llm_extra_headers"].default == "{}"
+    assert fields["llm_session_id"].default is None
+
+    provider = build_provider(
+        Settings(
+            _env_file=None,
+            extraction_mode="always",
+            llm_base_url="https://gateway.example.com/v1",
+            llm_model="vendor/model-x",
+            llm_api_key="sk-wire",
+            llm_api_style="responses",
+            llm_extra_headers='{"X-Route":"team-a"}',
+            llm_session_id="stable-session",
+        )
+    )
+    assert isinstance(provider, OpenAICompatibleProvider)
+    assert provider.api_style == "responses"
+    assert provider.session_id == "stable-session"
+    assert provider._client.headers["x-route"] == "team-a"
+    assert provider._client.headers["authorization"] == "Bearer sk-wire"
+    assert provider._client.headers["user-agent"] == "ledgerlens"
+    provider.close()
 
 
 # ---------------------------------------------------------------------------

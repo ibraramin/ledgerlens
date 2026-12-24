@@ -4,12 +4,17 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ...config import get_settings
+from ...config import (
+    get_settings,
+    llm_endpoint_host,
+    normalize_llm_api_style,
+)
 from ...db import get_db, get_engine
 from ...observability.metrics import CONTENT_TYPE_LATEST, render_metrics
 from ...schemas import (
     AuthInfoOut,
     EmbeddingsInfoOut,
+    LlmInfoOut,
     RenderLimitsOut,
     RerankerInfoOut,
     SearchLimitsOut,
@@ -54,6 +59,12 @@ def system_info() -> SystemInfoOut:
         environment=settings.environment,
         extraction_mode=settings.extraction_mode,
         llm_model=settings.llm_model,
+        llm=LlmInfoOut(
+            provider="openai_compatible",
+            model=settings.llm_model,
+            api_style=normalize_llm_api_style(settings.llm_api_style),
+            endpoint_host=llm_endpoint_host(settings.llm_base_url),
+        ),
         embeddings=EmbeddingsInfoOut(
             provider=settings.embeddings_provider,
             model=settings.embeddings_model,

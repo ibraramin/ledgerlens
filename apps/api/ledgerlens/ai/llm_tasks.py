@@ -11,7 +11,7 @@ import time
 from typing import Any
 
 from ..celery_app import celery_app
-from ..config import get_settings
+from ..config import get_settings, parse_llm_extra_headers
 from ..observability.metrics import observe_llm
 from .llm import OpenAICompatibleProvider
 
@@ -37,6 +37,9 @@ def llm_complete(
         settings.llm_model,
         api_key=settings.llm_api_key,
         max_retries=settings.llm_max_retries,
+        api_style=settings.llm_api_style,
+        extra_headers=parse_llm_extra_headers(settings.llm_extra_headers),
+        session_id=settings.llm_session_id,
     )
     started = time.perf_counter()
     try:
