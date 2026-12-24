@@ -347,22 +347,19 @@ def test_configurable_caps(tmp_path: Path) -> None:
     assert records.value.code == "SHEET_LIMIT"
 
 
-def test_sheet_without_invoice_layout_yields_empty_envelope_not_invented() -> None:
+def test_sheet_without_invoice_layout_yields_empty_envelope_not_invented(tmp_path: Path) -> None:
     settings = get_settings()
-    path = Path("/var/tmp/opencode/p2probe-notes.csv")
-    try:
-        path.write_text("Fruit,Color\nApple,Red\nBanana,Yellow\n", encoding="utf-8")
-        content = parse_document(path, ".csv", settings)
-        envelopes = extract_document(content, settings)
-        assert len(envelopes) == 1
-        data = envelopes[0]["data"]
-        assert data["document_type"] in ("other", "unknown")
-        assert data["invoice_number"] is None
-        assert data["total"] is None
-        assert data["line_items"] == []
-        assert envelopes[0]["confidence"]["overall"] == 0.0
-    finally:
-        path.unlink(missing_ok=True)
+    path = tmp_path / "notes.csv"
+    path.write_text("Fruit,Color\nApple,Red\nBanana,Yellow\n", encoding="utf-8")
+    content = parse_document(path, ".csv", settings)
+    envelopes = extract_document(content, settings)
+    assert len(envelopes) == 1
+    data = envelopes[0]["data"]
+    assert data["document_type"] in ("other", "unknown")
+    assert data["invoice_number"] is None
+    assert data["total"] is None
+    assert data["line_items"] == []
+    assert envelopes[0]["confidence"]["overall"] == 0.0
 
 
 def test_value_parsers() -> None:

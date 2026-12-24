@@ -79,16 +79,13 @@ def test_encrypted_and_truncated_pdf_errors() -> None:
     assert truncated.value.code == "UNREADABLE_PDF"
 
 
-def test_corrupt_pdf_bytes_raise_unreadable() -> None:
+def test_corrupt_pdf_bytes_raise_unreadable(tmp_path: Path) -> None:
     garbage = b"%PDF-1.7\n" + b"garbage body " * 20
-    path = Path("/var/tmp/opencode/p2probe-corrupt.pdf")
-    try:
-        path.write_bytes(garbage)
-        with pytest.raises(PipelineError) as excinfo:
-            extract_pdf_pages(path)
-        assert excinfo.value.code == "UNREADABLE_PDF"
-    finally:
-        path.unlink(missing_ok=True)
+    path = tmp_path / "corrupt.pdf"
+    path.write_bytes(garbage)
+    with pytest.raises(PipelineError) as excinfo:
+        extract_pdf_pages(path)
+    assert excinfo.value.code == "UNREADABLE_PDF"
 
 
 def test_render_pdf_pages_png_and_pixel_budget() -> None:
