@@ -1,19 +1,21 @@
 # Active Context (rolling memory)
 
 ## Current task
-**v1.1 panel-nits DONE (2026-12-24, main `a418313` + docs/state close; phase stays
-P8-complete).** Founder-approved A+B bundle: `scripts/walkthrough.sh` writes the literal
-`${POSTGRES_PASSWORD}` for compose interpolation (escaped in its unquoted heredoc, as in
-`eval.sh`) + `chmod 600` (retained output now secret-free); `scripts/smoke_extract.sh` drops
-the `:-ledgerlens` default (base compose `:?` guard already fail-fasts) + `chmod 600` + rm
-override on cleanup; dead `_remaining_page_budget` deleted from `ai/ocr.py`; reasoning-only
-Responses test added (`test_responses_reasoning_only_output_is_invalid_json`). Gate: 378
-passed, ruff/mypy clean, eval drift OK, `delivery_check --local` 84 OK, `bash -n` 0 (logs
-`/var/tmp/opencode/v11-nits/`). Panel R1/R2/Q1/Q2-rerun/R3 APPROVE, zero blockers (first
-dispatch failed on an expired pinned-model key; preset-model rerun passed). Tag `v1.0.0`
-untouched. Remaining non-blocking: smoke trap-timing nit (trap set after override write —
-harmless literal-only file), remote cache identity excludes endpoint host (bump
-`ocr_vlm_prompt_version` if host changes), cloud diagnosis (option C, not taken).
+**Cloud BYOK DONE (2026-12-25, main `457f531`+`81db375`+`d991522` + docs/state close; phase
+stays P8-complete).** Two ways to supply a cloud LLM key, local Qwen default unchanged:
+(1) env — `LL_LLM_*` now templated in `deploy/.env.example` + README guide + guard test;
+(2) in-app — admins enter endpoint/model/style/key in **Settings → LLM provider**, stored
+AES-GCM-encrypted (`llm_provider_settings`, migration `c8f1a2b3d4e5`, master key
+`LL_SETTINGS_ENC_KEY` via `ensure_env.sh`), masked readback only, test-connection probe,
+clear-to-revert; `resolve_llm_config()` overrides env in both workers (`never`-mode gate
+restored in `llm_complete`), `/system/info` shows effective model/style/host. Gates: API
+389 passed, web 338 passed, ruff/mypy clean, drift OK, delivery 84 OK, scratch migration
+cycle clean, screenshot vision PASS (logs `/var/tmp/opencode/byok/`, shots
+`/var/tmp/opencode/shots/byok/`). Panel R1/R2/Q1/Q2/R3 all APPROVE after reruns, zero
+blockers. Tag `v1.0.0` untouched. Queued next (founder-chosen Tier C, deferred): fully-native
+Windows support as a separate burst. Residuals: enc-key rotation requires re-entering the
+saved key; `extra_headers` values plaintext at rest (admin-entered); validation handler may
+echo submitter's own input (pre-existing).
 
 ## Closed previous stage — v1.1 panel blocker fixes DONE (2026-12-24, code commit `9990c85`)
 
@@ -70,16 +72,20 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- Nothing in progress. v1.1 panel-nits follow-up committed on `main` at `a418313` (+ docs/state
-  close commit); panel all APPROVE, zero blockers.
+- Nothing in progress. Cloud BYOK committed on `main` (`457f531`+`81db375`+`d991522` +
+  docs/state close); panel all APPROVE, zero blockers. Windows Tier C queued (deferred).
 
 ## Next (in order)
-1. Optional follow-ups only (all non-blocking): move `smoke_extract.sh` EXIT trap before the
-   override write (R2 nit — currently a literal-only file can remain on very early exit);
+1. **Windows Tier C (founder-chosen, deferred behind BYOK):** fully-native Windows support as a
+   separate burst — re-plan at that gate (PowerShell entry points, Windows llama.cpp host path,
+   Celery solo-pool + Postgres/Redis story; cannot be runtime-verified from this Linux host, so
+   claims must stay inspection-labeled). Orchestrator records post-push CI +
+   `delivery_check --live` for BYOK in the final report.
+2. Optional follow-ups only (all non-blocking): strip `input`/`ctx` echo in the global validation
+   handler (R2 nit, pre-existing); move `smoke_extract.sh` EXIT trap before the override write;
    bump `ocr_vlm_prompt_version` when the OCR-VLM endpoint host changes (remote cache identity
-   excludes endpoint host). Orchestrator records post-push CI + `delivery_check --live` in the
-   final report.
-2. If cloud/vision iteration resumes (option C, not taken): retain worker logs before stack
+   excludes endpoint host); re-enter saved cloud key after `LL_SETTINGS_ENC_KEY` rotation.
+3. If cloud/vision iteration resumes (option C, not taken): retain worker logs before stack
    teardown, diagnose the DeepSeek `DecodingError` / empty-content vision failures, repeat
    runs before comparative claims.
 3. From v1.0.0 (non-blocking): pin Actions by commit SHA, clean supporting screenshots,
