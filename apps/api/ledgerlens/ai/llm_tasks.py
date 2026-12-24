@@ -11,9 +11,10 @@ import time
 from typing import Any
 
 from ..celery_app import celery_app
-from ..config import get_settings, parse_llm_extra_headers
+from ..config import get_settings
 from ..observability.metrics import observe_llm
-from .llm import OpenAICompatibleProvider
+from .llm import build_provider_from_config
+from .llm_config import resolve_llm_config
 
 
 @celery_app.task(
@@ -32,15 +33,31 @@ def llm_complete(
     budget_s: float = 60.0,
 ) -> dict[str, Any]:
     settings = get_settings()
-    provider = OpenAICompatibleProvider(
-        settings.llm_base_url,
-        settings.llm_model,
-        api_key=settings.llm_api_key,
-        max_retries=settings.llm_max_retries,
-        api_style=settings.llm_api_style,
-        extra_headers=parse_llm_extra_headers(settings.llm_extra_headers),
-        session_id=settings.llm_session_id,
+    if settings.extraction_mode == "never":
+        return {
+            "ok": False,
+            "model": settings.llm_model,
+            "data": None,
+            "raw_text": None,
+            "latency_ms": 0,
+            "error": "llm_disabled",
+            "usage": {},
+            "attempts": 0,
+        }
+    provider = build_provider_from_config(
+        resolve_llm_config(settings), max_retries=settings.llm_max_retries
     )
+    if provider is None:
+        return {
+            "ok": False,
+            "model": settings.llm_model,
+            "data": None,
+            "raw_text": None,
+            "latency_ms": 0,
+            "error": "llm_disabled",
+            "usage": {},
+            "attempts": 0,
+        }
     started = time.perf_counter()
     try:
         result = provider._extract_json_local(

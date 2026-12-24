@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from ...ai.llm_config import resolve_llm_config
 from ...config import (
     get_settings,
     llm_endpoint_host,
@@ -54,16 +55,17 @@ def ready(response: Response) -> dict[str, object]:
 )
 def system_info() -> SystemInfoOut:
     settings = get_settings()
+    llm_cfg = resolve_llm_config(settings)
     return SystemInfoOut(
         version=settings.version,
         environment=settings.environment,
         extraction_mode=settings.extraction_mode,
-        llm_model=settings.llm_model,
+        llm_model=llm_cfg.model,
         llm=LlmInfoOut(
             provider="openai_compatible",
-            model=settings.llm_model,
-            api_style=normalize_llm_api_style(settings.llm_api_style),
-            endpoint_host=llm_endpoint_host(settings.llm_base_url),
+            model=llm_cfg.model,
+            api_style=normalize_llm_api_style(llm_cfg.api_style),
+            endpoint_host=llm_endpoint_host(llm_cfg.base_url),
         ),
         embeddings=EmbeddingsInfoOut(
             provider=settings.embeddings_provider,

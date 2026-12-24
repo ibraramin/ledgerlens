@@ -3,7 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LLM_API_STYLES = ("chat_completions", "responses")
@@ -160,6 +160,11 @@ class Settings(BaseSettings):
     llm_api_style: str = "chat_completions"  # chat_completions | responses
     llm_extra_headers: str = "{}"  # JSON object; invalid values fall back to {}
     llm_session_id: str | None = None  # blank -> generated per provider instance
+    # Read from LL_SETTINGS_ENC_KEY (no LL_LLM_ prefix); encrypts UI-stored API keys.
+    llm_settings_enc_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("LL_SETTINGS_ENC_KEY", "llm_settings_enc_key"),
+    )
     llm_timeout_s: float = 60.0
     llm_total_budget_s: float = 90.0
     llm_max_retries: int = 1

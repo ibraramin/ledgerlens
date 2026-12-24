@@ -644,3 +644,41 @@ class AdminStatsOut(BaseModel):
     jobs_by_status: dict[str, int]
     users: int
     api_tokens: int
+
+
+class LlmProviderSettingsOut(BaseModel):
+    source: Literal["ui", "env"]
+    base_url: str
+    model: str
+    api_style: str
+    endpoint_host: str
+    api_key_set: bool
+    api_key_hint: str | None = None
+    extra_headers_keys: list[str]
+    session_id_set: bool
+    encryption_configured: bool
+
+
+class LlmProviderSettingsIn(BaseModel):
+    base_url: str = Field(min_length=1, max_length=512)
+    model: str = Field(min_length=1, max_length=256)
+    api_style: str
+    api_key: str | None = Field(default=None, max_length=2048)
+    clear_api_key: bool = False
+    extra_headers: dict[str, Any] | None = Field(default=None, max_length=32)
+    session_id: str | None = Field(default=None, max_length=256)
+
+
+class LlmProviderTestIn(BaseModel):
+    base_url: str | None = Field(default=None, max_length=512)
+    model: str | None = Field(default=None, max_length=256)
+    api_style: str | None = None
+    api_key: str | None = Field(default=None, max_length=2048)
+    extra_headers: dict[str, Any] | None = Field(default=None, max_length=32)
+    session_id: str | None = Field(default=None, max_length=256)
+
+
+class LlmProviderTestOut(BaseModel):
+    ok: bool
+    error: str | None = None
+    latency_ms: int

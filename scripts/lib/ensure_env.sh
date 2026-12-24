@@ -55,4 +55,10 @@ if [ -z "$_admin_email" ]; then
   _admin_email="admin@ledgerlens.local"
   _env_set LL_ADMIN_EMAIL "$_admin_email"
 fi
+_settings_key="$(_env_get LL_SETTINGS_ENC_KEY)"
+if [ -z "$_settings_key" ]; then
+  _settings_key="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+  _env_set LL_SETTINGS_ENC_KEY "$_settings_key"
+  chmod 600 "$ENV_FILE" || true
+fi
 export LL_JWT_SECRET="$_jwt" LL_ADMIN_EMAIL="$_admin_email" LL_ADMIN_PASSWORD="$_admin_pw"

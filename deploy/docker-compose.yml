@@ -78,6 +78,7 @@ services:
       LL_ADMIN_EMAIL: ${LL_ADMIN_EMAIL:-admin@ledgerlens.local}
       LL_ADMIN_PASSWORD: ${LL_ADMIN_PASSWORD:?run scripts/lib/ensure_env.sh or set LL_ADMIN_PASSWORD in deploy/.env}
       LL_METRICS_TOKEN: ${LL_METRICS_TOKEN:-}
+      LL_SETTINGS_ENC_KEY: ${LL_SETTINGS_ENC_KEY:-}
       LL_LOG_JSON: "true"
       LL_RATE_LIMIT_ENABLED: ${LL_RATE_LIMIT_ENABLED:-true}
       LL_RATE_LIMIT_DEFAULT_PER_MIN: ${LL_RATE_LIMIT_DEFAULT_PER_MIN:-120}

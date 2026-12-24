@@ -26,9 +26,9 @@ from ..config import (
     Settings,
     get_settings,
     normalize_llm_api_style,
-    parse_llm_extra_headers,
 )
 from ..observability.metrics import observe_llm
+from .llm_config import EffectiveLlmConfig, resolve_llm_config
 from .schema import responses_strict_schema
 
 # Serialize chat calls inside one worker process (llama-server itself is single-slot).
@@ -466,19 +466,29 @@ def parse_llm_json(content: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def build_provider(settings: Settings) -> LlmProvider | None:
-    """Return a provider for the configured mode, or None when the LLM tier is disabled."""
-    if settings.extraction_mode == "never" or not settings.llm_base_url.strip():
+def build_provider_from_config(
+    cfg: EffectiveLlmConfig, *, max_retries: int = 1
+) -> OpenAICompatibleProvider | None:
+    """Construct a provider from an effective config; None when the URL is blank."""
+    if not cfg.base_url.strip():
         return None
     return OpenAICompatibleProvider(
-        settings.llm_base_url,
-        settings.llm_model,
-        api_key=settings.llm_api_key,
-        max_retries=settings.llm_max_retries,
-        api_style=settings.llm_api_style,
-        extra_headers=parse_llm_extra_headers(settings.llm_extra_headers),
-        session_id=settings.llm_session_id,
+        cfg.base_url,
+        cfg.model,
+        api_key=cfg.api_key,
+        max_retries=max_retries,
+        api_style=cfg.api_style,
+        extra_headers=dict(cfg.extra_headers),
+        session_id=cfg.session_id,
     )
+
+
+def build_provider(settings: Settings) -> LlmProvider | None:
+    """Return a provider for the configured mode, or None when the LLM tier is disabled."""
+    if settings.extraction_mode == "never":
+        return None
+    cfg = resolve_llm_config(settings)
+    return build_provider_from_config(cfg, max_retries=settings.llm_max_retries)
 
 
 __all__ = [
@@ -486,5 +496,6 @@ __all__ = [
     "LlmResult",
     "OpenAICompatibleProvider",
     "build_provider",
+    "build_provider_from_config",
     "parse_llm_json",
 ]

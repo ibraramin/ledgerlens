@@ -353,6 +353,7 @@ def test_llm_queue_dispatch_eager_and_unavailable_fallback(
 ) -> None:
     settings = get_settings()
     monkeypatch.setattr(settings, "llm_queue_enabled", True)
+    monkeypatch.setattr(settings, "extraction_mode", "always")
     provider = OpenAICompatibleProvider("http://127.0.0.1:9/v1", "qwen-test", max_retries=0)
 
     class StubQueueProvider:
@@ -372,7 +373,11 @@ def test_llm_queue_dispatch_eager_and_unavailable_fallback(
         def close(self) -> None:
             return None
 
-    monkeypatch.setattr(llm_tasks_module, "OpenAICompatibleProvider", StubQueueProvider)
+    monkeypatch.setattr(
+        llm_tasks_module,
+        "build_provider_from_config",
+        lambda *_args, **_kwargs: StubQueueProvider(),
+    )
     result = provider.extract_json(
         system="sys", user="usr", schema={"type": "object"}, timeout_s=5.0
     )
