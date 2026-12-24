@@ -1,18 +1,29 @@
 # Active Context (rolling memory)
 
 ## Current task
-**P8 delivery COMPLETE (2026-12-24).** Public repo https://github.com/ibraramin/ledgerlens · Pages
-https://ibraramin.github.io/ledgerlens/ · release/tag `v1.0.0` at `8ecba20` (walkthrough MP4,
-7,011,618 B, sha256 `ef19ea0a…`). Final local gate **PASS 6/6** at `8ecba20`
-(`/var/tmp/opencode/gates/gate-20261224-111443.log`): 315 backend tests (53.16 s), 326 web tests /
-26 files, Playwright live 10 + demo 1, delivery_check `--local` 89 checks, eval + benchmark drift
-checks. Hosted CI green: `51515936620` @`8ecba20`, `51517056930` @`2193262` (backend 313 passed +
-2 fastembed skips; web green). Pages `51513736048` success @`21ea4ac`; deployed demo E2E passed +
-observer PASS; `delivery_check --live` **PASS (102 checks)** at `8ecba20` and `2193262`. Panels:
-round 1 R1 CHANGES_REQUESTED (fixed `8ecba20`), R2/Q1/Q2 APPROVE; post-fix re-review R1/R2/R3
-APPROVE, Q3 CHANGES_REQUESTED → fixed `3283aa4` → Q3 re-review APPROVE. Post-close CI
-`51518072104` green @`3283aa4`; `delivery_check --live` PASS (102 checks) @`3283aa4`. No
-blockers; submission delivered.
+**v1.1 docs stage DONE (2026-12-24, post-release branch `feat/v1.1-provider-vision`, code tip
+`85b06df`; phase stays P8-complete).** Documented generic OpenAI-compatible LLM provider
+(`70329de`), selectable OCR engines `rapidocr` default | `glm_ocr` | `paddleocr_vl` with per-page
+fallback (`cc1e156`, ADR-0006), HTML-table fix (`d66ea47`), strict Responses schema (`85b06df`),
+vision probe (`def371d`) and the verified ablation: specialist OCR 145 docs — RapidOCR stays
+default (SROIE 0.2025/0.2152, synthetic 0.9972, table 44/45); GLM post-fix table 22/45 (0/45
+before); Paddle 2/45. Cloud text LLM on the 180-doc sample are **incomplete passes** (DeepSeek
+0.7063/0.7968/table 60/90 with 33 hybrid invocations; Muse v2 0.6793/0.7763/table 59/90 with 2;
+local Qwen P7 baseline 0.797/0.859/71.1% with 126); vision probes DeepSeek 2/30, Muse v2 0/30
+(`empty_content`; pre-fix 30× HTTP 400). Cloud iteration stopped; root cause unresolved (worker
+logs torn down). Updated: `docs/EVALUATION.md` v1.1 section (outside rendered block), README,
+PIPELINES, AI_DISCLOSURE, ADR-0006, `docs/evidence/v11/RUNBOOK.md` (executed), CHANGELOG, state,
+handoff. Verified subset tests at `85b06df`: 53 / 67 / 24 / 10 passed; ruff clean. Raw artifacts
+local-only under `/var/tmp/opencode/v11/` (not committed). Full-suite gate + review panel +
+merge/push pending for orchestrator.
+
+## Previous milestone: P8 delivery COMPLETE (2026-12-24)
+Public repo https://github.com/ibraramin/ledgerlens · Pages https://ibraramin.github.io/ledgerlens/ ·
+release/tag `v1.0.0` at `8ecba20` (walkthrough MP4, 7,011,618 B, sha256 `ef19ea0a…`). Final local
+gate **PASS 6/6** at `8ecba20` (`/var/tmp/opencode/gates/gate-20261224-111443.log`): 315 backend
+tests, 326 web tests, Playwright live 10 + demo 1, delivery_check `--local` 89 checks, eval +
+benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4ac`;
+`delivery_check --live` PASS 102 checks; all panel lanes APPROVE. Submission delivered.
 
 ## Project
 - Repo: `/home/shafin/projects/ledgerlens` · branch `main` · remote `origin`
@@ -45,16 +56,23 @@ blockers; submission delivered.
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- None — delivery complete; close commit pushed after this file.
+- v1.1 branch `feat/v1.1-provider-vision` docs stage done (this commit); not pushed/merged.
 
 ## Next (in order)
-1. Nothing required for submission. Optional follow-ups only: pin Actions by commit SHA, clean
-   supporting screenshots, human-narrated walkthrough, branch protection on `main`. Hosted backend
-   stays out of scope (ADR-0004).
+1. Orchestrator: full-suite gate on the v1.1 branch tip, parallel review panel
+   (≥2 `@reviewer` + ≥2 `@requirements-reviewer`), reconcile findings, merge/push decision.
+2. If cloud/vision iteration resumes: retain worker logs before stack teardown, diagnose the
+   DeepSeek `DecodingError` / empty-content vision failures, repeat runs before comparative claims.
+3. Optional (from v1.0.0): pin Actions by commit SHA, clean supporting screenshots, human-narrated
+   walkthrough, branch protection on `main`. Hosted backend stays out of scope (ADR-0004).
 
 ## Blockers / holds
-- None blocking. Holds: never commit datasets/secrets/models (`eval/data`, `deploy/.env`, models
-  gitignored); static Pages demo only; no force-push; compose stack down; llama-server stopped.
+- None blocking v1.1 docs. Pending for orchestrator: full-suite gate + review panel + merge/push.
+- v1.1 residuals: cloud passes incomplete (33 / 2 hybrid invocations; root cause unresolved),
+  vision probes empty (28/30 and 30/30), Ollama GLM ~291 s/page note unverified (no log), single
+  seed-42 runs; raw artifacts local-only cannot be re-audited outside this host.
+- Holds: never commit datasets/secrets/models (`eval/data`, `deploy/.env`, models gitignored);
+  static Pages demo only; no force-push; compose stack down; llama-server stopped.
 - P8 residuals (non-blocking): mutable major action tags + Node 20 deprecation warnings; live
   checks status-level (tag ancestry + latest CI on HEAD + latest Pages success; Pages run is
   @`21ea4ac`); no branch protection/custom domain; walkthrough has transient loading/filter

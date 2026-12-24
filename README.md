@@ -26,16 +26,23 @@ reconciliation, search and performance are measured from committed artifacts, no
 
 - **Ingestion & parsing** — PDF (digital text layer + OCR for scanned pages), JPG/JPEG, PNG,
   multi-page TIFF, XLSX/XLS and CSV. RapidOCR (PP-OCRv6 small ONNX, CPU) with preprocessing
-  (upscale, deskew, conditional denoise) and per-page caching. Flat "one row per invoice"
-  spreadsheets become multiple records per doc. SHA-256 dedupe plus perceptual/fuzzy near-duplicate
-  flags. Hostile/corrupt files end as structured `failed` documents with error codes, never crashes.
+  (upscale, deskew, conditional denoise) and per-page caching. **v1.1:** OCR engines are selectable
+  via env — `LL_OCR_ENGINE=rapidocr` (default) | `glm_ocr` | `paddleocr_vl` — with a per-page
+  fallback chain (`LL_OCR_ENGINE_FALLBACK`, default `rapidocr`; remote engines need an
+  operator-configured OpenAI-compatible/Ollama vision endpoint and are opt-in). Flat "one row per
+  invoice" spreadsheets become multiple records per doc. SHA-256 dedupe plus perceptual/fuzzy
+  near-duplicate flags. Hostile/corrupt files end as structured `failed` documents with error codes,
+  never crashes.
 - **Tiered extraction with evidence** — deterministic v1 extractor (label-anchored, layout/table
   heuristics, spreadsheets) always runs. In `auto` mode local Qwen3-4B-Instruct-2507 Q4_K_M via
   llama.cpp is called only when OCR share is high, core coverage is low, or line items are
   missing/inconsistent. Fusion is field-level and evidence-gated: an LLM value is accepted only if
   its cited line resolves to a real page bbox and the text supports the typed value; the LLM never
   erases a deterministic value. With no LLM running, deterministic extraction still completes every
-  document (with a fallback warning).
+  document (with a fallback warning). **v1.1:** the provider is a generic OpenAI-compatible client —
+  any endpoint/model can be selected via env (`LL_LLM_BASE_URL`/`MODEL`/`API_KEY`,
+  `LL_LLM_API_STYLE=chat_completions` or `responses`, optional extra headers/session id); local
+  Qwen via llama.cpp remains the default and no vendor is hardwired.
 - **Validation & review** — all 18 spec rules in one registry (required fields, date/currency/format
   checks, line-item math, subtotal/total/tax-rate checks, cross-document duplicates, low confidence,
   low OCR quality, unreadable pages, no-extraction, reconciliation-driven `CROSS_DOC_MISMATCH`) with
@@ -239,6 +246,23 @@ p95 target.
 
 Benchmark spreads vary with host load; earlier committed runs are listed in `docs/BENCHMARKS.md`.
 
+### v1.1 ablation — selectable OCR engines and cloud providers (2026-12-24, branch work)
+
+Post-v1.0.0 ablation on branch `feat/v1.1-provider-vision`; P7 headline numbers above are unchanged.
+- **Specialist OCR (145 docs = SROIE 100 + synthetic scans 45):** RapidOCR stays default (SROIE
+  0.2025 exact / 0.2152 F1, synthetic 0.9972, table 44/45); GLM-OCR after the HTML-table fix
+  (22/45 tables, synthetic 0.4916) and PaddleOCR-VL (2/45 tables, synthetic 0.8663) did not beat it.
+- **Cloud text LLM on the 180-doc hybrid sample (P7 local-Qwen baseline: 0.797 exact / 0.859 F1 /
+  table 71.1% with 126 hybrid invocations):** DeepSeek V4.1 Flash 0.7063 / 0.7968 / table 60/90 with
+  only 33 hybrid invocations; Muse Ember 1.1 v2 0.6793 / 0.7763 / table 59/90 with only 2 — both
+  **incomplete passes** (most docs stayed deterministic), so not comparable to the baseline.
+- **Vision probes (30 SROIE docs, image-direct):** DeepSeek 2/30 completed (28 empty responses);
+  Muse Ember 1.1 0/30 (30 empty responses after the strict Responses-schema fix; pre-fix 30×
+  HTTP 400).
+- Methods, tables, limits and traceability: [docs/EVALUATION.md](docs/EVALUATION.md#v11-ablation--selectable-ocr-engines-and-cloud-providers-2026-12-24)
+  · runbook [docs/evidence/v11/RUNBOOK.md](docs/evidence/v11/RUNBOOK.md) · ADR-0006. Raw artifacts
+  live only under `/var/tmp/opencode/v11/` (not committed).
+
 Artifacts: [docs/EVALUATION.md](docs/EVALUATION.md) · [docs/BENCHMARKS.md](docs/BENCHMARKS.md) ·
 [eval/reports/eval-latest.json](eval/reports/eval-latest.json) ·
 [docs/evidence/p7/VERIFICATION.md](docs/evidence/p7/VERIFICATION.md) · charts in `docs/assets/eval/`.
@@ -279,7 +303,7 @@ eval/        datasets/, synth/ (generator), harness/, reports/, search_eval_synt
 scripts/     setup_models.sh, start_llm.sh, eval.sh, bench.sh, checks, smokes, gates/, lib/
 docs/        NORTH-STAR, spec, plans/, adr/, ARCHITECTURE, SCHEMA, PIPELINES, PROMPTS, EVALUATION,
              BENCHMARKS, TESTING, SECURITY, AI_DISCLOSURE, WALKTHROUGH, DELIVERABLES, openapi.json,
-             evidence/p1..p8/, assets/{screenshots,eval}/
+             evidence/p1..p8/, evidence/v11/RUNBOOK.md, assets/{screenshots,eval}/
 state/       session-state.json, handoff (project memory)
 ```
 

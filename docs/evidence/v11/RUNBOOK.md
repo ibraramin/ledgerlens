@@ -1,8 +1,30 @@
-# v1.1 Evaluation Runbook (prep — no benchmark results yet)
+# v1.1 Evaluation Runbook
 
-Status: **harness prepared, passes not yet executed** (no cloud calls, no GPU/model
-servers, no full runs were part of this prep). This file records the exact, reproducible
-commands for each v1.1 pass. Results, numbers and docs updates are a later stage.
+Status: **EXECUTED (2026-12-24, branch `feat/v1.1-provider-vision`, HEAD `85b06df` when the last
+pass ran).** This file originally recorded prep-time commands (commit `e37c761`); the command blocks
+below are kept unchanged. The vision probe that Pass 3 only specified at prep time was built in
+`def371d` (`eval/harness/vision_probe.py` + `tests/test_vision_probe.py`), and the strict
+Responses-schema fix landed in `85b06df` (`ai/schema.py::responses_strict_schema`). Results, tables
+and limitations are in `docs/EVALUATION.md` → “v1.1 ablation — selectable OCR engines and cloud
+providers (2026-12-24)”. Raw artifacts are local-only under `/var/tmp/opencode/v11/` and are **not
+committed**; worker logs inside the isolated eval stack were torn down and not retained.
+
+| Pass | Commit | Raw result file (under `/var/tmp/opencode/v11/`) | One-line outcome |
+|---|---|---|---|
+| Pass 1 — DeepSeek V4.1 Flash `chat_completions` (180-doc hybrid sample) | `d66ea47` | `cloud-deepseek-v4.1-flash-raw.json` | 180/180 completed, 0 failures, **incomplete pass**: only 33 hybrid invocations; macro exact 0.7063 / F1 0.7968 / table 60/90; wall 1760.09 s. |
+| Pass 2 — Muse Ember 1.1 `responses` (pre-fix) | `d66ea47` | `cloud-muse-ember-1.1-raw.json` | 180/180 completed, 0 failures, **0 hybrid invocations** (all deterministic); superseded by v2 after the schema fix (probe showed Responses HTTP 400 `additionalProperties`; `probe_muse_schema.out`). |
+| Pass 2b — Muse Ember 1.1 v2 `responses` (after schema fix) | `85b06df` | `cloud-muse-ember-1.1-v2-raw.json` | 180/180 completed, 0 failures, **incomplete pass**: only 2 hybrid invocations; macro exact 0.6793 / F1 0.7763 / table 59/90; wall 948.67 s. Same flags as Pass 2 with `--label muse-ember-1.1-v2 --out …/cloud-muse-ember-1.1-v2-raw.json`. |
+| Pass 3 — vision probe, DeepSeek (30 SROIE docs, image-direct) | `d66ea47` | `vision-deepseek-sroie30.json` | 2/30 completed, 28 `PARSE_ERROR` `empty_content` (HTTP 200); wall 461.65 s; log `vision-deepseek.log` EXIT=1 (unexpected failures). |
+| Pass 3b — vision probe, Muse v2 (30 SROIE docs) | `85b06df` | `vision-muse-sroie30-v2.json` | 0/30 completed, 30 `PARSE_ERROR` `empty_content` (HTTP 200); wall 217.06 s; log `vision-muse2.log` EXIT=1. |
+| Pass 3c — vision probe, Muse pre-fix (30 SROIE docs) | `d66ea47` | `vision-muse-sroie30.json` | 0/30 completed, 30 `HTTP_400` (strict-schema rejection); wall 61.53 s; log `vision-muse.log` EXIT=1. |
+| Pass 4a — `glm_ocr` (145 docs, pre-fix) | `def371d` | `ocr-glm-sroie100-synth45-raw.json` | 145/145 completed, 0 failures; SROIE 0.1958/0.2022, synthetic 0.4888/0.6496, table **0/45**; wall 675.86 s. |
+| Pass 4a-fix — `glm_ocr` rerun after HTML-table fix | `d66ea47` | `ocr-glm2-sroie100-synth45-raw.json` | 145/145 completed, 0 failures; SROIE 0.1958/0.2022, synthetic 0.4916/0.6516, table **22/45**; wall 522.18 s. |
+| Pass 4b — `paddleocr_vl` | `def371d` | `ocr-paddle-sroie100-synth45-raw.json` | 145/145 completed, 0 failures; SROIE 0.0400/0.0675, synthetic 0.8663/0.8740, table 2/45; wall 1152.54 s. |
+| Pass 4c — `rapidocr` baseline | `def371d` | `ocr-rapidocr-sroie100-synth45-raw.json` | 145/145 completed, 0 failures; SROIE 0.2025/0.2152, synthetic 0.9972/0.9972, table 44/45; wall 185.37 s. |
+
+Networking note that still applies: the specialist OCR passes ran against local host vision servers
+(`127.0.0.1`), not the cloud; cloud calls were the text-LLM hybrid sample and the 30-doc vision probe
+(public/synthetic documents only).
 
 Working directory is the repo root (`/home/shafin/projects/ledgerlens`). Do not commit
 keys, env files, raw/dataset artifacts or models; do not push from this stage.
@@ -165,7 +187,14 @@ bash scripts/eval.sh --suite all --cloud-llm \
 `input`, and `text.format.json_schema`; the provider is preflighted to reject any other
 style value before containers start.
 
-## Pass 3 — Cloud vision probe on 30 SROIE docs — **NOT SUPPORTED as image-direct field extraction**
+## Pass 3 — Cloud vision probe on 30 SROIE docs — **NOT SUPPORTED as image-direct field extraction** *(prep status; probe now built and executed)*
+
+> **Update (executed, `def371d` + `85b06df`):** the harness-only probe was implemented as
+> `eval/harness/vision_probe.py` (`python -m eval.harness.vision_probe --suite all --hybrid-sample
+> --corpus sroie --api-style chat_completions|responses --out …`, env from `LL_LLM_*`) and executed
+> for DeepSeek (`vision-deepseek-sroie30.json`) and Muse pre-fix/v2 (`vision-muse-sroie30.json`,
+> `vision-muse-sroie30-v2.json`); outcomes are in the Status table at the top. The prep analysis
+> below is retained as history.
 
 Status check (code as of this prep):
 
@@ -184,7 +213,7 @@ Do not mislabel a text-LLM pass as a vision probe. (If a text-only SROIE diagnos
 ever useful, `--suite all --hybrid-sample --corpus sroie --cloud-llm` runs 30 SROIE docs
 through OCR→text→cloud LLM, but it is not image-direct.)
 
-### Smallest extension to support it (spec only — not built)
+### Smallest extension to support it (spec only — implemented later in `def371d`)
 
 A harness-local probe that bypasses the API pipeline, leaving production code untouched:
 

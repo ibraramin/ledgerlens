@@ -95,7 +95,8 @@ model was trained or fine-tuned for this project.
 | Invoice/receipt extraction (Tier B, optional tier) | **Qwen3-4B-Instruct-2507 Q4_K_M** GGUF (`unsloth/Qwen3-4B-Instruct-2507-GGUF`) | Served by **llama.cpp** `llama-server` (OpenAI-compatible `/v1/chat/completions`, `response_format: json_schema`, `--jinja`, single slot); host-native CUDA by default via `scripts/start_llm.sh` (no compose service/profile is defined for it — `docs/ARCHITECTURE.md`) |
 | Embeddings (search) | **embeddinggemma-300m** (`google/embeddinggemma-300m`, 768-d) | fastembed ONNX; hash-based fallback exists when models are absent |
 | Reranker (optional search rerank, top 25) | **bge-reranker-base** (`BAAI/bge-reranker-base`) | fastembed cross-encoder; lexical fallback exists |
-| OCR | **RapidOCR** with bundled **PP-OCRv6 small ONNX** models | onnxruntime CPU, no system dependencies |
+| OCR | **RapidOCR** with bundled **PP-OCRv6 small ONNX** models (default) | onnxruntime CPU, no system dependencies |
+| OCR (optional, v1.1) | **GLM-OCR** or **PaddleOCR-VL** (operator-supplied vision model) | Selected via `LL_OCR_ENGINE=glm_ocr|paddleocr_vl` against an operator-configured OpenAI-compatible `/v1` or Ollama endpoint (`LL_OCR_VLM_*`); not used by default; per-page fallback to RapidOCR (`LL_OCR_ENGINE_FALLBACK`, default `rapidocr`) |
 
 Key properties:
 
@@ -107,6 +108,17 @@ Key properties:
   and the default compose stack is local-only (`127.0.0.1`). An optional cloud adapter slot exists as
   a provider interface but is never required and is not configured by default. Data stays on the
   machine by default.
+- **Selectable provider and OCR engines (v1.1, ADR-0006) are opt-in.** The same
+  `OpenAICompatibleProvider` can target any OpenAI-compatible endpoint/model through env
+  (`LL_LLM_BASE_URL`, `LL_LLM_MODEL`, `LL_LLM_API_KEY`, `LL_LLM_API_STYLE` = `chat_completions` or
+  `responses`, optional `LL_LLM_EXTRA_HEADERS`/`LL_LLM_SESSION_ID`); the production default remains
+  local Qwen3-4B via llama.cpp. OCR engines `glm_ocr` and `paddleocr_vl` are optional additions next
+  to the default `rapidocr`, with per-page fallback to RapidOCR. When a remote engine/LLM is
+  configured, document text or rendered page images are sent to that endpoint — the operator opts in.
+  During v1.1 evaluation only, cloud **text-LLM** and cloud **vision-probe** calls were made against
+  public (SROIE) and project-synthetic documents; no private documents were sent and no cloud calls
+  occur in the default offline configuration. Evaluation results and limits are in
+  `docs/EVALUATION.md` (v1.1 section).
 - **Weights are not in git.** `scripts/setup_models.sh` downloads models once into
   `~/models/ledgerlens` (gitignored) with SHA-256 verification for the pinned llama.cpp `b13604`
   release tarballs and the Qwen GGUF (SHA-256

@@ -253,3 +253,144 @@ Table exact match: deterministic 63.9%, hybrid 71.1%.
 - Hybrid pass: **180 completed / 0 failures** on the pre-registered sample; 126 docs used the
   live Qwen3-4B hybrid tier and 54 were deterministic-only (digital/simple documents skipped by
   the auto policy). The dedicated `llm` queue and evidence gate were exercised end to end.
+
+## v1.1 ablation — selectable OCR engines and cloud providers (2026-12-24)
+
+Post-v1.0.0 branch work (`feat/v1.1-provider-vision`, HEAD `85b06df`): a first bounded attempt to
+test whether specialist vision OCR engines or cloud text LLMs improve the public-dataset accuracy
+above — **all P7 numbers above are unchanged**. Engine/provider selection is configuration-only
+(ADR-0006): `LL_OCR_ENGINE=rapidocr|glm_ocr|paddleocr_vl` with `LL_OCR_ENGINE_FALLBACK` (default
+`rapidocr`), and the generic OpenAI-compatible LLM client (`LL_LLM_BASE_URL`/`MODEL`/`API_KEY`,
+`LL_LLM_API_STYLE=chat_completions|responses`). Every number below was computed from the raw
+`ledgerlens-eval-raw/1` JSON files under `/var/tmp/opencode/v11/` (seed 42; raw files are
+**local-only and not committed**); tables cite the exact file and commit. Successful cloud passes
+are **incomplete** (see invocation counts) and are not comparable to the local-Qwen baseline.
+
+### (a) Specialist OCR engines — 145 docs (SROIE 100 + synthetic scans 45)
+
+All runs: deterministic extraction only (`--ocr-pass` forces `LL_EXTRACTION_MODE=never`),
+`LL_OCR_ENGINE_FALLBACK=` blank (pure engine, no fallback), 145/145 completed, 0 failures.
+
+| Engine (raw file) | Commit | SROIE macro exact / F1 | Synthetic 45 macro exact / F1 | Table exact (of 45) | Wall (s) | s/doc | Page processing p50 / p95 (ms) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `rapidocr` — `ocr-rapidocr-sroie100-synth45-raw.json` | `def371d` | 0.2025 / 0.2152 | 0.9972 / 0.9972 | **44/45 (97.8%)** | 185.37 | 1.278 | 2,230 / 4,439 |
+| `glm_ocr` pre-fix — `ocr-glm-sroie100-synth45-raw.json` | `def371d` | 0.1958 / 0.2022 | 0.4888 / 0.6496 | 0/45 (0.0%) | 675.86 | 4.661 | 8,192 / 15,027 |
+| `glm_ocr` post-fix (`glm2`) — `ocr-glm2-sroie100-synth45-raw.json` | `d66ea47` | 0.1958 / 0.2022 | 0.4916 / 0.6516 | **22/45 (48.9%)** | 522.18 | 3.601 | 6,629 / 10,467 |
+| `paddleocr_vl` — `ocr-paddle-sroie100-synth45-raw.json` | `def371d` | 0.0400 / 0.0675 | 0.8663 / 0.8740 | 2/45 (4.4%) | 1,152.54 | 7.949 | 15,458 / 25,569 |
+
+Findings:
+
+- **RapidOCR stays the default.** It gave the highest accuracy on both subsets and the only high
+  table-exact rate, and it was ~2.8–6.2× faster per doc than the remote engines. It is also the only
+  engine whose y-grouped reconstruction keeps **spatial row/column geometry** (column runs with
+  gap-aware spaces, `ai/ocr.py`), which the deterministic extractor depends on for line items and
+  column-aligned totals; the remote engines return plain lines with `conf=None`.
+- **GLM-OCR HTML-table fix (0 → 22/45).** GLM-OCR returns HTML/markdown tables; before `d66ea47`
+  table-exact was **0/45** (markdown separator rows/pipes left the column rows unparsed). The fix in
+  `ai/ocr_vlm.py` converts HTML table cells to column runs and line breaks (`_html_tables_to_lines`,
+  `markdown_to_lines`), lifting synthetic macro exact 0.4888 → 0.4916 and table exact to 22/45.
+  SROIE stayed low (0.1958) because the engine often answers SROIE receipts with prose summaries
+  rather than layout lines (e.g. `/var/tmp/opencode/v11/probe-glm_ocr-sroie-12-X51005301666.txt`) —
+  it needs a layout/receipt treatment to compete.
+- **PaddleOCR-VL emits one cell per line.** The probe output puts each table cell on its own line
+  (`Description / Qty / Unit Price / Amount / Tax % / Network switch / 2 / ...`), so the
+  deterministic row/table parser can only assemble 2/45 tables (4.4%) despite strong scalar accuracy
+  on synthetic (0.8663). It needs a row-assembly/layout pipeline; it is also the slowest
+  (7.95 s/doc wall; 15.5 s p50 processing).
+- **GLM runtime note.** The measured GLM runs were served by llama.cpp (`llama-glm.log`,
+  `llama-glm2.log`): model load ≈3.0 s and first request ≈3.3 s cold (`llama-glm2.log`; pre-fix
+  log ≈5.8 s load), ~2–3.4 s per page steady-state. An earlier Ollama-served GLM attempt was far
+  slower per page (~291 s/page — run-lane note, **no log retained; not used as evidence**), so GLM
+  measurements use llama.cpp. Counts themselves (tokens/s etc.) are in the raw logs, not repeated
+  here.
+
+### (b) Cloud text LLM — 180-doc pre-registered hybrid sample (INCOMPLETE PASSES)
+
+All three runs use the same seed-42 180-doc sample (`--cloud-llm`: 120 public + 60 synthetic,
+including the 5 injection docs); cloud runs used `LL_EXTRACTION_MODE=auto` and `worker-llm` on
+host networking, finished 180/180 completed with 0 failures, and write raw JSON only. The **hybrid
+invocation count** is the number of documents whose extraction provider is `hybrid`
+(`LLM → fusion`); the rest stayed deterministic. Local Qwen is the P7 baseline and is quoted from
+the rendered results block above (not recomputed).
+
+| Run (raw file) | API style / commit | **Hybrid invocations** (of 180) | Macro exact | Macro F1 | Table exact (of 90) | Wall (s) | Status |
+|---|---|---:|---:|---:|---:|---:|---|
+| Local Qwen3-4B via llama.cpp (P7 baseline; `eval/reports/eval-latest.json`) | `chat_completions` · `004dc20` | **126** (54 deterministic) | 0.797 | 0.859 | 71.1% | — | Complete |
+| DeepSeek V4.1 Flash — `cloud-deepseek-v4.1-flash-raw.json` | `chat_completions` · `d66ea47` | **33** (147 deterministic) | 0.7063 | 0.7968 | 60/90 (66.7%) | 1,760.09 | ⚠ **incomplete** |
+| Muse Ember 1.1 v2 — `cloud-muse-ember-1.1-v2-raw.json` | `responses` · `85b06df` | **2** (178 deterministic) | 0.6793 | 0.7763 | 59/90 (65.6%) | 948.67 | ⚠ **incomplete** |
+
+- **These cloud passes do not beat or fairly compare to the local baseline.** With 33 (DeepSeek)
+  and 2 (Muse) hybrid invocations versus 126 for P7 Qwen, most documents were extracted
+  deterministically; both cloud overall scores sit between the P7 deterministic baseline on the
+  shared sample (0.679 exact / 0.776 F1 / 65.6% table) and the local-Qwen hybrid result. Treat them
+  as incomplete passes, not as head-to-head model comparisons.
+- **Why only a few hybrid invocations — unresolved.** The raw JSON shows all 180 docs completed,
+  0 failures and no per-doc error codes for the deterministic ones, but worker logs were torn down
+  with the isolated eval stack, so the exact skipped/failed-LLM cascade cannot be reconstructed.
+  A diagnostic probe on the worst 9-page ConfBench chunk (`probe_full_worstchunk.out`) recorded HTTP
+  200 responses with non-empty content for DeepSeek at both `max_tokens` 1536 and 4096, yet the
+  client surfaced `llm_transport_error:DecodingError` (for Muse, pre-fix HTTP 400 — see below). We
+  are not claiming a root cause; the item is tracked as unfinished.
+- **Responses-schema bug, diagnosis and fix (`85b06df`).** The Responses API rejected the shared
+  schema with HTTP 400 `"'additionalProperties' is required to be supplied and to be false."`
+  (`probe_full_worstchunk.out`, `probe_muse_schema.out`: original schema problem
+  `root.properties.field_refs: additionalProperties={'type': 'array', ...}`). `ai/schema.py` now
+  derives `responses_strict_schema()`: every object node `additionalProperties: false` and
+  `field_refs` enumerated to the 13 scalar field paths (all required, no open-ended map). The probe
+  confirmed the derived variant was accepted (HTTP 200, 13 `field_refs` keys, canonicalization OK;
+  `probe_muse_schema.out`). It is used by `ai/llm.py` (`responses` style) and the vision probe.
+- **After the fix, Muse v2 still made only 2 hybrid invocations** (raw file at `85b06df`; the
+  pre-fix pass `cloud-muse-ember-1.1-raw.json` at `d66ea47` had 0 hybrid invocations) — the
+  incomplete pass remains unresolved, and cloud iteration was stopped after this run.
+
+### (c) Cloud vision probes — 30 SROIE docs, image-direct
+
+Harness-only probe (`eval/harness/vision_probe.py`, added `def371d`): bypasses the API pipeline,
+renders page 1 at 150 DPI, sends one multimodal request with the app's system prompt and JSON
+schema, parses and scores with the harness metrics. (`--api-style chat_completions|responses`;
+raw files local-only.)
+
+| Model (raw file) | API style / commit | Completed | Failures | Failure mode | Wall (s) | Request latency p50 / p95 (ms) |
+|---|---|---:|---:|---|---:|---:|
+| DeepSeek V4.1 Flash — `vision-deepseek-sroie30.json` | `chat_completions` · `d66ea47` | **2/30** | 28 | `PARSE_ERROR` → `empty_content` (HTTP 200) | 461.65 | 14,474 / 22,410 |
+| Muse Ember 1.1 v2 — `vision-muse-sroie30-v2.json` | `responses` · `85b06df` | **0/30** | 30 | `PARSE_ERROR` → `empty_content` (HTTP 200) | 217.06 | 7,268 / 9,303 |
+| Muse Ember 1.1 pre-fix — `vision-muse-sroie30.json` | `responses` · `d66ea47` | 0/30 | 30 | `HTTP_400` (schema, 30×) | 61.53 | 1,614 / 3,766 |
+
+- With only 2 completed deepseek docs the probe is **not an accuracy benchmark**; those 2 results
+  (invoice_date exact 0.5, supplier_name exact 1.0 on 2 GT-present docs) are anecdotal. The signal
+  is that the tested cloud endpoints returned no parseable JSON content for direct image→field
+  extraction in 28/30 and 30/30 cases even with HTTP 200 responses. The pre-fix Muse run failed
+  before the model answered (schema 400); the strict-schema fix removed that error and revealed
+  the empty-content behavior. Root cause unresolved; cloud iteration stopped.
+
+### Methods, traceability and limitations
+
+- **Config is env-only.** Engine/provider selection needed no new vendor code: `LL_OCR_ENGINE`,
+  `LL_OCR_ENGINE_FALLBACK`, `LL_OCR_VLM_BASE_URL/MODEL/API_KEY` (`config.py`, `ai/ocr_vlm.py`,
+  `ai/ocr.py`), and `LL_LLM_BASE_URL/MODEL/API_KEY`, `LL_LLM_API_STYLE`,
+  `LL_LLM_EXTRA_HEADERS`, `LL_LLM_SESSION_ID` (`ai/llm.py`, `ai/schema.py`). Each pass sourced a
+  mode-600 env file kept outside the repo under `/var/tmp/opencode/v11/` (paths only; contents never
+  echoed or committed); `scripts/lib/v11_preflight.sh` fails fast with names only, and `scripts/eval.sh`
+  runs the isolated eval stack. Vision probes used `eval/harness/vision_probe.py` directly.
+- **What was sent to cloud.** The specialist-OCR passes ran against local host vision servers
+  (`127.0.0.1`), not the cloud. Cloud calls sent only public/synthetic documents: the 180-doc
+  hybrid sample (120 public + 60 project-synthetic) to the text-LLM endpoints, and the 30 SROIE
+  docs to the vision-probe endpoints. No private documents were sent. Production defaults remain
+  local/offline and no cloud key is required (ADR-0002, ADR-0006, `docs/AI_DISCLOSURE.md`).
+- **Raw artifacts are local-only.** All raw JSON, engine logs (`llama-glm*.log`) and probe outputs
+  are under `/var/tmp/opencode/v11/` and are **not committed** (dataset/artifact hold). Worker logs
+  inside the isolated compose stack were torn down and are not retained, which limits root-cause
+  analysis of the incomplete cloud passes. Tables above were computed from the raw JSON's
+  `results`/`documents`/`timing` with the committed harness metrics (`eval/harness/metrics.py`).
+- **Single run, no retries.** Each pass is one seed-42 run on one host; no confidence intervals,
+  no repeats, no tuning. GLM pre/post-fix rows differ only by `d66ea47`; the cloud Muse v2 row
+  differs from the schema-bug pass by `85b06df`. One diagnostic Ollama runtime observation is
+  explicitly marked unverified above.
+- **Code references:** `apps/api/ledgerlens/config.py` (`OCR_ENGINE_NAMES`, `LLM_API_STYLES`,
+  `normalize_ocr_engine*`, `parse_llm_extra_headers`), `apps/api/ledgerlens/ai/ocr_vlm.py`
+  (`GlmOcrEngine`, `PaddleOcrVlEngine`, `markdown_to_lines`, `engine_cache_identity`),
+  `apps/api/ledgerlens/ai/ocr.py` (`_run_ocr_pages_with_fallback`, `_build_remote_result`, cache
+  identity), `apps/api/ledgerlens/ai/llm.py` (`OpenAICompatibleProvider`, responses payload),
+  `apps/api/ledgerlens/ai/schema.py` (`responses_strict_schema`),
+  `eval/harness/vision_probe.py`, `scripts/lib/v11_preflight.sh`, `scripts/eval.sh`.
+  Runbook: `docs/evidence/v11/RUNBOOK.md`. Decision: `docs/adr/0006-selectable-ocr-engines-and-provider.md`.

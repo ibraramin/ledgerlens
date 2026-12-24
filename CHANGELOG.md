@@ -5,6 +5,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (2026-12-24 — v1.1 branch work: provider config, selectable OCR engines, benchmark ablation)
+- **Generic OpenAI-compatible LLM provider config** (`70329de`): `LL_LLM_API_STYLE`
+  (`chat_completions` default or `responses`), optional `LL_LLM_EXTRA_HEADERS` (JSON object,
+  invalid → `{}`), `LL_LLM_SESSION_ID` sent as `x-session-id` (generated when blank);
+  `OpenAICompatibleProvider` posts `/responses` with `instructions`/`input`/`text.format.json_schema`
+  for `responses`; the local llama.cpp Qwen3-4B defaults remain unchanged and no vendor is
+  hardwired. Config normalisers in `config.py` (`LLM_API_STYLES`, `normalize_llm_api_style`,
+  `parse_llm_extra_headers`), tests in `tests/test_llm.py`.
+- **Selectable OCR engines with per-page fallback** (`cc1e156`, ADR-0006): `LL_OCR_ENGINE` =
+  `rapidocr` (default) | `glm_ocr` | `paddleocr_vl`; `LL_OCR_ENGINE_FALLBACK` defaults to
+  `rapidocr` (blank disables); `LL_OCR_VLM_BASE_URL`/`MODEL`/`API_KEY` config. `ai/ocr_vlm.py`
+  adds GLM-OCR (OpenAI-compatible `/v1` chat or native Ollama `/api/chat`) and PaddleOCR-VL
+  (OpenAI-compatible chat), markdown/HTML-table/JSON-block parsing to OCR lines, cache identity
+  per engine/model/prompt/protocol; `ai/ocr.py` dispatches remote engines direct with the rendered
+  page PNG and records `engine_requested`/`engine_used`/`fallback`/`fallback_reason`.
+- **OCR HTML-table parsing fix** (`d66ea47`): GLM-OCR HTML/markdown table output is converted to
+  column runs and line breaks; v1.1 rerun lifted synthetic table exact from 0/45 to 22/45.
+- **Responses-API strict schema variant** (`85b06df`): `ai/schema.py::responses_strict_schema`
+  derives a schema with `additionalProperties: false` on every object and `field_refs` enumerated
+  over the 13 scalar field paths; used by `ai/llm.py` responses style and the vision probe. Fixes
+  the Responses HTTP 400 `additionalProperties` rejection; Muse v2 still returned only 2 hybrid
+  invocations (incomplete pass, unresolved).
+- **v1.1 eval prep + runbook** (`e37c761`): `scripts/eval.sh` `--cloud-llm` / `--ocr-pass` flags,
+  corpus/scanned/ID filters, `--label`/`--out`/`--dry-run`, `scripts/lib/v11_preflight.sh` key/URL
+  validation (names only), env pass-through, `tests/test_eval_v11.py`, `docs/evidence/v11/RUNBOOK.md`.
+- **Harness-only cloud vision probe** (`def371d`): `eval/harness/vision_probe.py` (render page 1 at
+  150 DPI, multimodal request with app prompt + schema for `chat_completions`/`responses`, score
+  with existing metrics, raw `ledgerlens-eval-raw/1` output) + `tests/test_vision_probe.py`.
+- **v1.1 ablation measured** (single seed-42 runs; raw artifacts local-only under
+  `/var/tmp/opencode/v11/`, not committed): specialist OCR on 145 docs (RapidOCR default retained:
+  SROIE 0.2025 exact / 0.2152 F1, synthetic 0.9972, table 44/45; GLM post-fix SROIE 0.1958,
+  synthetic 0.4916, table 22/45; PaddleOCR-VL SROIE 0.0400, synthetic 0.8663, table 2/45); cloud
+  text LLMs on the 180-doc hybrid sample were **incomplete passes** — DeepSeek V4.1 Flash 0.7063 /
+  0.7968 / table 60/90 with only 33 hybrid invocations, Muse Ember 1.1 v2 0.6793 / 0.7763 / table
+  59/90 with only 2 (local Qwen P7 baseline 0.797 / 0.859 / 71.1% with 126); vision probes completed
+  2/30 (DeepSeek, 28 `empty_content`) and 0/30 (Muse v2, 30 `empty_content`; pre-fix 30× HTTP 400).
+  Docs: `docs/EVALUATION.md` v1.1 section, README results summary, `docs/PIPELINES.md`,
+  `docs/AI_DISCLOSURE.md`, `docs/adr/0006-selectable-ocr-engines-and-provider.md`.
+
 ### Added (2026-12-24 — P8 delivery: docs, CI, Pages demo, walkthrough, release)
 - **Documentation set:** rewritten `README.md` (pitch, quickstart, measured results, deliverables,
   limitations); `docs/ARCHITECTURE.md` + Graphviz source/PNG/SVG (`docs/assets/architecture.*`,
