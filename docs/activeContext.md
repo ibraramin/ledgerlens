@@ -1,17 +1,19 @@
 # Active Context (rolling memory)
 
 ## Current task
-**v1.1 MERGED TO MAIN & PUSHED (2026-12-24, main `20cc825`, fast-forward `d294ff0..20cc825`;
-phase stays P8-complete).** Parallel review panel on `feat/v1.1-provider-vision` tip `20cc825`
-ALL APPROVE, zero blockers: R1 correctness rerun APPROVE, R2 contract/security rerun APPROVE, Q1
-scope APPROVED, Q2 evidence rerun APPROVED, R3 fresh confirmation APPROVE. Close commit
-(docs/state only) records verdicts + merge; `git push origin main` done (post-v1.0.0; tag
-`v1.0.0` untouched at `8ecba20`). Post-push CI + `scripts/delivery_check.sh --live` verified by
-the orchestrator. Non-blocking follow-ups only: legacy password-expansion pattern in
-`scripts/walkthrough.sh:95` / `scripts/smoke_extract.sh:42` (pre-existing, out of v1.1 diff
-scope); dead helper `_remaining_page_budget` (`ai/ocr.py`); reasoning-only Responses test
-suggestion; remote cache identity excludes endpoint host (ADR-0006 workaround: bump
-`ocr_vlm_prompt_version`).
+**v1.1 panel-nits DONE (2026-12-24, main `a418313` + docs/state close; phase stays
+P8-complete).** Founder-approved A+B bundle: `scripts/walkthrough.sh` writes the literal
+`${POSTGRES_PASSWORD}` for compose interpolation (escaped in its unquoted heredoc, as in
+`eval.sh`) + `chmod 600` (retained output now secret-free); `scripts/smoke_extract.sh` drops
+the `:-ledgerlens` default (base compose `:?` guard already fail-fasts) + `chmod 600` + rm
+override on cleanup; dead `_remaining_page_budget` deleted from `ai/ocr.py`; reasoning-only
+Responses test added (`test_responses_reasoning_only_output_is_invalid_json`). Gate: 378
+passed, ruff/mypy clean, eval drift OK, `delivery_check --local` 84 OK, `bash -n` 0 (logs
+`/var/tmp/opencode/v11-nits/`). Panel R1/R2/Q1/Q2-rerun/R3 APPROVE, zero blockers (first
+dispatch failed on an expired pinned-model key; preset-model rerun passed). Tag `v1.0.0`
+untouched. Remaining non-blocking: smoke trap-timing nit (trap set after override write —
+harmless literal-only file), remote cache identity excludes endpoint host (bump
+`ocr_vlm_prompt_version` if host changes), cloud diagnosis (option C, not taken).
 
 ## Closed previous stage — v1.1 panel blocker fixes DONE (2026-12-24, code commit `9990c85`)
 
@@ -68,18 +70,18 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- Nothing in progress. v1.1 merged to `main` at `20cc825` and pushed; close commit (docs/state
-  only) records panel approvals and merge.
+- Nothing in progress. v1.1 panel-nits follow-up committed on `main` at `a418313` (+ docs/state
+  close commit); panel all APPROVE, zero blockers.
 
 ## Next (in order)
-1. Optional follow-ups only (all non-blocking, from v1.1 panel): legacy password-expansion
-   pattern in `scripts/walkthrough.sh:95` / `scripts/smoke_extract.sh:42` (pre-existing, out of
-   v1.1 diff scope); dead helper `_remaining_page_budget` (`ai/ocr.py`); reasoning-only Responses
-   test suggestion; bump `ocr_vlm_prompt_version` when endpoint host changes (remote cache identity
+1. Optional follow-ups only (all non-blocking): move `smoke_extract.sh` EXIT trap before the
+   override write (R2 nit — currently a literal-only file can remain on very early exit);
+   bump `ocr_vlm_prompt_version` when the OCR-VLM endpoint host changes (remote cache identity
    excludes endpoint host). Orchestrator records post-push CI + `delivery_check --live` in the
    final report.
-2. If cloud/vision iteration resumes: retain worker logs before stack teardown, diagnose the
-   DeepSeek `DecodingError` / empty-content vision failures, repeat runs before comparative claims.
+2. If cloud/vision iteration resumes (option C, not taken): retain worker logs before stack
+   teardown, diagnose the DeepSeek `DecodingError` / empty-content vision failures, repeat
+   runs before comparative claims.
 3. From v1.0.0 (non-blocking): pin Actions by commit SHA, clean supporting screenshots,
    human-narrated walkthrough, branch protection on `main`. Hosted backend stays out of scope
    (ADR-0004).

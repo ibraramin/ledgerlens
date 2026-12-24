@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Fixed (2026-12-24 — v1.1 panel-nits follow-up, `a418313`)
+- **Compose override password handling**: `scripts/walkthrough.sh` now writes the literal
+  `${POSTGRES_PASSWORD}` (escaped in its unquoted heredoc, as in `scripts/eval.sh`) for compose
+  interpolation instead of expanding the secret into the override file; the override is
+  `chmod 600` (retained documented output, now secret-free). `scripts/smoke_extract.sh` drops
+  its `:-ledgerlens` fallback (base compose already requires `POSTGRES_PASSWORD`), `chmod 600`,
+  and removes its override file on cleanup.
+- **Dead code**: removed the unused `_remaining_page_budget` helper from `ai/ocr.py` (no callers).
+- **Test**: added `test_responses_reasoning_only_output_is_invalid_json` — a Responses reply
+  containing only reasoning items (even with valid JSON in `reasoning_text`) yields
+  `llm_invalid_json` with empty `raw_text`, never surfaced as assistant text.
+
 ### Added (2026-12-24 — v1.1 branch work: provider config, selectable OCR engines, benchmark ablation)
 *Merged to `main` 2026-12-24 (fast-forward `d294ff0..20cc825`; tag `v1.0.0` untouched).*
 - **Generic OpenAI-compatible LLM provider config** (`70329de`): `LL_LLM_API_STYLE`
