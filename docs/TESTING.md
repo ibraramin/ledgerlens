@@ -102,6 +102,10 @@ GitHub Actions workflows live in `.github/workflows/` (public repo `ibraramin/le
   https://ibraramin.github.io/ledgerlens/ (`pages: write`, `id-token: write`, `github-pages`
   environment). The deployed demo is verified with Playwright (`PW_DEPLOYED_URL=… PW_MODE=demo`)
   and the live checks in `scripts/delivery_check.sh --live`.
+- **Windows CI:** there is **no `windows-latest` job yet** — candidate only (Plan 09 B5; Tier B is
+  unverified). Docker on `windows-latest` runners runs Windows containers only, so the Linux compose
+  stack cannot be verified there; a Tier B compose check needs a real Windows host with Docker
+  Desktop ([docs/WINDOWS.md](WINDOWS.md)). The Ubuntu jobs above stay the only verified target.
 
 The smoke command `bash scripts/eval.sh --suite smoke` completes in under two minutes once images
 are built; it is not part of the hosted workflow (the full evaluation report is committed and

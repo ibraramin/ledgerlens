@@ -15,6 +15,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   and Tier C-lite (fully native but degraded). No code, CI or NORTH-STAR changes; ADR-0003/0004 not
   superseded.
 
+### Added (2026-12-26 — Windows Tier B B1+B2+B4: docs + PowerShell llama scripts + cross-platform web scripts)
+- **Tier B (founder-chosen) authoring, unverified on Windows:** `docs/WINDOWS.md` (Docker Desktop +
+  native `llama-server.exe` candidate path, B3/B6 verification checklist labelled NOT YET RUN),
+  `scripts/setup_models.ps1`/`scripts/start_llm.ps1` mirroring the `.sh` originals (GGUF sha256 pinned;
+  Windows zips unhashed — pin before B6), and `cross-env`/`rimraf` web scripts. No compose/API/CI/
+  NORTH-STAR changes; Linux/Docker remains the only verified target until a founder Windows-host run.
+
 ### Added (2026-12-25 — cloud LLM BYOK: env docs + in-app encrypted key entry)
 - **Bring your own cloud LLM key, two ways** (`457f531`, `81db375`, `d991522`): the `LL_LLM_*` env
   vars are now templated in `deploy/.env.example` and guided in the README (blank = today's local

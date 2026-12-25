@@ -109,6 +109,9 @@ make up                          # builds + starts db, redis, api, worker, worke
 > `scripts/lib/ensure_env.sh` first or compose stops on blank `LL_JWT_SECRET` / `LL_ADMIN_PASSWORD`.
 > The Postgres password in the example is the documented local-dev value; the DB is bound to `127.0.0.1:5433`.
 
+**Windows (candidate, unverified):** [`docs/WINDOWS.md`](docs/WINDOWS.md) — Tier B guide (Docker
+Desktop for the containers + native `llama-server.exe`); Linux/Docker remains the only verified target.
+
 **Open:**
 
 | Service | URL / port |
