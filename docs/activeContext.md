@@ -1,9 +1,25 @@
 # Active Context (rolling memory)
 
 ## Current task
-**Windows Tier C Phase 0 DONE (2026-12-25, docs-only commit `b937b3b` on main; phase stays
-P8-complete, tag v1.0.0 untouched).** Founder approved **Phase 0 only** (research/spec, no code;
-verification path = `windows-latest` CI). Delivered `docs/plans/09-windows-tierc.md` +
+**Windows Tier B B1+B2+B4 DONE (2026-12-26 on branch `feat/windows-tierb` @ `e4bb456`, NOT merged,
+NOT pushed; phase stays P8-complete, tag v1.0.0 untouched, ADR-0007 stays proposed).** Founder
+approved "Approve B1+B2+B4" (B3/B5/B6 deferred to a founder Windows host). Commits: `675c32b`
+(`scripts/setup_models.ps1` + `scripts/start_llm.ps1` mirroring the `.sh` originals incl. GGUF
+sha256, no invented Windows-zip hashes; `apps/web` cross-env/rimraf + lockfile) and `e4bb456`
+(`docs/WINDOWS.md` unverified-labelled, README link, `.env.example` comments, `docs/TESTING.md`
+CI note, `CHANGELOG.md` bullet) on top of clean `main` @ `1eeaeff`. Panel: R1 APPROVE, R2
+APPROVED, Q1 APPROVED, Q2 CHANGES_REQUESTED (evidence gaps) → fix batch (stale WINDOWS line,
+no-pwsh note, ps1 `-Stop` pidfile + `LL_LLM_LOG` fallback minors) → Q2 rerun APPROVED, R1 rerun
+APPROVE, R3 fresh confirmation APPROVE (non-blocking: pin Windows llama.cpp/cudart zip sha256
+before B6); zero unresolved blocking findings. Gates: `bash scripts/web_checks.sh` exit 0 (WEB
+CHECKS OK) + `bash scripts/delivery_check.sh --local` 84 OK; logs
+`/var/tmp/opencode/tierb/web_checks.log` and `/var/tmp/opencode/tierb/clean-rebuild.log`
+(CLEAN-OK→REBUILD-OK). PowerShell AST parse NOT run (no `pwsh` on the Linux host — disclosed in
+ps1 headers + `docs/WINDOWS.md`). No bash/compose/apps-api/NORTH-STAR/CI changes.
+
+## Closed previous stage — Windows Tier C Phase 0 DONE; founder chose Tier B (2026-12-25, docs-only commit `b937b3b` on main)
+Founder approved **Phase 0 only** (research/spec, no code; verification path = `windows-latest`
+CI). Delivered `docs/plans/09-windows-tierc.md` +
 `docs/adr/0007-windows-tierc-native-support.md` (proposed) + one CHANGELOG bullet. Verdict
 **NO-GO for Tier C strict**: `pg_search` has no native Windows build (upstream issue #2686 open;
 Plan 09 L27) and Celery prefork/signal time limits are unsupported on Windows (Plan 09 L30; solo
@@ -87,18 +103,17 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- Nothing in progress. Windows Tier C Phase 0 docs committed on `main` (`b937b3b` + this
-  state close); panel R1/R2/Q1/Q2/R3 APPROVE, zero blockers; founder decision pending (Tier B
-  vs Tier C-lite vs stop/defer). No Windows implementation approved or started.
+- Nothing in progress. Windows Tier B B1+B2+B4 committed on branch `feat/windows-tierb`
+  (`675c32b` + `e4bb456` + this state-close commit pending); **not merged, not pushed**; panel
+  all-approve after Q2/R1 reruns + fresh R3; B3/B5/B6 deferred to a founder Windows host.
 
 ## Next (in order)
-1. **Founder decision at Plan 09's approval gate: Tier B vs Tier C-lite vs stop/defer**
-   (`docs/plans/09-windows-tierc.md` L66-102; ADR-0007 proposed). Tier C strict is NO-GO
-   (`pg_search` no native Windows build, issue #2686; Celery prefork/signal limits unsupported).
-   No Windows implementation is approved or started; if a tier is chosen it is a separate burst
-   re-planned at that gate with a `windows-latest` CI smoke as the first step (Plan 09
-   L166-190); Tier B verification may need a founder Windows host (windows-latest Docker runs
-   Windows containers only).
+1. **Founder merge decision for `feat/windows-tierb` @ `e4bb456`** — merge to `main` or keep the
+   branch. Then **B3/B6 host verification checklist in `docs/WINDOWS.md`** on a founder Windows
+   host with Docker Desktop (windows-latest Docker runs Windows containers only; pin Windows
+   llama.cpp/cudart zip sha256 before B6; PowerShell AST parse/scripts never executed on the
+   Linux host). B3/B5/B6 deferred per Plan 09 L104-123; ADR-0007 stays proposed until Tier B
+   verification passes.
 2. Optional follow-ups only (all non-blocking): strip `input`/`ctx` echo in the global validation
    handler (R2 nit, pre-existing); move `smoke_extract.sh` EXIT trap before the override write;
    bump `ocr_vlm_prompt_version` when the OCR-VLM endpoint host changes (remote cache identity
