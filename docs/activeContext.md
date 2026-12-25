@@ -1,8 +1,12 @@
 # Active Context (rolling memory)
 
 ## Current task
-**Windows Tier B B1+B2+B4 DONE (2026-12-26 on branch `feat/windows-tierb` @ `e4bb456`, NOT merged,
-NOT pushed; phase stays P8-complete, tag v1.0.0 untouched, ADR-0007 stays proposed).** Founder
+**Windows Tier B B1+B2+B4 DONE and merged locally to `main` @ `1b832a4` (NOT pushed; phase stays
+P8-complete, tag v1.0.0 untouched, ADR-0007 stays proposed). A 2026-12-26 Wine/Bottles attempt to
+run pwsh 7.7.1 was BLOCKED before PowerShell could start (`.NET 11` `System.Runtime.dll` load
+failure under Wine 11.23; hang under Bottles 67.12) — no `.ps1` parsed/executed, recorded in
+`docs/WINDOWS.md` + CHANGELOG; founder chose accept-BLOCKED. Tier B remains UNVERIFIED pending a
+real Windows host.** Founder
 approved "Approve B1+B2+B4" (B3/B5/B6 deferred to a founder Windows host). Commits: `675c32b`
 (`scripts/setup_models.ps1` + `scripts/start_llm.ps1` mirroring the `.sh` originals incl. GGUF
 sha256, no invented Windows-zip hashes; `apps/web` cross-env/rimraf + lockfile) and `e4bb456`
@@ -103,13 +107,12 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- Nothing in progress. Windows Tier B B1+B2+B4 committed on branch `feat/windows-tierb`
-  (`675c32b` + `e4bb456` + this state-close commit pending); **not merged, not pushed**; panel
-  all-approve after Q2/R1 reruns + fresh R3; B3/B5/B6 deferred to a founder Windows host.
+- Nothing in progress. Windows Tier B B1+B2+B4 merged locally to `main` @ `1b832a4` (+ this
+  Wine-BLOCKED docs/state commit), **not pushed**; Wine/Bottles pwsh attempt BLOCKED and recorded;
+  B3/B5/B6 deferred to a founder Windows host.
 
 ## Next (in order)
-1. **Founder merge decision for `feat/windows-tierb` @ `e4bb456`** — merge to `main` or keep the
-   branch. Then **B3/B6 host verification checklist in `docs/WINDOWS.md`** on a founder Windows
+1. **B3/B6 host verification checklist in `docs/WINDOWS.md`** on a founder Windows
    host with Docker Desktop (windows-latest Docker runs Windows containers only; pin Windows
    llama.cpp/cudart zip sha256 before B6; PowerShell AST parse/scripts never executed on the
    Linux host). B3/B5/B6 deferred per Plan 09 L104-123; ADR-0007 stays proposed until Tier B

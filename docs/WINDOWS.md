@@ -2,8 +2,12 @@
 
 > **Status: Tier B is UNVERIFIED on a real Windows host.** This document was authored on
 > 2026-12-26 from a Linux host, by inspecting the repository only (no Windows machine, no Windows
-> CI run, no Windows runtime was used). No PowerShell AST parse check was run either: `pwsh` was
-> unavailable on the Linux authoring host; the `.ps1` scripts are text-mirrored from the `.sh`
+> CI run, no Windows runtime was used). No PowerShell AST parse check has succeeded either: `pwsh`
+> was unavailable on the Linux authoring host, and a 2026-12-26 Wine/Bottles attempt (Bottles 67.12 +
+> plain Wine 11.23, pwsh 7.7.1 / .NET 11) was **BLOCKED** — `pwsh.exe` failed to start
+> (`System.Runtime.dll` load failure under Wine; hang under Bottles), so no script was parsed or
+> executed (logs: `/var/tmp/opencode/tierb-wine/REPORT.md`, local-only, not committed);
+> the `.ps1` scripts are text-mirrored from the `.sh`
 > originals and are labelled unverified. Runtime verification (Plan 09 `B3`/`B6`) is **pending a
 > founder Windows host** with Docker Desktop. **Linux + Docker remains the only verified target
 > today** — nothing here changes that claim. See
@@ -132,8 +136,9 @@ declare `extra_hosts` (they do not call the LLM).
 
 ## Verification checklist (B3/B6) — **NOT YET RUN on Windows**
 
-Nothing below has been executed on Windows. A founder on a Windows host should run these and record
-the output.
+Nothing below has been executed on Windows. A Wine/Bottles attempt on 2026-12-26 was blocked before
+PowerShell could start (see the status note above) and does not change this. A founder on a Windows
+host should run these and record the output.
 
 ```powershell
 # From repo root, PowerShell

@@ -21,6 +21,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   `scripts/setup_models.ps1`/`scripts/start_llm.ps1` mirroring the `.sh` originals (GGUF sha256 pinned;
   Windows zips unhashed — pin before B6), and `cross-env`/`rimraf` web scripts. No compose/API/CI/
   NORTH-STAR changes; Linux/Docker remains the only verified target until a founder Windows-host run.
+- **Tier B PowerShell attempt BLOCKED under Wine/Bottles (2026-12-26):** official `pwsh` 7.7.1
+  (win-x64, `.NET 11`) failed to start under plain Wine 11.23 (`System.Runtime.dll` load failure) and
+  hung under Bottles 67.12, so no `.ps1` script was parsed or executed and the PowerShell AST parse
+  check remains undone. `docs/WINDOWS.md` records the attempt; Tier B remains **UNVERIFIED** pending a
+  real Windows host (`B3`/`B6`). Logs are local-only (`/var/tmp/opencode/tierb-wine/REPORT.md`), not
+  committed.
 
 ### Added (2026-12-25 — cloud LLM BYOK: env docs + in-app encrypted key entry)
 - **Bring your own cloud LLM key, two ways** (`457f531`, `81db375`, `d991522`): the `LL_LLM_*` env
