@@ -1,8 +1,16 @@
 # Active Context (rolling memory)
 
 ## Current task
-**Windows Tier B B1+B2+B4 DONE and merged locally to `main` @ `1b832a4` (NOT pushed; phase stays
-P8-complete, tag v1.0.0 untouched, ADR-0007 stays proposed). A 2026-12-26 Wine/Bottles attempt to
+**Interview submission polish IN FLIGHT (2026-12-26; Windows support parked by founder — B3/B6
+deferred until further notice, Wine BLOCKED record stands). Done: currency false-error fix (full
+ISO 4217 in `normalize.py`; tabular validates, free-text scans case-sensitive vs English-word
+collisions), frontend needs-review clarity (Extraction-completed banner + validation-check copy,
+research-first record `docs/evidence/submission-polish/RESEARCH.md`, screenshot gate PASS),
+Kokoro-82M walkthrough re-assembled (no re-record; final MP4 local-only pending founder
+user-attachment upload for README bare-URL embed), README dashboard hero removed. Gates:
+api_checks 392 passed, web_checks OK, delivery 84 OK. Phase stays P8-complete; tag v1.0.0
+untouched; ADR-0007 proposed; nothing pushed.** Prior: Windows Tier B B1+B2+B4 DONE and merged
+locally to `main` @ `1b832a4` (NOT pushed). A 2026-12-26 Wine/Bottles attempt to
 run pwsh 7.7.1 was BLOCKED before PowerShell could start (`.NET 11` `System.Runtime.dll` load
 failure under Wine 11.23; hang under Bottles 67.12) — no `.ps1` parsed/executed, recorded in
 `docs/WINDOWS.md` + CHANGELOG; founder chose accept-BLOCKED. Tier B remains UNVERIFIED pending a
@@ -107,12 +115,16 @@ benchmark drift. CI green `51517056930` @`2193262`; Pages `51513736048` @`21ea4a
   updates state/handoff/context/NORTH-STAR stage/README repo map/CHANGELOG.
 
 ## In progress
-- Nothing in progress. Windows Tier B B1+B2+B4 merged locally to `main` @ `1b832a4` (+ this
-  Wine-BLOCKED docs/state commit), **not pushed**; Wine/Bottles pwsh attempt BLOCKED and recorded;
-  B3/B5/B6 deferred to a founder Windows host.
+- Submission polish (currency fix + frontend copy + Kokoro walkthrough + README hero removal)
+  implemented, gates green, screenshot PASS; panel R1/R2/Q1/Q2 APPROVED, fresh confirmation +
+  final commits pending. Windows Tier B
+  parked by founder (B3/B5/B6 deferred, no host work until revived).
 
 ## Next (in order)
-1. **B3/B6 host verification checklist in `docs/WINDOWS.md`** on a founder Windows
+1. **Founder drag-upload** `/var/tmp/opencode/p8-walkthrough-kokoro/walkthrough.mp4` in the
+   GitHub README editor → bare user-attachments URL → orchestrator inserts it at README top,
+   reruns delivery_check, commits. Then optional push of `main` before interview submission.
+2. (Parked) **B3/B6 host verification checklist in `docs/WINDOWS.md`** on a founder Windows
    host with Docker Desktop (windows-latest Docker runs Windows containers only; pin Windows
    llama.cpp/cudart zip sha256 before B6; PowerShell AST parse/scripts never executed on the
    Linux host). B3/B5/B6 deferred per Plan 09 L104-123; ADR-0007 stays proposed until Tier B
