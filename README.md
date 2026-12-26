@@ -16,7 +16,7 @@ reconciliation, search and performance are measured from committed artifacts, no
 - **Live demo (static snapshot, in-browser):** https://ibraramin.github.io/ledgerlens/
 - **Walkthrough video (MP4):** https://github.com/ibraramin/ledgerlens/releases/download/v1.0.0/walkthrough.mp4
 
-<!-- WALKTHROUGH_ATTACHMENT_URL: bare user-attachment URL to be inserted here on its own line -->
+[![LedgerLens walkthrough video](docs/assets/walkthrough-poster.jpg)](https://github.com/ibraramin/ledgerlens/blob/main/docs/assets/walkthrough.mp4)
 
 > The GitHub Pages demo is a **static snapshot** built with `VITE_DEMO=true`: a precomputed dataset
 > plus a browser-side API shim (MiniSearch + presets + mini re-validator). It never calls the backend;
