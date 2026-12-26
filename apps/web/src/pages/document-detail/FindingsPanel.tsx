@@ -139,9 +139,20 @@ export function FindingsPanel({ documentId, findings }: FindingsPanelProps) {
   return (
     <div data-testid="findings-panel" className="space-y-3">
       {sorted.length === 0 ? (
-        <EmptyState title="No findings" description="All validation rules passed for this record." />
+        <EmptyState title="No findings" description="All validation checks passed for this record." />
       ) : (
-        <ul className="space-y-3">
+        <>
+          <p
+            data-testid="findings-context"
+            className="rounded-lg border border-border bg-raised/50 px-3 py-2 text-xs leading-5 text-muted"
+          >
+            <span className="font-medium text-text">Validation checks on the extracted data</span>
+            {" — "}extraction succeeded, so an open finding is not a processing error. Severity
+            (Error, Warning, Info) describes the mismatch; any open finding marked{" "}
+            <span className="font-medium text-text">Needs confirmation to approve</span> holds
+            approval until you resolve or ignore it (a Warning can too).
+          </p>
+          <ul className="space-y-3">
           {sorted.map((finding) => {
             const status = (finding.status ?? "open").toLowerCase();
             const isOpen = status === "open";
@@ -160,7 +171,7 @@ export function FindingsPanel({ documentId, findings }: FindingsPanelProps) {
                   </h3>
                   <Badge tone={statusTone(status)}>{findingStatusLabel(status)}</Badge>
                   {finding.blocks_auto_approval && isOpen ? (
-                    <span className="text-xs text-muted">Blocks approval</span>
+                    <span className="text-xs text-muted">Needs confirmation to approve</span>
                   ) : null}
                   {finding.field ? (
                     <span className="ml-auto text-xs text-muted">
@@ -226,6 +237,7 @@ export function FindingsPanel({ documentId, findings }: FindingsPanelProps) {
             );
           })}
         </ul>
+        </>
       )}
 
       <Dialog

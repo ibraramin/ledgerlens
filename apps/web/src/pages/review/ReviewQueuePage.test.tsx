@@ -276,10 +276,17 @@ describe("ReviewQueuePage", () => {
     expect(previewImg).toHaveAttribute("alt", `Page 1 of ${doc1.filename}`);
     expect(within(preview).getByText("Page 1 of 2 · source preview")).toBeInTheDocument();
     expect(mock.getDocumentPages).toHaveBeenCalledWith(doc1.id);
-    // Blocking findings explain why approval is blocked via aria-describedby.
+    // Blocking findings explain why approval is waiting via aria-describedby.
+    expect(document.getElementById("review-findings-heading")).toHaveTextContent("Findings to confirm");
+    expect(within(preview).getByTestId("review-findings-context")).toHaveTextContent(
+      "Validation checks on the extracted data — extraction finished, so these are not processing errors.",
+    );
+    expect(within(preview).getByText("Needs confirmation to approve")).toBeInTheDocument();
     const blockedHint = document.getElementById("review-blocked-hint");
     expect(blockedHint).not.toBeNull();
-    expect(blockedHint).toHaveTextContent("Resolve or ignore the open blocking findings first.");
+    expect(blockedHint).toHaveTextContent(
+      "1 finding needs confirmation before you can approve — resolve or ignore it above.",
+    );
     expect(within(preview).getByTestId("review-approve")).toHaveAttribute(
       "aria-describedby",
       "review-blocked-hint",
@@ -380,9 +387,9 @@ describe("ReviewQueuePage", () => {
     await waitFor(() => expect(screen.getByTestId("review-approve")).toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("review-approve"));
-    expect(await screen.findByText("Open findings block approval")).toBeInTheDocument();
+    expect(await screen.findByText("Findings need confirmation before approval")).toBeInTheDocument();
     expect(
-      screen.getByText("Resolve or ignore the open blocking findings first."),
+      screen.getByText("Resolve or ignore the open findings first."),
     ).toBeInTheDocument();
     expect(screen.getAllByTestId("review-row")).toHaveLength(2);
     expect(screen.getAllByTestId("review-row")[0]).toHaveAttribute("aria-selected", "true");

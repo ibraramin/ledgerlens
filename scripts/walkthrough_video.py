@@ -3,19 +3,25 @@
 
 Subcommands:
   prepare  --out DIR
-      Render each chapter's narration with espeak-ng into DIR/chNN.wav and write
+      Render each chapter's narration into DIR/chNN.wav and write
       DIR/narration.json (ids, titles, texts, wav paths, durations in seconds).
+      Engine is chosen by LL_TTS_ENGINE:
+        espeak (default)  espeak-ng, voice en-us, 160 wpm (stdlib only)
+        kokoro            Kokoro-82M v1.0 neural voice via kokoro-onnx (see
+                          prepare_kokoro; needs kokoro-onnx + numpy + soundfile
+                          installed in the interpreter running this script)
   assemble --narration FILE --timings FILE --video-dir DIR --out FILE.mp4 --poster FILE.jpg
       Mux the Playwright-recorded WebM with chapter-timed narration into an H.264/AAC MP4
       and extract a poster frame from the document-detail chapter.
 
-Only the Python standard library plus ffmpeg/ffprobe/espeak-ng are used.
+The default espeak path uses only the Python standard library plus ffmpeg/ffprobe/espeak-ng.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -26,6 +32,13 @@ SPEED_WPM = 160
 PITCH = 45
 VOICE = "en-us"
 AUDIO_OFFSET_S = 0.25
+
+# Kokoro neural narration (LL_TTS_ENGINE=kokoro). Weights are Apache-2.0 Kokoro-82M v1.0.
+KOKORO_MODEL = "/var/tmp/opencode/walkthrough-tts/models/kokoro-v1.0.onnx"
+KOKORO_VOICES = "/var/tmp/opencode/walkthrough-tts/models/voices-v1.0.bin"
+KOKORO_VOICE = "af_heart"
+KOKORO_LANG = "en-us"
+KOKORO_SPEED = 1.0
 
 CHAPTERS: list[dict[str, str]] = [
     {
@@ -146,6 +159,12 @@ def probe_duration(path: Path) -> float:
 
 
 def prepare(out_dir: Path) -> None:
+    engine = os.environ.get("LL_TTS_ENGINE", "espeak").strip().lower() or "espeak"
+    if engine == "kokoro":
+        prepare_kokoro(out_dir)
+        return
+    if engine != "espeak":
+        raise SystemExit(f"unknown LL_TTS_ENGINE={engine!r} (expected espeak or kokoro)")
     if not shutil.which("espeak-ng"):
         raise SystemExit("espeak-ng not found")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -181,6 +200,56 @@ def prepare(out_dir: Path) -> None:
         print(f"narration {index:02d} {chapter['id']:<10} {seconds:5.2f}s  {len(chapter['text'].split())} words")
     total = sum(float(c["seconds"]) for c in chapters)
     payload = {"voice": VOICE, "speed_wpm": SPEED_WPM, "chapters": chapters}
+    (out_dir / "narration.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(f"narration total {total:.1f}s -> {out_dir / 'narration.json'}")
+
+
+def prepare_kokoro(out_dir: Path) -> None:
+    """Render each chapter with Kokoro-82M (kokoro-onnx) as 24 kHz mono PCM16 WAVs."""
+    try:
+        import numpy as np
+        import soundfile as sf
+        from kokoro_onnx import Kokoro
+    except ImportError as exc:  # pragma: no cover - optional dependency
+        raise SystemExit(
+            "LL_TTS_ENGINE=kokoro needs kokoro-onnx, numpy and soundfile "
+            f"in the running interpreter ({exc})"
+        ) from exc
+    model_path = Path(os.environ.get("LL_KOKORO_MODEL", KOKORO_MODEL))
+    voices_path = Path(os.environ.get("LL_KOKORO_VOICES", KOKORO_VOICES))
+    voice = os.environ.get("LL_KOKORO_VOICE", KOKORO_VOICE)
+    lang = os.environ.get("LL_KOKORO_LANG", KOKORO_LANG)
+    speed = float(os.environ.get("LL_KOKORO_SPEED", str(KOKORO_SPEED)))
+    for path in (model_path, voices_path):
+        if not path.is_file():
+            raise SystemExit(f"Kokoro file not found: {path}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    kokoro = Kokoro(str(model_path), str(voices_path))
+    chapters: list[dict[str, object]] = []
+    for index, chapter in enumerate(CHAPTERS, start=1):
+        wav = out_dir / f"ch{index:02d}-{chapter['id']}.wav"
+        samples, rate = kokoro.create(chapter["text"], voice=voice, speed=speed, lang=lang)
+        sf.write(str(wav), np.asarray(samples, dtype=np.float32), rate, subtype="PCM_16")
+        seconds = probe_duration(wav)
+        chapters.append(
+            {
+                "id": chapter["id"],
+                "title": chapter["title"],
+                "text": chapter["text"],
+                "wav": wav.name,
+                "seconds": seconds,
+            }
+        )
+        print(f"narration {index:02d} {chapter['id']:<10} {seconds:5.2f}s  {len(chapter['text'].split())} words")
+    total = sum(float(c["seconds"]) for c in chapters)
+    payload = {
+        "engine": "kokoro-onnx",
+        "model": model_path.name,
+        "voice": voice,
+        "lang": lang,
+        "speed": speed,
+        "chapters": chapters,
+    }
     (out_dir / "narration.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"narration total {total:.1f}s -> {out_dir / 'narration.json'}")
 

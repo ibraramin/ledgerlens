@@ -36,9 +36,12 @@ and a blocked approval rather than executing a retry; rerun/reprocess behavior i
 - **Capture:** `apps/web/scripts/walkthrough.mjs` — Playwright Chromium, headless, viewport and
   video 1440×900; injects a chapter caption lower-third and a visible cursor marker; performs the
   scripted real-UI journey. Chapter timings are written to `timings.json`.
-- **Narration:** `scripts/walkthrough_video.py prepare` renders each chapter script with
-  `espeak-ng` (voice `en-us`, 160 wpm) and measures its duration; the recorder holds each chapter for
-  its narration length.
+- **Narration:** `scripts/walkthrough_video.py prepare` renders each chapter script and measures
+  its duration; the recorder holds each chapter for its narration length. The engine is selected
+  by `LL_TTS_ENGINE`: `espeak` (default, used for the released recording: `espeak-ng`, voice
+  `en-us`, 160 wpm, stdlib only) or `kokoro` (Kokoro-82M neural voice via `kokoro-onnx`; see
+  [Neural narration](#neural-narration-kokoro-82m)). The espeak path is unchanged and needs no
+  extra packages.
 - **Assembly:** `scripts/walkthrough_video.py assemble` places each narration clip at its recorded
   chapter start, encodes H.264/AAC (yuv420p, 25 fps, CRF 23, faststart) with ffmpeg and extracts the
   poster from the settled document-detail frame.
@@ -60,6 +63,46 @@ bash scripts/walkthrough.sh
 # verify the encoded artifact (streams, duration, size)
 WALKTHROUGH_VIDEO=/var/tmp/opencode/p8-walkthrough/walkthrough.mp4 bash scripts/delivery_check.sh --local
 ```
+
+## Neural narration (Kokoro-82M)
+
+`LL_TTS_ENGINE=kokoro` swaps narration synthesis to the Apache-2.0 **Kokoro-82M v1.0** model
+without touching capture or assembly:
+
+- **Engine:** [`kokoro-onnx`](https://pypi.org/project/kokoro-onnx/) (0.7.0) in an isolated venv;
+  ONNX Runtime CPU, 24 kHz mono PCM16 WAV per chapter.
+- **Voice:** `af_heart` (American English female; the model card grades it **A** overall, the
+  highest of the 11 af voices). `LL_KOKORO_VOICE` overrides it.
+- **Model files:** the official `hexgrad/Kokoro-82M` repository publishes PyTorch weights only, so
+  the ONNX export and the compiled voice bank come from the `kokoro-onnx` model release:
+  `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx`
+  (sha256 `7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5`) and
+  `.../model-files-v1.0/voices-v1.0.bin`
+  (sha256 `bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d`).
+
+```bash
+python3 -m venv /var/tmp/opencode/walkthrough-tts/venv
+/var/tmp/opencode/walkthrough-tts/venv/bin/pip install kokoro-onnx soundfile
+# place kokoro-v1.0.onnx + voices-v1.0.bin in /var/tmp/opencode/walkthrough-tts/models/
+# (override with LL_KOKORO_MODEL / LL_KOKORO_VOICES; also LL_KOKORO_VOICE / LL_KOKORO_LANG / LL_KOKORO_SPEED)
+
+LL_TTS_ENGINE=kokoro /var/tmp/opencode/walkthrough-tts/venv/bin/python \
+  scripts/walkthrough_video.py prepare --out /var/tmp/opencode/p8-walkthrough-kokoro/narration
+
+python3 scripts/walkthrough_video.py assemble \
+  --narration /var/tmp/opencode/p8-walkthrough-kokoro/narration/narration.json \
+  --timings /var/tmp/opencode/p8-walkthrough/timings.json \
+  --video-dir /var/tmp/opencode/p8-walkthrough/video \
+  --out /var/tmp/opencode/p8-walkthrough-kokoro/walkthrough.mp4 \
+  --poster /var/tmp/opencode/p8-walkthrough-kokoro/walkthrough-poster.jpg
+```
+
+The existing screen capture (`video/*.webm`) and `timings.json` are reused; each narration is
+placed at its chapter start + 0.25 s. At speed 1.0 every chapter fits its recorded window
+(tightest slack 2.85 s), so no time-stretching is applied. The commands above render the
+Kokoro alternate take; the existing `espeak` release asset is unchanged — the Kokoro render is a
+separate, reproducible take under `/var/tmp/opencode/p8-walkthrough-kokoro/` (not the file
+attached to the release).
 
 ## Verification evidence
 

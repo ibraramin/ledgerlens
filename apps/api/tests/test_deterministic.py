@@ -5,6 +5,7 @@ from decimal import Decimal
 from conftest import FIXTURE_PDF
 
 from ledgerlens.pipeline.deterministic import (
+    _detect_currency,
     extract_invoice_deterministic,
     extract_invoice_v0,
     parse_date,
@@ -223,6 +224,16 @@ def test_currency_variants() -> None:
         ]
         is None
     )
+
+
+def test_detect_currency_ignores_lowercase_english_words() -> None:
+    # Common English words that collide with ISO codes (ALL/TRY/TOP/PEN) must not be
+    # detected when written lowercase in free text.
+    assert _detect_currency("we can try all top pen items") == (None, None)
+    assert _detect_currency("Total TWD 100") == ("TWD", "TWD")
+    assert _detect_currency("Currency: eur") == ("EUR", "Currency: eur")
+    assert _detect_currency("Currency: USD") == ("USD", "Currency: USD")
+    assert _detect_currency("Total $100") == ("USD", "$")
 
 
 def test_more_date_formats_labeled() -> None:

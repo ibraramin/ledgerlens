@@ -306,7 +306,7 @@ try {
   await waitUntil(async () => (await preview.innerText()).includes("No data extracted"), "review preview findings", 20_000, 250);
   await page.waitForTimeout(900);
   await click(page.getByTestId("review-approve"));
-  await toast(/Open findings block approval/);
+  await toast(/Findings need confirmation before approval/);
   await page.waitForTimeout(500);
   // Shortcut "?" is handled by the queue list container (onKeyDown); re-focus the selected row
   // after clicking Approve in the preview pane.

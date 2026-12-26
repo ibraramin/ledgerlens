@@ -163,7 +163,8 @@ test("demo snapshot: static build end-to-end journey", async ({ page }) => {
     const preview = page.getByTestId("review-preview");
     await expect(preview).toContainText("incomplete_slip.pdf");
     await expect(preview).toContainText("No data extracted");
-    await expect(preview).toContainText("Blocks approval");
+    await expect(preview).toContainText("Needs confirmation to approve");
+    await expect(preview).toContainText("Validation checks on the extracted data");
     await expectImageLoaded(preview.getByTestId("review-source-preview"));
     await expect(preview).toContainText("source preview");
     await scrollToTop(page);

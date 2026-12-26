@@ -633,3 +633,10 @@ def test_findings_are_ordered_by_registry() -> None:
     positions = [order.index(code) for code in codes]
     assert positions == sorted(positions)
     assert codes.count("MISSING_REQUIRED_FIELD") == 1
+
+
+def test_full_iso_4217_currency_codes_are_valid() -> None:
+    for code in ("TWD", "HKD", "KRW", "THB", "VND", "NGN", "KES", "PLN"):
+        findings = _run(_data(currency=code))
+        bad = [f for f in findings if f.rule_code == "INVALID_FIELD_FORMAT"]
+        assert bad == [], code

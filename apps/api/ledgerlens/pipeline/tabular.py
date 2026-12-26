@@ -306,17 +306,16 @@ def _parse_currency(value: Any) -> str | None:
     if not text:
         return None
     upper = text.upper()
-    if len(upper) == 3 and upper.isalpha():
+    if len(upper) == 3 and upper.isalpha() and upper in CURRENCY_CODES:
         return upper
     for symbol, code in CURRENCY_SYMBOLS.items():
         if symbol in text:
             return code
     for code in CURRENCY_CODES:
-        if re.search(rf"\b{code}\b", upper):
+        # Match against the original text case-sensitively so lowercase English words
+        # are not mistaken for ISO codes; the whole-cell token check above handles case.
+        if re.search(rf"\b{code}\b", text):
             return code
-    match = re.search(r"\b([A-Z]{3})\b", upper)
-    if match:
-        return match.group(1)
     return None
 
 

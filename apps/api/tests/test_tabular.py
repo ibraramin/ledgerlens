@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import openpyxl
@@ -21,6 +22,7 @@ from ledgerlens.pipeline.tabular import (
     _parse_date_value,
     parse_tabular,
 )
+from ledgerlens.pipeline.validate import validate_invoice
 
 
 def test_xlsx_two_sheet_parsing_and_extraction() -> None:
@@ -379,8 +381,49 @@ def test_value_parsers() -> None:
     assert _parse_currency("$") == "USD"
     assert _parse_currency("€") == "EUR"
     assert _parse_currency("dollars") is None
+    # Full ISO 4217 codes are accepted, unknown 3-letter tokens become None (not kept).
+    assert _parse_currency("TWD") == "TWD"
+    assert _parse_currency("HKD") == "HKD"
+    assert _parse_currency("KRW") == "KRW"
+    assert _parse_currency("twd") == "TWD"
+    assert _parse_currency("XYZ") is None
+    assert _parse_currency("ZZZ") is None
+    # Lowercase English words must not collide with ISO codes in free-text cells.
+    assert _parse_currency("all taxes") is None
+    assert _parse_currency("try this top pen") is None
     assert _parse_date_value("2026-01-15") == "2026-01-15"
     assert _parse_date_value("01/15/2026") == "2026-01-15"
     assert _parse_date_value("15 Jan 2026") == "2026-01-15"
     assert _parse_date_value("2026-01-15T10:30:00") == "2026-01-15"
     assert _parse_date_value("not a date") is None
+
+
+def test_tabular_iso_currency_codes_do_not_raise_invalid_format(tmp_path: Path) -> None:
+    # Regression: real-world ISO 4217 codes such as TWD/HKD/KRW must survive the tabular
+    # parser and validate cleanly; nonsense 3-letter tokens must be dropped to None.
+    path = tmp_path / "iso_currencies.csv"
+    rows = [
+        "Invoice Number,Invoice Date,Supplier Name,Customer Name,Currency,Subtotal,Tax,Total",
+        "INV-ISO-1,2026-03-01,Taipei Supplies,Contoso,TWD,100.00,10.00,110.00",
+        "INV-ISO-2,2026-03-02,Harbour Supplies,Contoso,HKD,200.00,20.00,220.00",
+        "INV-ISO-3,2026-03-03,Han River Supplies,Contoso,KRW,300.00,30.00,330.00",
+        "INV-ISO-4,2026-03-04,Mystery Supplies,Contoso,XYZ,400.00,40.00,440.00",
+    ]
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    content = parse_tabular(path, ".csv", get_settings())
+    envelopes = extract_document(content, get_settings())
+    assert [env["data"]["invoice_number"] for env in envelopes] == [
+        "INV-ISO-1",
+        "INV-ISO-2",
+        "INV-ISO-3",
+        "INV-ISO-4",
+    ]
+    for env, expected in zip(envelopes, ["TWD", "HKD", "KRW", None], strict=True):
+        data = env["data"]
+        assert data["currency"] == expected
+        findings = validate_invoice(data, today=date(2026, 12, 26))
+        codes = {f.rule_code for f in findings}
+        assert "INVALID_FIELD_FORMAT" not in codes
+        assert all(f.severity != "error" for f in findings)
+        if expected is None:
+            assert "CURRENCY_MISSING" in codes

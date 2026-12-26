@@ -594,6 +594,35 @@ export default function DocumentDetailPage() {
 
       {doc.status === "completed" ? (
         <>
+          {doc.needs_review && openBlockingCount > 0 ? (
+            <section
+              role="status"
+              aria-labelledby="extraction-complete-title"
+              data-testid="extraction-complete-banner"
+              className="mb-5 flex items-start gap-3 rounded-xl border border-info/30 bg-info-soft px-4 py-3"
+            >
+              <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-info-strong" />
+              <div className="min-w-0 space-y-0.5">
+                <h2
+                  id="extraction-complete-title"
+                  className="text-sm font-semibold leading-6 text-text"
+                >
+                  Extraction completed
+                </h2>
+                <p className="text-sm leading-6 text-text">
+                  {openBlockingCount === 1
+                    ? "1 validation check needs"
+                    : `${openBlockingCount} validation checks need`}{" "}
+                  your confirmation before this invoice can be approved. This is not a processing
+                  failure: extraction finished and its result is shown on this page.
+                </p>
+                <p className="text-xs leading-5 text-muted">
+                  Review them on the Findings tab: resolve or ignore each check to approve.
+                </p>
+              </div>
+            </section>
+          ) : null}
+
           <div className="mb-5 flex flex-wrap items-center gap-2" data-testid="document-actions">
             {canApprove ? (
               <>
@@ -614,9 +643,9 @@ export default function DocumentDetailPage() {
                     id="approve-blocking-hint"
                     className="text-xs leading-5 text-warning-strong"
                   >
-                    Resolve or ignore {openBlockingCount}{" "}
-                    {openBlockingCount === 1 ? "blocking finding" : "blocking findings"} to
-                    approve.
+                    {openBlockingCount === 1
+                      ? "1 finding needs confirmation before you can approve."
+                      : `${openBlockingCount} findings need confirmation before you can approve.`}
                   </p>
                 ) : null}
               </>

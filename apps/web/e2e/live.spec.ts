@@ -270,15 +270,18 @@ test.describe("Plan 5 live E2E (compose stack, fresh DB)", () => {
       const preview = page.getByTestId("review-preview");
       await expect(preview).toContainText("incomplete_slip.pdf");
       await expect(preview).toContainText("No data extracted");
-      await expect(preview).toContainText("Blocks approval");
-      await expect(preview).toContainText("Resolve or ignore the open blocking findings first.");
+      await expect(preview).toContainText("Needs confirmation to approve");
+      await expect(preview).toContainText("Validation checks on the extracted data");
+      await expect(preview).toContainText(
+        "1 finding needs confirmation before you can approve — resolve or ignore it above.",
+      );
       await expectImageLoaded(preview.getByTestId("review-source-preview"));
       await expect(preview).toContainText("source preview");
     });
 
     await test.step("approve is blocked with 409 feedback while a blocking finding is open", async () => {
       await page.getByTestId("review-approve").click();
-      await expectToast(page, "Open findings block approval");
+      await expectToast(page, "Findings need confirmation before approval");
     });
 
     await test.step("screenshot queue with preview + source thumbnail", async () => {

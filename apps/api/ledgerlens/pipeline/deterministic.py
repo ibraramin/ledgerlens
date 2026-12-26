@@ -256,7 +256,9 @@ def _detect_currency(text: str) -> tuple[str | None, str | None]:
     if explicit and explicit.group(1).upper() in CURRENCY_CODES:
         return explicit.group(1).upper(), explicit.group(0)
     for code in CURRENCY_CODES:
-        if re.search(rf"(?i)\b{code}\b", text):
+        # Case-sensitive: ISO codes are uppercase; lowercase English words such as
+        # "all", "try", "top" or "pen" must not be mistaken for currency codes.
+        if re.search(rf"\b{code}\b", text):
             return code, code
     for symbol, code in CURRENCY_SYMBOLS.items():
         if symbol in text:

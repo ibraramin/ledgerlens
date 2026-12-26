@@ -250,7 +250,17 @@ describe("DocumentDetailPage", () => {
     );
     const blockingHint = document.getElementById("approve-blocking-hint");
     expect(blockingHint).not.toBeNull();
-    expect(blockingHint).toHaveTextContent("Resolve or ignore 1 blocking finding to approve.");
+    expect(blockingHint).toHaveTextContent("1 finding needs confirmation before you can approve.");
+    // Completed + pending checks is not a failure: the banner says so before the actions.
+    const banner = screen.getByTestId("extraction-complete-banner");
+    expect(banner).toHaveAttribute("role", "status");
+    expect(banner).toHaveTextContent("Extraction completed");
+    expect(banner).toHaveTextContent(
+      "1 validation check needs your confirmation before this invoice can be approved.",
+    );
+    expect(banner).toHaveTextContent("This is not a processing failure");
+    expect(banner).toHaveTextContent("resolve or ignore each check to approve");
+    expect(screen.getByText("Needs review")).toBeInTheDocument();
     expect(screen.getByTestId("delete-document")).toBeInTheDocument();
     // Tabs get E2E testids via effect on the shared Tabs primitive.
     await waitFor(() => expect(screen.getByTestId("detail-tab-extraction")).toBeInTheDocument());
@@ -353,6 +363,11 @@ describe("DocumentDetailPage", () => {
     const { user } = renderPage(api, "/documents/doc-1?tab=findings");
 
     await user.click(await screen.findByTestId("resolve-finding-7"));
+    // Findings are framed as validation checks on the extracted data, not errors.
+    const context = screen.getByTestId("findings-context");
+    expect(context).toHaveTextContent("Validation checks on the extracted data");
+    expect(context).toHaveTextContent("extraction succeeded, so an open finding is not a processing error");
+    expect(screen.getByTestId("finding-row")).toHaveTextContent("Needs confirmation to approve");
     const dialog = await screen.findByRole("dialog", { name: "Resolve finding" });
     await user.click(within(dialog).getByTestId("finding-submit"));
     expect(await within(dialog).findByText("Add a note explaining this decision.")).toBeInTheDocument();
@@ -440,6 +455,26 @@ describe("DocumentDetailPage", () => {
     expect(panel).toHaveTextContent("Reprocess the document to try again.");
     expect(within(panel).getByTestId("reprocess-document")).toBeInTheDocument();
     expect(within(panel).getByTestId("delete-document")).toBeInTheDocument();
+    // Hard failures stay in the failure panel; the "not a processing failure" banner never shows.
+    expect(screen.queryByTestId("extraction-complete-banner")).not.toBeInTheDocument();
+  });
+
+  it("omits the banner and shows the all-checks-passed state when nothing is open", async () => {
+    const detail = makeDetail({
+      findings: [],
+      records: [{ record_index: 0, extraction: makeExtraction(), findings: [] }],
+      needs_review: false,
+      review_status: "approved",
+    });
+    const api = makeApi({ getDocument: vi.fn().mockResolvedValue(detail) });
+    renderPage(api, "/documents/doc-1?tab=findings");
+
+    expect(await screen.findByTestId("findings-panel")).toBeInTheDocument();
+    expect(screen.getByText("No findings")).toBeInTheDocument();
+    expect(screen.getByText("All validation checks passed for this record.")).toBeInTheDocument();
+    expect(screen.queryByTestId("findings-context")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("extraction-complete-banner")).not.toBeInTheDocument();
+    expect(document.getElementById("approve-blocking-hint")).toBeNull();
   });
 
   it("refreshes the mounted history tab after approving an invoice", async () => {

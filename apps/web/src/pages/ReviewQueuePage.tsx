@@ -195,8 +195,8 @@ export default function ReviewQueuePage() {
         if (isApiError(error) && (error.status === 409 || error.code === "OPEN_FINDINGS")) {
           toast({
             tone: "error",
-            title: "Open findings block approval",
-            description: "Resolve or ignore the open blocking findings first.",
+            title: "Findings need confirmation before approval",
+            description: "Resolve or ignore the open findings first.",
           });
         } else {
           toast({
@@ -371,7 +371,7 @@ export default function ReviewQueuePage() {
 
           <section aria-labelledby="review-findings-heading">
             <h3 id="review-findings-heading" className="text-sm font-semibold text-text">
-              Open findings
+              Findings to confirm
               {openFindings.length > 0 ? (
                 <span className="ml-1.5 font-normal text-muted">({openFindings.length})</span>
               ) : null}
@@ -381,7 +381,13 @@ export default function ReviewQueuePage() {
                 No open findings. Check the fields against the document before approving.
               </p>
             ) : (
-              <ul className="mt-2 space-y-2">
+              <>
+                <p data-testid="review-findings-context" className="mt-1 text-xs leading-5 text-muted">
+                  Validation checks on the extracted data — extraction finished, so these are not
+                  processing errors. Findings marked "Needs confirmation to approve" hold approval
+                  until you resolve or ignore them; a Warning can too.
+                </p>
+                <ul className="mt-2 space-y-2">
                 {openFindings.map((finding) => {
                   const comparison = findingComparison(finding);
                   return (
@@ -395,7 +401,7 @@ export default function ReviewQueuePage() {
                           {ruleLabel(finding.rule_code)}
                         </span>
                         {finding.blocks_auto_approval ? (
-                          <Badge tone="neutral">Blocks approval</Badge>
+                          <Badge tone="neutral">Needs confirmation to approve</Badge>
                         ) : null}
                       </div>
                       <p className="mt-1.5 text-sm leading-6 text-text">{finding.message}</p>
@@ -410,6 +416,7 @@ export default function ReviewQueuePage() {
                   );
                 })}
               </ul>
+              </>
             )}
           </section>
 
@@ -419,7 +426,11 @@ export default function ReviewQueuePage() {
               className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning-soft px-3 py-2 text-[0.8125rem] leading-5 text-warning-strong"
             >
               <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>Resolve or ignore the open blocking findings first.</span>
+              <span>
+                {summary.blocking === 1
+                  ? "1 finding needs confirmation before you can approve — resolve or ignore it above."
+                  : `${summary.blocking} findings need confirmation before you can approve — resolve or ignore each one above.`}
+              </span>
             </p>
           ) : null}
         </div>
